@@ -1,0 +1,52 @@
+name: Publish verified Motero Beta 340
+on:
+  push:
+    branches: [ops/publish-beta-340]
+    paths: ['.github/workflows/publish-beta-340.yml']
+permissions:
+  contents: write
+concurrency:
+  group: publish-motero-beta-340
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      TAG: v1.1.11-beta.340
+      SOURCE: ed12286c3d0ce5cf661f3b3e3011c0d8030117b3
+      APK_SHA: 212a7eaa3cbb6c8be0501207aaf07aefc7100e4b4be9e1d77425de20dcaba881
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: dcaab036c1fc465cccbc7efff36d5fea413110dc
+          lfs: true
+          persist-credentials: false
+      - name: Validate checksums and measured update gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = dcaab036c1fc465cccbc7efff36d5fea413110dc
+          sha256sum -c SHA256SUMS.txt
+          printf '%s  Motero_Beta_340.apk\n' "$APK_SHA" | sha256sum -c -
+          jq -e --arg sha "$APK_SHA" '.verified and .package == "org.zotero.android.beta" and .version_code == 340 and .apk_sha256 == $sha and .certificate_sha256 == "001e44a833c45fdb8dbb371a7ce315ccbd41beeed327b4e33ce73c00e2cbc2e3" and .receiver_permission_verified' Motero_Beta_340_Verification.json >/dev/null
+          for api in 31 35; do
+            jq -e --arg sha "$APK_SHA" --argjson api "$api" '.android_api == $api and .stable_version == 335 and .beta_version == 340 and .beta_sha256 == $sha and .baseline == "published Beta 339" and .parallel_install and .separate_application_uids and .prior_beta_data_retained and .stable_data_retained and .public_test_key_update_rejected and .beta_launch_verified' "beta-api${api}-verification.json" >/dev/null
+          done
+      - name: Upload measured assets and publish the existing prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish,assets |
+            jq -e --arg source "$SOURCE" '.isDraft and .isPrerelease and .targetCommitish == $source and (.assets | length == 0)' >/dev/null
+          assets=(Motero_Beta_340.apk Motero_Beta_340_Source.zip Motero_Beta_340_Verification.json beta-api31-verification.json beta-api35-verification.json SHA256SUMS.txt)
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${assets[@]}"
+          manifest="$(gh api "repos/$GITHUB_REPOSITORY/releases/461694924")"
+          jq -e --arg tag "$TAG" --arg src "$SOURCE" '.draft and .prerelease and .tag_name == $tag and .target_commitish == $src' <<<"$manifest" >/dev/null
+          for file in "${assets[@]}"; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg name "$file" --arg digest "$digest" '.assets | any(.name == $name and .digest == $digest)' <<<"$manifest" >/dev/null
+          done
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
