@@ -1,0 +1,13 @@
+{
+  "android_api": 31,
+  "stable_version": 335,
+  "beta_version": 340,
+  "beta_sha256": "212a7eaa3cbb6c8be0501207aaf07aefc7100e4b4be9e1d77425de20dcaba881",
+  "parallel_install": true,
+  "separate_application_uids": true,
+  "prior_beta_data_retained": true,
+  "stable_data_retained": true,
+  "public_test_key_update_rejected": true,
+  "beta_launch_verified": true,
+  "baseline": "published Beta 339"
+}
