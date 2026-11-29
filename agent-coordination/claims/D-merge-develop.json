@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 2,
+  "token": "w2-dmerge-30-2026-11-29T22:02:00.246Z",
+  "acquiredAt": "2026-11-29T22:02:00.246Z",
+  "expiresAt": "2026-11-29T22:10:00.246Z",
+  "action": "protected squash D PR30",
+  "target": "D develop",
+  "state": "active"
+}
