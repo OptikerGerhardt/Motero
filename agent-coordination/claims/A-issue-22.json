@@ -1,10 +1,1 @@
-{
-  "protocol": 1,
-  "worker": 1,
-  "token": "w1-a22-20261129T155100Z-ci-evidence",
-  "acquiredAt": "2026-11-29T15:51:00Z",
-  "expiresAt": "2026-11-29T16:11:00Z",
-  "action": "publish confirmed data-loss regression",
-  "target": "A#22 / PR#63",
-  "state": "released"
-}
+{"protocol": 1, "worker": 1, "token": "66999a03-806b-42e1-b92b-55351a518de3", "acquiredAt": "2026-11-29T22:16:30.915933+00:00", "expiresAt": "2026-11-29T22:46:30.915933+00:00", "action": "implement", "target": "feature/beta-338-device-feedback", "state": "active"}
