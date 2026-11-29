@@ -1,1 +1,1 @@
-{"protocol":1,"worker":4,"token":"w4-d28-20261129T155100Z-recognition-regression","acquiredAt":"2026-11-29T15:51:00Z","expiresAt":"2026-11-29T16:16:00Z","action":"test-only canonical bookmark recognition regression","target":"D#28 (child of D#16), isolated test branch","state":"released"}
+{"protocol":1,"worker":4,"token":"w4-d28-20261129T155300Z-ci-result","acquiredAt":"2026-11-29T15:53:00Z","expiresAt":"2026-11-29T16:03:00Z","action":"record regression CI evidence","target":"D#28 / D PR29","state":"active"}
