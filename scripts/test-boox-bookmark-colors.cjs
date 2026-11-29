@@ -99,6 +99,64 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
             && x.message.params.annotations.some(annotation => annotation.color === '#2ea8e5')));
         console.log('PASS long press, nine Zotero swatches, selected-color creation and persistence bridge');
 
+        // Exercise actual browser compositing over a contrasting synthetic
+        // stripe layer at the same position as the saved bookmark flag.
+        // Changing the backing stripes must affect the notch, never the
+        // interior of the painted flag. No annotation geometry is changed.
+        async function verifyOpaqueFlag() {
+            const flag = frame.locator('.motero-bookmark-indicator[data-page-index="'+pageIndex+'"]');
+            await flag.waitFor({state:'visible'});
+            const box = await flag.boundingBox();
+            assert.ok(box && box.width >= 40 && box.height >= 30);
+            const clip = {x:Math.ceil(box.x),y:Math.ceil(box.y),
+                width:Math.floor(box.width)-1,height:Math.floor(box.height)-1};
+            async function pixels(first, second) {
+                await flag.evaluate((node, colors) => {
+                    const doc = node.ownerDocument, r = node.getBoundingClientRect();
+                    let stripes = doc.getElementById('test-bookmark-backing-stripes');
+                    if (!stripes) {
+                        stripes = doc.createElement('div');
+                        stripes.id = 'test-bookmark-backing-stripes';
+                        doc.documentElement.insertBefore(stripes,node);
+                    }
+                    stripes.style.cssText = 'position:fixed;pointer-events:none;z-index:99;'
+                        +'left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;'
+                        +'background:repeating-linear-gradient(90deg,'+colors[0]+' 0 4px,'+colors[1]+' 4px 8px)';
+                }, [first,second]);
+                const screenshot = await page.screenshot({clip,scale:'css'});
+                return page.evaluate(async data => {
+                    const image = new Image();
+                    image.src = 'data:image/png;base64,'+data;
+                    await image.decode();
+                    const canvas = document.createElement('canvas');
+                    canvas.width=image.width;canvas.height=image.height;
+                    const ctx=canvas.getContext('2d');
+                    ctx.drawImage(image,0,0);
+                    const at=(x,y)=>Array.from(ctx.getImageData(Math.floor(canvas.width*x),
+                        Math.floor(canvas.height*y),1,1).data).slice(0,3);
+                    return {body:[at(.2,.25),at(.5,.25),at(.8,.25)],notch:at(.5,.94)};
+                }, screenshot.toString('base64'));
+            }
+            try {
+                const dark = await pixels('#000000','#ffffff');
+                const light = await pixels('#ffffff','#000000');
+                for (const sample of [...dark.body,...light.body]) {
+                    assert.ok(sample.every((value,i)=>Math.abs(value-[46,168,229][i])<=2),
+                        'painted blue flag must be opaque, got '+sample);
+                }
+                assert.notDeepEqual(dark.notch,light.notch,'notch must reveal the backing stripes');
+            } finally {
+                await flag.evaluate(node=>node.ownerDocument.getElementById('test-bookmark-backing-stripes')?.remove());
+            }
+        }
+        await verifyOpaqueFlag();
+        await page.evaluate(()=>window.setDeviceProfile({eReader:true}));
+        await verifyOpaqueFlag();
+        await page.evaluate(()=>window.setDeviceProfile({eReader:false}));
+        assert.deepEqual((await annotations()),[original],'visual compositing must not change the saved note');
+        console.log('PASS opaque PDF bookmark silhouette over contrasting stripes, including E-Ink');
+
+
         await page.evaluate(id => window._view._view._onUpdateAnnotations([{id,
             comment:'My own note', tags:[{name:'Bookmark'},{name:'Research'}]}]), original.id);
         await longPress();

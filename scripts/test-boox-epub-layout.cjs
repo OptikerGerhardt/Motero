@@ -94,6 +94,118 @@ const root=path.resolve(__dirname,'../build/android');
    await page.waitForTimeout(160);
    assert.deepEqual(await fixedFlag(),fixed,'text margins do not move the flag vertically');
   }
+
+  // Inspect rendered pixels, not just the SVG opacity attribute. A contrasting
+  // backing in the note overlay models an underlying annotation's stripes.
+  // Reversing that backing must not alter the flag's painted interior.
+  const savedBeforeCompositing = await page.evaluate(()=>window._view._annotationManager._annotations);
+  async function verifyOpaqueEpubFlag(color) {
+   const bounds = await page.evaluate(()=>{
+    const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
+    const r=node.getBoundingClientRect(), f=v._iframe.getBoundingClientRect();
+    return {x:Math.ceil(f.left+r.left),y:Math.ceil(f.top+r.top),
+     width:Math.floor(r.width)-1,height:Math.floor(r.height)-1};
+   });
+   assert.ok(bounds.width>=40 && bounds.height>=30);
+   async function sample(reverse) {
+    await page.evaluate(reverse=>{
+     const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
+     let backing=v._annotationShadowRoot.querySelector('[data-test-flag-stripes]');
+     if (!backing) {
+      backing=v._iframeDocument.createElementNS('http://www.w3.org/2000/svg','svg');
+      backing.setAttribute('data-test-flag-stripes','');
+      backing.setAttribute('viewBox','0 0 24 16');
+      backing.setAttribute('preserveAspectRatio','none');
+      backing.style.pointerEvents='none';
+      node.parentNode.insertBefore(backing,node);
+     }
+     for(const name of ['x','y','width','height']) backing.setAttribute(name,node.getAttribute(name));
+     backing.replaceChildren();
+     for(let i=0;i<6;i++){
+      const rect=v._iframeDocument.createElementNS('http://www.w3.org/2000/svg','rect');
+      rect.setAttribute('x',String(i*4));rect.setAttribute('width','4');rect.setAttribute('height','16');
+      rect.setAttribute('fill',((i+Number(reverse))%2)?'#ffffff':'#000000');
+      backing.append(rect);
+     }
+    },reverse);
+    const png=await page.screenshot({clip:bounds,scale:'css'});
+    return page.evaluate(async data=>{
+     const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+     const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+     const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+     const at=(x,y)=>Array.from(ctx.getImageData(Math.floor(canvas.width*x),Math.floor(canvas.height*y),1,1).data).slice(0,3);
+     return {body:[at(.2,.25),at(.5,.25),at(.8,.25)],notch:at(.5,.94)};
+    },png.toString('base64'));
+   }
+   try {
+    const first=await sample(false), second=await sample(true);
+    for(const pixel of [...first.body,...second.body]){
+     assert.ok(pixel.every((v,i)=>Math.abs(v-color[i])<=2),'opaque EPUB flag body: '+pixel);
+    }
+    assert.notDeepEqual(first.notch,second.notch,'flag notch remains transparent');
+   } finally {
+    await page.evaluate(()=>window._view._view._annotationShadowRoot.querySelector('[data-test-flag-stripes]')?.remove());
+   }
+  }
+  await verifyOpaqueEpubFlag([255,212,0]);
+  await page.evaluate(()=>window.setDeviceProfile({eReader:true,penOnly:false}));
+  await verifyOpaqueEpubFlag([255,212,0]);
+  await page.evaluate(()=>window.setDeviceProfile({eReader:false,penOnly:false}));
+  assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),savedBeforeCompositing);
+  console.log('PASS opaque EPUB bookmark silhouette over contrasting stripes in regular and E-Ink modes');
+
+  // A real selected highlight contributes a dashed border through the
+  // widget portal. Force just its rendered border to overlap the saved
+  // flag, so the test does not depend on the book's current text margins.
+  // The hidden-flag control proves the border really paints in the sample.
+  const overlapHighlight=await page.evaluate(p=>{
+   const reader=window._view,v=reader._view,f=v._iframe.getBoundingClientRect();
+   const range=v._directHighlight.wordAt({clientX:p.x-f.left,clientY:p.y-f.top});
+   if(!range)throw Error('No word for selected-highlight stacking fixture');
+   const a=v._options.onAddAnnotation(v._finalizeAnnotation(v.getAnnotationFromRange(range,'highlight','#5fb236')));
+   reader.selectAnnotations([a.id]);return a;
+  },await point());
+  await page.waitForFunction(()=>window._view._view._annotationShadowRoot.querySelector('rect[stroke="#6d95e0"][stroke-dasharray="10 6"]'));
+  const overlapClip=await page.evaluate(()=>{
+   const v=window._view._view,root=v._annotationShadowRoot,f=v._iframe.getBoundingClientRect();
+   const flag=root.querySelector('svg[data-bookmark-flag]'),r=flag.getBoundingClientRect();
+   const border=root.querySelector('rect[stroke="#6d95e0"][stroke-dasharray="10 6"]');
+   const inv=border.parentNode.getScreenCTM().inverse();
+   const point=(x,y)=>new v._iframeWindow.DOMPoint(x,y).matrixTransform(inv);
+   const a=point(r.left-5,r.top+10),b=point(r.right+5,r.top+22);
+   for(const [key,value] of Object.entries({x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y}))border.setAttribute(key,value);
+   return {x:Math.ceil(f.left+r.left+5),y:Math.floor(f.top+r.top+7),width:Math.floor(r.width)-10,height:7};
+  });
+  async function overlapPixels(borderVisible,flagVisible){
+   await page.evaluate(({borderVisible,flagVisible})=>{
+    const root=window._view._view._annotationShadowRoot;
+    root.querySelector('rect[stroke="#6d95e0"][stroke-dasharray="10 6"]').style.visibility=borderVisible?'visible':'hidden';
+    root.querySelector('svg[data-bookmark-flag]').style.visibility=flagVisible?'visible':'hidden';
+   },{borderVisible,flagVisible});
+   const png=await page.screenshot({clip:overlapClip,scale:'css'});
+   return page.evaluate(async data=>{
+    const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+    const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+    return Array.from(ctx.getImageData(0,0,canvas.width,canvas.height).data);
+   },png.toString('base64'));
+  }
+  try{
+   const covered=await overlapPixels(false,true),overlaid=await overlapPixels(true,true);
+   const withoutBorder=await overlapPixels(false,false),exposed=await overlapPixels(true,false);
+   assert.notDeepEqual(exposed,withoutBorder,'control: selected border actually crosses sampled pixels');
+   assert.deepEqual(overlaid,covered,'selected highlight border must paint behind the opaque flag');
+   assert.deepEqual(await page.evaluate(id=>window._view._annotationManager._annotations.find(a=>a.id===id),overlapHighlight.id),overlapHighlight);
+  }finally{
+   await page.evaluate(id=>{
+    const reader=window._view,v=reader._view;
+    v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]').style.removeProperty('visibility');
+    reader.selectAnnotations([]);reader.deleteAnnotations([id]);
+   },overlapHighlight.id);
+  }
+  assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),savedBeforeCompositing);
+  console.log('PASS selected-highlight portal border stays behind saved EPUB bookmark');
+
   const popupCount = () => page.evaluate(() => window.messages.filter(m =>
    ['onSetAnnotationPopup','onSetSelectionPopup'].includes(m.message?.event) && m.message.params != null).length);
   const popupBefore = await popupCount();
