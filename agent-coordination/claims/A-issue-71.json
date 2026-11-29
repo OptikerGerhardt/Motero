@@ -1,10 +1,1 @@
-{
-  "protocol": 1,
-  "worker": 1,
-  "token": "w1-a71-20261129T235005Z-tablet-dialog",
-  "acquiredAt": "2026-11-29T23:50:05Z",
-  "expiresAt": "2026-11-30T00:15:05Z",
-  "action": "focused tablet editor navigation fix and regression",
-  "target": "A#71 isolated Android sub-PR into beta #58",
-  "state": "released"
-}
+{"protocol":1,"worker":3,"token":"w3-a71-20261129T2352Z-test","acquiredAt":"2026-11-29T23:52:00Z","expiresAt":"2026-11-30T00:17:00Z","action":"nested editor navigation regression","target":"A#71 / PR72","state":"active"}
