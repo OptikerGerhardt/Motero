@@ -6,5 +6,5 @@
   "expiresAt": "2026-11-29T17:36:45Z",
   "action": "fix confirmed ruled header regressions",
   "target": "D#17 / PR#30",
-  "state": "active"
+  "state": "released"
 }
