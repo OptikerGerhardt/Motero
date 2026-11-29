@@ -1,10 +1,10 @@
 {
   "protocol": 1,
-  "worker": 2,
-  "token": "w2-a62-20261129T1551Z-fix",
-  "acquiredAt": "2026-11-29T15:51:00Z",
-  "expiresAt": "2026-11-29T16:19:00Z",
-  "action": "implement focused sub-PR on isolated beta Reader branch",
-  "target": "A#62",
-  "state": "released"
+  "worker": 1,
+  "token": "w1-a62-20261129T1617Z-review65",
+  "acquiredAt": "2026-11-29T16:17:00Z",
+  "expiresAt": "2026-11-29T16:42:00Z",
+  "action": "independent review PR 65",
+  "target": "A#62 / PR#65",
+  "state": "active"
 }
