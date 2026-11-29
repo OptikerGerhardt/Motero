@@ -1,1 +1,10 @@
-{"protocol":1,"worker":4,"token":"w4-a68-20261129T2159Z-style","acquiredAt":"2026-11-29T21:59:08.185Z","expiresAt":"2026-11-29T22:24:08.185Z","action":"focused PDF direct-highlight preview style and regression","target":"A#68 isolated sub-PR into beta Reader #57","state":"released"}
+{
+  "protocol": 1,
+  "worker": 2,
+  "token": "w2-a68-2026-11-29T22:06:31.549Z",
+  "acquiredAt": "2026-11-29T22:06:31.549Z",
+  "expiresAt": "2026-11-29T22:31:31.549Z",
+  "action": "independent review PR69",
+  "target": "A#68 / PR69",
+  "state": "active"
+}
