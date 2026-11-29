@@ -610,6 +610,19 @@ export default class Page {
 
 	_pushSelection(items) {
 		let layer = this._layer;
+        const directStyle = layer._directHighlight?.previewStyle;
+        if (directStyle) {
+            // Each visible selection range is painted through the existing
+            // annotation renderer; unlike saved annotations the preview can
+            // span more than two pages. Ordinary selections stay unchanged.
+            for (const range of layer._selectionRanges) {
+                if (range.collapsed || range.position.pageIndex !== this._pageIndex) continue;
+                const annotation = { ...directStyle, position: range.position };
+                if (annotation.type === 'highlight') this._pushHighlight(items, annotation);
+                else this._pushUnderline(items, annotation);
+            }
+            return;
+        }
 		if (layer._selectionRanges.length && !layer._selectionRanges[0].collapsed && ['highlight', 'underline'].includes(layer._tool.type)) {
 			let annotation = layer._getAnnotationFromSelectionRanges(layer._selectionRanges, layer._tool.type, layer._tool.color);
 			if (this._positionAffectsPage(annotation.position)) {
