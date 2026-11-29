@@ -6,5 +6,5 @@
   "expiresAt": "2026-11-29T16:48:09.110Z",
   "action": "implement isolated beta PDF endpoint precision fix",
   "target": "A#61",
-  "state": "active"
+  "state": "released"
 }
