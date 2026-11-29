@@ -1,4 +1,4 @@
-import { extendTrailingPunctuation } from './direct-selection.mjs';
+import { extendTrailingPunctuation, snapResizeCaretOffset } from './direct-selection.mjs';
 import { getPositionBoundingRect } from './lib/utilities';
 import {
 	isolateCharsToAnchorFlow,
@@ -78,66 +78,33 @@ function isDash() {
 	return true;
 }
 
-function getRangeBySelection({ chars, anchor, head, reverse }) {
-	// Note: Offsets can be between 0 and chars.length (the cursor can after the last char)
-	if (!chars.length) {
-		return null;
+function getCaretOffset(chars, [x, y]) {
+	let offset = getClosestOffset(chars, [x, y, x, y]);
+	let { rotation, rect, c } = chars[offset];
+	let rtl = isRTL(c);
+	if (rtl && (
+			!rotation && x < rect[0] + (rect[2] - rect[0]) / 2
+		)
+		|| !rtl && (
+			!rotation && x > rect[0] + (rect[2] - rect[0]) / 2
+			|| rotation === 90 && y > rect[1] + (rect[3] - rect[1]) / 2
+			|| rotation === 180 && x < rect[0] + (rect[2] - rect[0]) / 2
+			|| rotation === 270 && y < rect[1] + (rect[3] - rect[1]) / 2
+		)
+	) {
+		offset++;
 	}
-	let anchorOffset = reverse ? chars.length : 0;
-	let headOffset = reverse ? 0 : chars.length;
-	let x1, y1, x2, y2;
-	if (Number.isInteger(anchor)) {
-		anchorOffset = anchor;
-		anchorOffset = anchorOffset < 0 ? 0 : anchorOffset;
-		anchorOffset = anchorOffset > chars.length ? chars.length : anchorOffset;
-	}
-	else if (Array.isArray(anchor)) {
-		[x1, y1] = anchor;
-		anchorOffset = getClosestOffset(chars, [x1, y1, x1, y1]);
-	}
-	if (Number.isInteger(head)) {
-		headOffset = head;
-		headOffset = headOffset < 0 ? 0 : headOffset;
-		headOffset = headOffset > chars.length ? chars.length : headOffset;
-	}
-	else if (Array.isArray(head)) {
-		[x2, y2] = head;
-		headOffset = getClosestOffset(chars, [x2, y2, x2, y2]);
-	}
-	if (Array.isArray(anchor)) {
-		let { rotation, rect, c } = chars[anchorOffset];
-		let rtl = isRTL(c);
-		if (rtl && (
-				!rotation && x1 < rect[0] + (rect[2] - rect[0]) / 2
-			)
-			|| !rtl && (
-				!rotation && x1 > rect[0] + (rect[2] - rect[0]) / 2
-				|| rotation === 90 && y1 > rect[1] + (rect[3] - rect[1]) / 2
-				|| rotation === 180 && x1 < rect[0] + (rect[2] - rect[0]) / 2
-				|| rotation === 270 && y1 < rect[1] + (rect[3] - rect[1]) / 2
-			)
-		) {
-			anchorOffset++;
-		}
-	}
-	if (Array.isArray(head)) {
-		let { rotation, rect, c } = chars[headOffset];
-		let rtl = isRTL(c);
-		if (rtl && (
-				!rotation && x2 < rect[0] + (rect[2] - rect[0]) / 2
-			)
-			|| !rtl && (
-				!rotation && x2 > rect[0] + (rect[2] - rect[0]) / 2
-				|| rotation === 90 && y2 > rect[1] + (rect[3] - rect[1]) / 2
-				|| rotation === 180 && x2 < rect[0] + (rect[2] - rect[0]) / 2
-				|| rotation === 270 && y2 < rect[1] + (rect[3] - rect[1]) / 2
-			)
-		) {
-			headOffset++;
-		}
-	}
+	return offset;
+}
 
-	return getRange(chars, anchorOffset, headOffset);
+function getRangeBySelection({ chars, anchor, head, reverse }) {
+	// Offsets include the caret after the final character.
+	if (!chars.length) return null;
+	const resolve = (point, fallback) => Number.isInteger(point)
+		? Math.max(0, Math.min(chars.length, point))
+		: Array.isArray(point) ? getCaretOffset(chars, point) : fallback;
+	return getRange(chars, resolve(anchor, reverse ? chars.length : 0),
+		resolve(head, reverse ? 0 : chars.length));
 }
 
 function getRangeByHighlight(chars, rects) {
@@ -514,22 +481,12 @@ export function getModifiedSelectionRanges(pdfPages, selectionRanges, modifier, 
 		head = position;
         const chars = snapToWord && pdfPages[position.pageIndex]?.chars;
         if (chars?.length && position.rects?.length) {
-            let offset = getClosestOffset(chars, position.rects[0]);
-            const isWord = i => /[\p{L}\p{N}\p{M}_]/u.test(chars[i]?.u || chars[i]?.c || '');
-            if (isWord(offset)) {
-                const backwards = position.pageIndex < anchor.pageIndex
-                    || position.pageIndex === anchor.pageIndex && offset < anchor.offset;
-                if (backwards) {
-                    while (offset>0 && isWord(offset-1) && !chars[offset-1].wordBreakAfter
-                        && !chars[offset-1].spaceAfter && !chars[offset-1].lineBreakAfter) offset--;
-                }
-                else {
-                    while (isWord(offset+1) && !chars[offset].wordBreakAfter
-                        && !chars[offset].spaceAfter && !chars[offset].lineBreakAfter) offset++;
-                    offset++;
-                }
-                head = {pageIndex:position.pageIndex,offset};
-            }
+            const offset = getCaretOffset(chars, position.rects[0]);
+            const backwards = position.pageIndex < anchor.pageIndex
+                || position.pageIndex === anchor.pageIndex && offset < anchor.offset;
+            const atAnchor = position.pageIndex === anchor.pageIndex && offset === anchor.offset;
+            head = {pageIndex: position.pageIndex,
+                offset: atAnchor ? offset : snapResizeCaretOffset(chars, offset, backwards)};
         }
 	}
 	return getSelectionRanges(pdfPages, anchor, head);
