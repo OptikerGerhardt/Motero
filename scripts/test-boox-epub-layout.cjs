@@ -94,6 +94,66 @@ const root=path.resolve(__dirname,'../build/android');
    await page.waitForTimeout(160);
    assert.deepEqual(await fixedFlag(),fixed,'text margins do not move the flag vertically');
   }
+
+  // Inspect rendered pixels, not just the SVG opacity attribute. A contrasting
+  // backing in the note overlay models an underlying annotation's stripes.
+  // Reversing that backing must not alter the flag's painted interior.
+  const savedBeforeCompositing = await page.evaluate(()=>window._view._annotationManager._annotations);
+  async function verifyOpaqueEpubFlag(color) {
+   const bounds = await page.evaluate(()=>{
+    const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
+    const r=node.getBoundingClientRect(), f=v._iframe.getBoundingClientRect();
+    return {x:Math.ceil(f.left+r.left),y:Math.ceil(f.top+r.top),
+     width:Math.floor(r.width)-1,height:Math.floor(r.height)-1};
+   });
+   assert.ok(bounds.width>=40 && bounds.height>=30);
+   async function sample(reverse) {
+    await page.evaluate(reverse=>{
+     const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
+     let backing=v._annotationShadowRoot.querySelector('[data-test-flag-stripes]');
+     if (!backing) {
+      backing=v._iframeDocument.createElementNS('http://www.w3.org/2000/svg','svg');
+      backing.setAttribute('data-test-flag-stripes','');
+      backing.setAttribute('viewBox','0 0 24 16');
+      backing.setAttribute('preserveAspectRatio','none');
+      backing.style.pointerEvents='none';
+      node.parentNode.insertBefore(backing,node);
+     }
+     for(const name of ['x','y','width','height']) backing.setAttribute(name,node.getAttribute(name));
+     backing.replaceChildren();
+     for(let i=0;i<6;i++){
+      const rect=v._iframeDocument.createElementNS('http://www.w3.org/2000/svg','rect');
+      rect.setAttribute('x',String(i*4));rect.setAttribute('width','4');rect.setAttribute('height','16');
+      rect.setAttribute('fill',((i+Number(reverse))%2)?'#ffffff':'#000000');
+      backing.append(rect);
+     }
+    },reverse);
+    const png=await page.screenshot({clip:bounds,scale:'css'});
+    return page.evaluate(async data=>{
+     const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+     const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+     const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+     const at=(x,y)=>Array.from(ctx.getImageData(Math.floor(canvas.width*x),Math.floor(canvas.height*y),1,1).data).slice(0,3);
+     return {body:[at(.2,.25),at(.5,.25),at(.8,.25)],notch:at(.5,.94)};
+    },png.toString('base64'));
+   }
+   try {
+    const first=await sample(false), second=await sample(true);
+    for(const pixel of [...first.body,...second.body]){
+     assert.ok(pixel.every((v,i)=>Math.abs(v-color[i])<=2),'opaque EPUB flag body: '+pixel);
+    }
+    assert.notDeepEqual(first.notch,second.notch,'flag notch remains transparent');
+   } finally {
+    await page.evaluate(()=>window._view._view._annotationShadowRoot.querySelector('[data-test-flag-stripes]')?.remove());
+   }
+  }
+  await verifyOpaqueEpubFlag([255,212,0]);
+  await page.evaluate(()=>window.setDeviceProfile({eReader:true,penOnly:false}));
+  await verifyOpaqueEpubFlag([255,212,0]);
+  await page.evaluate(()=>window.setDeviceProfile({eReader:false,penOnly:false}));
+  assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),savedBeforeCompositing);
+  console.log('PASS opaque EPUB bookmark silhouette over contrasting stripes in regular and E-Ink modes');
+
   const popupCount = () => page.evaluate(() => window.messages.filter(m =>
    ['onSetAnnotationPopup','onSetSelectionPopup'].includes(m.message?.event) && m.message.params != null).length);
   const popupBefore = await popupCount();
