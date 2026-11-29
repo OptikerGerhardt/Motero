@@ -192,6 +192,39 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
    }
    throw Error('No unselected PDF page point outside palette');
   });
+
+  // Model an interrupted physical contact with real PDF handler events.
+  // Measure callbacks only after interruption, not those caused by reset itself.
+  const interrupted = await page.evaluate(({blank,id})=>{
+   const v=window._view._view,w=v._iframeWindow,f=v._iframe.getBoundingClientRect();
+   const x=blank.x-f.left,y=blank.y-f.top,target=w.document.elementFromPoint(x,y);
+   const dispatch=(type,pointerId=91)=>target.dispatchEvent(new w.PointerEvent(type,{
+    bubbles:true,cancelable:true,composed:true,pointerType:'touch',pointerId,
+    isPrimary:true,button:0,buttons:type==='pointerdown'?1:0,clientX:x,clientY:y
+   }));
+   const results=[];
+   for(const mode of ['blur','resetAndroidInput']){
+    window._view.selectAnnotations([id]);v._booxReader.showPalette([v._annotations.find(a=>a.id===id)]);
+    dispatch('pointerdown');
+    if(v._paletteDismissPointer!==91 || !v._paletteAnnotationTap)throw Error('no pending PDF dismissal');
+    if(mode==='blur')w.dispatchEvent(new w.Event('blur'));
+    else v.resetAndroidInput();
+    const calls=[],select=v._onSelectAnnotations,popup=v._onSetAnnotationPopup;
+    v._onSelectAnnotations=(...args)=>{calls.push('select');return select(...args);};
+    v._onSetAnnotationPopup=(...args)=>{calls.push('popup');return popup(...args);};
+    try {
+     const drained=!dispatch('pointerup');
+     results.push({mode,calls,drained,pending:v._paletteDismissPointer??null});
+    }finally{v._onSelectAnnotations=select;v._onSetAnnotationPopup=popup;}
+   }
+   window._view.selectAnnotations([id]);v._booxReader.showPalette([v._annotations.find(a=>a.id===id)]);
+   return results;
+  },{blank,id:first[0].id});
+  for(const result of interrupted){
+   assert.deepEqual(result.calls,[],result.mode+': abandoned PDF contact must not select or open a popup');
+   assert.equal(result.drained,true,'abandoned release must be consumed');
+   assert.equal(result.pending,null,'abandoned release must clear pointer ownership');
+  }
   const dismissStart = await page.evaluate(() => window.testMessages.length);
   await tap(blank);
   assert.equal(await palette.count(), 0);
