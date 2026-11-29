@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 2,
-  "token": "w2-a62-20261129T1329Z-dismissal-investigation",
-  "acquiredAt": "2026-11-29T13:29:00Z",
-  "expiresAt": "2026-11-29T13:54:00Z",
-  "action": "focused source investigation and regression plan, no beta branch writes",
+  "token": "w2-a62-20261129T1551Z-fix",
+  "acquiredAt": "2026-11-29T15:51:00Z",
+  "expiresAt": "2026-11-29T16:19:00Z",
+  "action": "implement focused sub-PR on isolated beta Reader branch",
   "target": "A#62",
-  "state": "released"
+  "state": "active"
 }
