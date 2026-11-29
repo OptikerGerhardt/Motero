@@ -10,7 +10,7 @@
     <string name="reader_widget_flag">Flag</string>
     <string name="reader_widget_triangle">Triangle</string>
     <string name="reader_widget_square">Square</string>
-    <string name="reader_widget_year">Year in a square</string>
+    <string name="reader_widget_year">Year as four digits</string>
     <string name="reader_widget_author">Author</string>
     <string name="reader_widget_author_year">Author and publication year</string>
     <string name="reader_widget_short_title">Short title</string>

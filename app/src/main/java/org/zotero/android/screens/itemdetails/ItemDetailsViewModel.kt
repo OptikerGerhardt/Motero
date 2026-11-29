@@ -68,6 +68,9 @@ import org.zotero.android.database.requests.ReadItemDbRequest
 import org.zotero.android.database.requests.RemoveItemFromParentDbRequest
 import org.zotero.android.database.requests.ReorderCreatorsItemDetailDbRequest
 import org.zotero.android.files.FileStore
+import org.zotero.android.screens.reader.data.ReaderLaunchTarget
+import org.zotero.android.screens.reader.data.ReaderLauncherMetadata
+import org.zotero.android.screens.reader.data.launcherMetadata
 import org.zotero.android.helpers.GetUriDetailsUseCase
 import org.zotero.android.helpers.MediaSelectionResult
 import org.zotero.android.helpers.SelectMediaUseCase
@@ -1449,9 +1452,22 @@ class ItemDetailsViewModel @Inject constructor(
                 }
                 is LongPressOptionItem.PinReaderShortcut -> {
                     val attachment = longPressOptionItem.attachment
-                    val pinned = org.zotero.android.screens.reader.data.ReaderLaunchTarget.from(
+                    val metadata = runCatching {
+                        var result: ReaderLauncherMetadata? = null
+                        dbWrapperMain.realmDbStorage.perform { coordinator ->
+                            try {
+                                val item = coordinator.perform(ReadItemDbRequest(attachment.libraryId, attachment.key))
+                                result = item.launcherMetadata(attachment.title)
+                            } finally {
+                                coordinator.invalidate()
+                            }
+                        }
+                        result
+                    }.getOrNull()
+                    val pinned = ReaderLaunchTarget.from(
                         defaults.getUserId(), attachment.libraryId, attachment.key
-                    )?.requestShortcut(context, attachment.title) == true
+                    )?.requestShortcut(context, metadata?.title ?: attachment.title,
+                        metadata?.author.orEmpty(), metadata?.year.orEmpty()) == true
                     if (!pinned) android.widget.Toast.makeText(context,
                         org.zotero.android.R.string.reader_pin_shortcut_unavailable, android.widget.Toast.LENGTH_LONG).show()
                 }

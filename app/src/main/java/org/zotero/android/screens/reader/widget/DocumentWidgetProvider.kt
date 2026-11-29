@@ -8,13 +8,14 @@ import android.view.View
 import android.widget.RemoteViews
 import org.zotero.android.R
 import org.zotero.android.screens.reader.data.ReaderLaunchTarget
+import org.zotero.android.screens.reader.data.widgetYearDigits
 
 internal enum class WidgetSymbol(val title: Int, val icon: Int) {
     STAR(R.string.reader_widget_star, R.drawable.reader_widget_star),
     FLAG(R.string.reader_widget_flag, R.drawable.ic_reader_bookmark),
     TRIANGLE(R.string.reader_widget_triangle, R.drawable.reader_widget_triangle),
     SQUARE(R.string.reader_widget_square, R.drawable.reader_widget_square),
-    YEAR(R.string.reader_widget_year, R.drawable.reader_widget_square),
+    YEAR(R.string.reader_widget_year, R.drawable.ic_reader_bookmark),
 }
 
 internal enum class WidgetLabel(val title: Int) {
@@ -73,11 +74,12 @@ class DocumentWidgetProvider : AppWidgetProvider() {
             val widget = DocumentWidget.read(context, id)
             val views = RemoteViews(context.packageName, R.layout.reader_document_widget)
             if (widget != null) {
-                val showYear = widget.symbol == WidgetSymbol.YEAR && widget.year.isNotEmpty()
+                val year = if (widget.symbol == WidgetSymbol.YEAR) widgetYearDigits(widget.year) else null
                 views.setTextViewText(R.id.reader_widget_text, widget.label)
                 views.setImageViewResource(R.id.reader_widget_symbol, widget.symbol.icon)
-                views.setTextViewText(R.id.reader_widget_year_text, widget.year)
-                views.setViewVisibility(R.id.reader_widget_year_text, if (showYear) View.VISIBLE else View.GONE)
+                views.setTextViewText(R.id.reader_widget_year_text, year.orEmpty())
+                views.setViewVisibility(R.id.reader_widget_symbol, if (year == null) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.reader_widget_year_text, if (year != null) View.VISIBLE else View.GONE)
                 val intent = PendingIntent.getActivity(context, id, widget.target.launchIntent(context),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 views.setOnClickPendingIntent(R.id.reader_widget_root, intent)

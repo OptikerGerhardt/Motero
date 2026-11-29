@@ -21,22 +21,35 @@ object DeviceInput {
     private var deviceId: Int? = null
     private var lastDiagnosticAt = 0L
     val palmBlocked get() = contacts.blocked(SystemClock.uptimeMillis())
+    fun isStylusMotion(event: MotionEvent, index: Int): Boolean = when (event.getToolType(index)) {
+        MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER -> true
+        MotionEvent.TOOL_TYPE_UNKNOWN, MotionEvent.TOOL_TYPE_MOUSE -> event.isFromSource(android.view.InputDevice.SOURCE_STYLUS)
+        else -> false
+    }
+
+    fun isStylusButtonEvent(event: MotionEvent): Boolean =
+        event.pointerCount > 0 && isStylusMotion(event, event.actionIndex.coerceIn(0, event.pointerCount - 1)) &&
+            (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) &&
+            event.actionButton and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
+                MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY) != 0
+
     fun motion(event: MotionEvent) {
         if (event.pointerCount == 0) return
         val index = event.actionIndex.coerceIn(0, event.pointerCount - 1)
         val tool = event.getToolType(index)
-        val pen = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+        val pen = isStylusMotion(event, index)
         if (pen) {
             if (deviceId != null && deviceId != event.deviceId) reset()
             deviceId = event.deviceId
             val profile = DeviceProfileStore.state.value
-            val button = if (profile.buttonMask == 4) MotionEvent.BUTTON_STYLUS_SECONDARY else MotionEvent.BUTTON_STYLUS_PRIMARY
+            val button = if (profile.buttonMask == 4) MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_TERTIARY
+                else MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY
             val ended = event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_HOVER_EXIT
             // Some Android WebViews omit the stylus barrel bit in PointerEvent.buttons.
             val held = when {
                 ended -> false
-                event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && event.actionButton == button -> true
-                event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && event.actionButton == button -> false
+                event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && event.actionButton and button != 0 -> true
+                event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && event.actionButton and button != 0 -> false
                 else -> event.buttonState and button != 0
             }
             updateMotionEraser(profile.eraserButtonMode == "hold" && held, held)

@@ -2,6 +2,11 @@ package org.zotero.android.screens.reader.data
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -40,15 +45,42 @@ data class ReaderLaunchTarget(val accountId: Long, val groupId: Int?, val key: S
         return File(directory, filename).canonicalFile.takeIf { it.parentFile == directory && it.isFile }
     }
 
-    fun requestShortcut(context: Context, title: String): Boolean {
+    fun requestShortcut(context: Context, title: String, author: String, year: String): Boolean {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
+        val label = author.ifBlank { title }.ifBlank { key }
+        val icon = widgetYearDigits(year)?.let { rows ->
+            val bitmap = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textSize = 36f
+                strokeWidth = 3f
+                strokeJoin = Paint.Join.ROUND
+            }
+            rows.split('\n').forEachIndexed { index, row ->
+                val baseline = 49f + index * 31f
+                ink.style = Paint.Style.STROKE
+                ink.color = Color.BLACK
+                canvas.drawText(row, 54f, baseline, ink)
+                ink.style = Paint.Style.FILL
+                ink.color = Color.WHITE
+                canvas.drawText(row, 54f, baseline, ink)
+            }
+            IconCompat.createWithBitmap(bitmap)
+        } ?: IconCompat.createWithResource(context, R.drawable.ic_reader_home)
         val shortcut = ShortcutInfoCompat.Builder(context, "document-${encode()}")
             .setIntent(launchIntent(context))
-            .setShortLabel(title.take(36).ifBlank { key })
-            .setLongLabel(title.take(128).ifBlank { key })
-            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_reader_bookmark))
+            .setShortLabel(label.take(36))
+            .setLongLabel(label.take(128))
+            .setIcon(icon)
             .build()
-        return ShortcutManagerCompat.isRequestPinShortcutSupported(context)
-            && runCatching { ShortcutManagerCompat.requestPinShortcut(context, shortcut, null) }.getOrDefault(false)
+        return runCatching {
+            val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+                .any { it.id == shortcut.id }
+            if (pinned) ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut))
+            else ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+        }.getOrDefault(false)
     }
 
     companion object {

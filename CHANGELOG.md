@@ -2,10 +2,11 @@
 
 ## Nächste Beta
 
-- PDF-Lesezeichen bleiben beim Zoomen an der sichtbaren Seitenkante und behalten ihre Größe. Im EPUB bleibt das Fähnchen unabhängig vom Textabstand am oberen Leserahmen. Der Langdruck öffnet die Farbpalette im Fähnchen.
+- Das PDF-Fähnchen der gerade gelesenen Seite hängt am oberen Ansichtsrand. In der Zoomübersicht folgt jedes Fähnchen der zugehörigen PDF-Seitenkante. Im EPUB bleibt das Fähnchen unabhängig vom Textabstand am oberen Leserahmen. Der Langdruck öffnet die Farbpalette im Fähnchen.
 - Die zuletzt gespeicherte Fähnchenfarbe gilt für neue Lesezeichen. Die Farbauswahl der Annotationsleiste steuert im neutralen Modus die Textmarkierungen.
-- EPUB-Kapitelmenüs erhalten die Gliederung. Kapitel und Lesezeichen springen zu ihrem eigenen Anker, auch wenn sie sich einen Punkt auf der Leiste teilen.
-- Die Stifttaste kann eine Markierung während eines neutralen Kontakts beginnen und beenden. Der automatisch gewählte PDF-Stift wechselt beim Drücken vorübergehend zum Radierer. BOOX-Geräteprüfung steht aus.
+- Die EPUB-Leiste springt zum Kapiteltext oder zum gespeicherten Lesezeichenanfang. Bei deckungsgleichen Einträgen öffnet sie eine Auswahl.
+- Die Stifttaste unterdrückt im neutralen Modus die WebView-Textauswahl und steuert die Direktmarkierung. Der automatisch gewählte PDF-Stift wechselt beim Drücken vorübergehend zum Radierer. BOOX-Geräteprüfung steht aus.
+- Neue Dokument-Widgets belegen 1×1 Felder. Sie zeigen gefüllte Symbole oder das Jahr als vier Ziffern im 2×2-Raster. Im Anhangsmenü kennzeichnet ein Haus die Startbildschirm-Verknüpfung. Diese zeigt das Jahresraster und den Autorennamen, sofern vorhanden.
 
 ## 1.1.11-beta.339 — Motero Beta
 

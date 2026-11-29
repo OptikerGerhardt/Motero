@@ -10,7 +10,7 @@
     <string name="reader_widget_flag">Fähnchen</string>
     <string name="reader_widget_triangle">Dreieck</string>
     <string name="reader_widget_square">Quadrat</string>
-    <string name="reader_widget_year">Jahr im Quadrat</string>
+    <string name="reader_widget_year">Jahr als vier Ziffern</string>
     <string name="reader_widget_author">Autor</string>
     <string name="reader_widget_author_year">Autor und Erscheinungsjahr</string>
     <string name="reader_widget_short_title">Kurztitel</string>

@@ -1,6 +1,7 @@
 package org.zotero.android.screens.reader.toolbar
 
 import org.zotero.android.screens.reader.data.EpubProgressMarker
+import kotlin.math.abs
 
 internal data class EpubTrackWindow(
     val start: Float,
@@ -11,6 +12,13 @@ internal data class EpubTrackWindow(
 ) {
     fun project(fraction: Float): Float = ((fraction - start) / (end - start)).coerceIn(0f, 1f)
     fun unproject(position: Float): Float = start + position.coerceIn(0f, 1f) * (end - start)
+
+    fun hits(at: Float, trackWidth: Float, targetRadius: Float, exactRadius: (EpubProgressMarker) -> Float): List<EpubProgressMarker> {
+        fun distance(marker: EpubProgressMarker) = abs(at - trackWidth * project(marker.fraction))
+        val nearby = markers.filter { distance(it) <= targetRadius }.sortedBy(::distance)
+        val direct = nearby.filter { distance(it) <= exactRadius(it) }
+        return direct.ifEmpty { nearby }
+    }
 }
 
 internal fun epubTrackWindow(markers: List<EpubProgressMarker>, current: Float, markerBudget: Int = 7): EpubTrackWindow {

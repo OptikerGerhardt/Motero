@@ -16,7 +16,7 @@ PDF-Gliederungen werden am Desktop erstellt, nicht als Android-Feature verfolgt.
 
 ## Ausstehende Prüfungen, keine fehlenden Grundfunktionen
 
-- **Echte Geräte:** BOOX Go Color 7 Gen II/InkSense, EMR-Stiftgerät, Pixel und Tablet: Stifttasten/Handballenschutz, Displayabstände, Sidebar/Rotation und E-Ink-Latenz bestätigen. Für Beta 339 die Radierertaste und Direktmarkierung im neutralen Stiftmodus auf BOOX prüfen. Im Android-Launcher zwei Dokument-Widgets mit verschiedenen Einstellungen anlegen, öffnen und umkonfigurieren.
+- **Echte Geräte:** Auf BOOX Go Color 7 Gen II/InkSense und einem EMR-Gerät die Radierertaste, Direktmarkierung und den Handballenschutz prüfen. Auf Pixel und Tablet Displayabstände, Sidebar und Rotation prüfen. Im Android-Launcher 1×1-Widgets mit unterschiedlichen Einstellungen und die Verknüpfung mit Autor und Jahresraster anlegen und öffnen.
 - **Originaldateien:** Descartes (658 Seiten) und der Hobbes-Auszug (21 Seiten) sind in Chromium geprüft. Vollständige Leviathan-/Kant-Prüfung bleibt offen, insbesondere anhand der betroffenen Seiten außerhalb des Hobbes-Auszugs. Born wurde in Build 329 am Original geprüft und in Build 334 an drei Problemseiten gegengeprüft. Neue Fehler als Regression erfassen.
 - **EPUB-Sonderfälle:** Kundera-Überschriften mit einer zweiten Datei gegenprüfen; CJK-/vertikale Layouts und spezielle CFI/Pagebreak-Dateien nur anhand reproduzierbarer Originalfälle ändern. Kein pauschaler Formatierungsfehler behauptet.
 - **Echter Kontosync / externe Übergabe:** Live-Synchronisation und tatsächliches Öffnen geteilter Dateien in einer zweiten App separat bestätigen. Automatische Emulator-/Browserprüfungen ersetzen diese Nachweise nicht.

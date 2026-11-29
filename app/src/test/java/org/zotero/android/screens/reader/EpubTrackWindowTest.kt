@@ -44,4 +44,14 @@ class EpubTrackWindowTest {
         assertEquals(listOf("2.3", "2.3.1", "3", "4"), track.next.map { it.id })
         assertEquals(listOf("3", "3.1"), epubTrackWindow(chapters, .6f, 4).markers.map { it.id })
     }
+    @Test fun aDirectTapPrefersThePaintedMarkerOverANearbyHitArea() {
+        val first = heading("first", .5f)
+        val nearby = heading("nearby", .57f)
+        val duplicate = first.copy(id = "other", locator = "chapter.xhtml#other")
+        val track = epubTrackWindow(listOf(first, nearby), .5f)
+        assertEquals(listOf(first), track.hits(50f, 100f, 24f) { 3.5f })
+        assertEquals(listOf(nearby), track.hits(57f, 100f, 24f) { 3.5f })
+        assertEquals(listOf(first, duplicate), track.copy(markers = track.markers + duplicate)
+            .hits(50f, 100f, 24f) { 3.5f })
+    }
 }

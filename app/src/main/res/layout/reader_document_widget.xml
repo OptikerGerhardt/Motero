@@ -2,15 +2,14 @@
     android:id="@+id/reader_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:gravity="center"
     android:background="@drawable/reader_widget_background"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:padding="3dp">
 
     <FrameLayout
-        android:layout_width="32dp"
-        android:layout_height="32dp">
+        android:layout_width="24dp"
+        android:layout_height="24dp">
 
         <ImageView
             android:id="@+id/reader_widget_symbol"
@@ -25,21 +24,24 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:importantForAccessibility="no"
+            android:fontFamily="monospace"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.1"
+            android:maxLines="2"
             android:textColor="#FFFFFF"
-            android:textSize="9sp"
+            android:textSize="10sp"
             android:visibility="gone" />
     </FrameLayout>
 
     <TextView
         android:id="@+id/reader_widget_text"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="6dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
         android:ellipsize="end"
-        android:maxLines="2"
+        android:maxLines="1"
         android:text="@string/reader_widget_name"
         android:textColor="#FFFFFF"
-        android:textSize="13sp" />
+        android:textSize="9sp" />
 </LinearLayout>

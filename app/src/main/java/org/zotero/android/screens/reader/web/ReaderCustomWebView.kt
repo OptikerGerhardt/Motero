@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.webkit.WebView
+import org.zotero.android.ereader.DeviceInput
 import kotlin.math.abs
 
 class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebView(context, attrs) {
@@ -35,14 +36,23 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
         org.zotero.android.ereader.DeviceInput.motion(event)
         return super.dispatchHoverEvent(event)
     }
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        // DashboardActivity observes the raw press first. Keep WebView's
+        // secondary-button selection path out of the neutral drawing stream.
+        if (neutralStylus && DeviceInput.isStylusButtonEvent(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (neutralStylus && DeviceInput.isStylusButtonEvent(ev)) return true
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 restartedStylusDownTime = null
                 val profile = org.zotero.android.ereader.DeviceProfileStore.state.value
                 val barrelButton = if (profile.buttonMask == 4) MotionEvent.BUTTON_TERTIARY else MotionEvent.BUTTON_SECONDARY
                 ignoreNeutralStylusContact = neutralStylus
-                    && ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
+                    && ev.getToolType(0) != MotionEvent.TOOL_TYPE_ERASER
+                    && DeviceInput.isStylusMotion(ev, 0)
                     && ev.buttonState and barrelButton == 0
                     && !org.zotero.android.ereader.DeviceInput.isEraserButtonHeld
                 gestureDownX = ev.x

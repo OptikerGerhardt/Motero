@@ -54,6 +54,8 @@ import org.zotero.android.database.RealmDbCoordinator
 import org.zotero.android.database.objects.RItem
 import org.zotero.android.files.FileStore
 import org.zotero.android.screens.reader.data.ReaderLaunchTarget
+import org.zotero.android.screens.reader.data.widgetYearDigits
+import org.zotero.android.screens.reader.data.launcherMetadata
 import org.zotero.android.sync.SessionController
 import org.zotero.android.uicomponents.themem3.AppThemeM3
 import timber.log.Timber
@@ -136,10 +138,8 @@ class DocumentWidgetConfigActivity : ComponentActivity() {
                     val title = parent?.displayTitle.orEmpty().strippedRichTextTags.ifBlank {
                         item.displayTitle.strippedRichTextTags.ifBlank { file.name }
                     }
-                    val metadata = parent ?: item
-                    val shortTitle = metadata.fields.firstOrNull { it.key == "shortTitle" }?.value.orEmpty().strippedRichTextTags.ifBlank { title }
-                    WidgetDocument(target, title, file.name, shortTitle, metadata.creatorSummary.orEmpty(),
-                        metadata.parsedYear.takeIf { it > 0 }?.toString().orEmpty())
+                    val metadata = item.launcherMetadata(file.name)
+                    WidgetDocument(target, title, file.name, metadata.title, metadata.author, metadata.year)
                 }.sortedBy { it.title.lowercase() }
         } finally {
             coordinator.invalidate()
@@ -200,7 +200,13 @@ private fun ConfigureWidget(
                         Text(stringResource(R.string.reader_widget_symbol_label), style = MaterialTheme.typography.titleMedium)
                         WidgetSymbol.entries.forEach { option ->
                             WidgetRadio(stringResource(option.title), option == symbol, { symbolName = option.name }) {
-                                Icon(painterResource(option.icon), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                                val year = if (option == WidgetSymbol.YEAR) widgetYearDigits(selected.year) else null
+                                if (year != null) {
+                                    Text(year, modifier = Modifier.padding(end = 8.dp),
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                                } else {
+                                    Icon(painterResource(option.icon), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                                }
                             }
                         }
                     }

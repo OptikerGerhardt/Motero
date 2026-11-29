@@ -47,7 +47,6 @@ import org.zotero.android.ereader.rejectPenPalms
 import org.zotero.android.screens.reader.ReaderViewModel
 import org.zotero.android.screens.reader.ReaderViewState
 import org.zotero.android.screens.reader.data.EpubProgressMarker
-import kotlin.math.abs
 
 @Composable
 internal fun ReaderEpubAnnotationDock(viewModel: ReaderViewModel, state: ReaderViewState) {
@@ -129,9 +128,9 @@ internal fun EpubProgressTrack(
                         detectTapGestures { point ->
                             val inset = 12.dp.toPx()
                             val trackWidth = (size.width - 2 * inset).coerceAtLeast(1f)
-                            fun distance(marker: EpubProgressMarker) =
-                                abs(point.x - (inset + track.project(marker.fraction) * trackWidth))
-                            val hits = track.markers.filter { distance(it) <= 24.dp.toPx() }.sortedBy(::distance)
+                            val hits = track.hits(point.x - inset, trackWidth, 24.dp.toPx()) {
+                                if (it.kind == "bookmark") 7.dp.toPx() else 3.5.dp.toPx()
+                            }
                             if (hits.size > 1) {
                                 choices = hits
                                 menu = EpubMenu.Overlap
