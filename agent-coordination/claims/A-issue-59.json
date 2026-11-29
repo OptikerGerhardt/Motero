@@ -1,1 +1,1 @@
-{"protocol": 1, "worker": 1, "token": "f32cac5a-6014-4b60-9b78-028f89d92bf8", "acquiredAt": "2026-11-28T13:30:56.355522+00:00", "expiresAt": "2026-11-28T14:00:56.355522+00:00", "action": "implement", "target": "feature/beta-338-device-feedback", "state": "released"}
+{"protocol":1,"worker":3,"token":"w3-a59-pr57-20261129T132900Z-review","acquiredAt":"2026-11-29T13:29:00.000Z","expiresAt":"2026-11-29T13:54:00Z","action":"independent review","target":"A#59 / PR#57 and PR#58 beta stack","state":"active"}
