@@ -39,8 +39,11 @@ jobs:
           java-version: '21'
       - name: Install Android tools and update test images
         run: |
-          (yes || true) | sdkmanager --licenses >/dev/null
-          sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' 'emulator' 'system-images;android-31;default;x86_64' 'system-images;android-35;default;x86_64'
+          sdk=$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)
+          test -x "$sdk"
+          dirname "$sdk" >> "$GITHUB_PATH"
+          (yes || true) | "$sdk" --licenses >/dev/null
+          "$sdk" 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' 'emulator' 'system-images;android-31;default;x86_64' 'system-images;android-35;default;x86_64'
           sudo chmod a+rw /dev/kvm
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
