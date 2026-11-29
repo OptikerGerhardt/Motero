@@ -246,13 +246,13 @@ export class AndroidPageFitting {
 		this.view._render();
 	}
 
-    pageFrames() {
+    pageFrames(indices = this.viewer._pages.keys()) {
         const c = this.viewer.container, r = c.getBoundingClientRect?.() || {left:0,top:0};
-        return this.viewer._pages.map((page,index) => {
+        return Array.from(indices, index => {
             const box = this.layout.boxes?.[index];
             if (box) return {index,left:r.left+box.x-c.scrollLeft,top:r.top+box.y-c.scrollTop,
                 right:r.left+box.x+box.width-c.scrollLeft,bottom:r.top+box.y+box.height-c.scrollTop};
-            const d = page.div, b = d.getBoundingClientRect();
+            const d = this.viewer._pages[index].div, b = d.getBoundingClientRect();
             return { index,left:b.left,top:b.top,right:b.right??b.left+d.clientWidth,bottom:b.bottom??b.top+d.clientHeight };
         });
     }
@@ -260,9 +260,9 @@ export class AndroidPageFitting {
         const c=this.viewer.container, r=c.getBoundingClientRect?.()||{left:0,top:0};
         return {left:r.left,top:r.top,right:r.left+c.clientWidth,bottom:r.top+c.clientHeight};
     }
-    centeredPageIndex() {
+    centeredPageIndex(indices) {
         const current=this.viewer.currentPageNumber-1;
-        const nearest=centeredPage(this.pageFrames(),this.viewportFrame(),current);
+        const nearest=centeredPage(this.pageFrames(indices),this.viewportFrame(),current);
         return this.viewer.spreadMode && readingUnit(current,this.viewer.pagesCount,this.viewer.spreadMode).includes(nearest) ? current : nearest;
     }
     finishGesture() {

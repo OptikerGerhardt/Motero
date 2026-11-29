@@ -48,7 +48,10 @@ const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript
   await page.waitForFunction(()=>window._view._view._annotations.length===1);
   const bookmark=await page.evaluate(()=>window._view._view._annotations[0]);
   assert.equal(bookmark.position.pageIndex,centered);assert.equal(bookmark.color,'#ffd400');
-  await page.waitForFunction(()=>{const v=window._view._view,e=v._iframeWindow.document.querySelector('.motero-bookmark-indicator');return e&&e.style.display==='block';});
+  await page.waitForFunction(index=>{
+   const d=window._view._view._iframeWindow.document;
+   return d.querySelector('.motero-bookmark-indicator[data-page-index="'+index+'"]')?.style.display==='block';
+  },centered,{timeout:8000});
   const frameStyle=await page.evaluate(()=>{const v=window._view._view,d=v._iframeWindow.document,f=d.querySelector('.motero-page-frame');return{shadow:v._iframeWindow.getComputedStyle(f).boxShadow,flagPointer:v._iframeWindow.getComputedStyle(d.querySelector('.motero-bookmark-indicator')).pointerEvents};});
   assert.notEqual(frameStyle.shadow,'none');assert.equal(frameStyle.flagPointer,'none');
   await page.evaluate(()=>window.setReaderIndicatorInsets({top:32,right:12}));
@@ -56,14 +59,11 @@ const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript
   const flagSafe=await page.evaluate(()=>{
    const v=window._view._view, e=v._iframeWindow.document.querySelector('.motero-bookmark-indicator');
    const viewport=v._pageFitting.viewer.container.getBoundingClientRect();
-   const page=v._pageFitting.viewer.getPageView(Number(e.dataset.pageIndex));
-   const crop=v._pageFitting.layout?.boxes[Number(e.dataset.pageIndex)];
-   const rect=page.div.getBoundingClientRect();
-   return {actual:e.getBoundingClientRect().top, expected:Math.max(viewport.top+32, rect.top+(crop?.top||0)*rect.height/page.viewport.height)};
+   return {actual:e.getBoundingClientRect().top, expected:viewport.top+32};
   });
   assert.ok(Math.abs(flagSafe.actual-flagSafe.expected)<.5,JSON.stringify(flagSafe));
 
-  console.log('PASS cropped PDF frame keeps its shadow; off-screen page bookmark has a passive viewport flag');
+  console.log('PASS cropped PDF frame keeps its shadow; centered page bookmark has a passive viewport flag');
 
   await touch('touchStart',[{x:385,y:30}]);await touch('touchEnd',[]);
   await page.waitForFunction(()=>window._view._view._annotations.length===0);

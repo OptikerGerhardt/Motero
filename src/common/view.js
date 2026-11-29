@@ -476,6 +476,7 @@ class View {
     setAnnotationToolbarOpen(open) {
         this._annotationToolbarOpen = open;
         this._syncPenTool();
+        this._activeView?._penInput?.syncReadingSelectionGuard();
     }
 
     _penButtonActive() {
@@ -534,6 +535,7 @@ class View {
             else this._penEraserSources.delete('physical');
         }
         this._syncPenTool();
+        this._activeView?._penInput?.syncReadingSelectionGuard();
     }
     setPageBackground(id) {
         this._options.pageBackground = id;

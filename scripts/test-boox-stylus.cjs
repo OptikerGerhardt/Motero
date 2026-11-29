@@ -99,6 +99,20 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await pen('mouseReleased',word[1].x,word[1].y,0);
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),neutral.count);
   await page.evaluate(()=>window.setPenEraser(true, 'native', true));
+  const nativeSelect = await page.evaluate(() => {
+    const v = window._view._view, doc = v._iframeWindow.document, w = doc.defaultView;
+    const layer = doc.querySelector('.textLayer');
+    const key = new w.KeyboardEvent('keydown', {key:'a', ctrlKey:true, bubbles:true, cancelable:true});
+    layer.dispatchEvent(key);
+    const menu = new w.MouseEvent('contextmenu', {button:2, bubbles:true, cancelable:true});
+    layer.dispatchEvent(menu);
+    const selected = w.getSelection();
+    selected.selectAllChildren(layer);
+    doc.dispatchEvent(new w.Event('selectionchange'));
+    return {shortcutBlocked:key.defaultPrevented, menuBlocked:menu.defaultPrevented, collapsed:selected.isCollapsed};
+  });
+  assert.deepEqual(nativeSelect,{shortcutBlocked:true,menuBlocked:true,collapsed:true});
+  assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),neutral.count);
   assert.equal(await page.evaluate(()=>window._view._tool.type),'pointer');
   await pen('mousePressed',word[0].x,word[0].y);
   await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);

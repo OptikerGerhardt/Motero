@@ -13,10 +13,21 @@ export class MobilePenInput {
         this.listen('blur', event => { if (event.target && event.target !== this.win) return; if (this.owner !== null) this.onTakeover(); this.reset(); });
         this.listen('lostpointercapture', e => {
             if (this.owner !== e.pointerId) return;
-            this.onTakeover(); this.owner = null; this.until = Date.now()+300; this.setEraser(false);
+            this.onTakeover(); this.owner = null; this.neutralContact = null; this.until = Date.now()+300; this.setEraser(false);
+            this.syncReadingSelectionGuard();
         });
-        for (const name of ['click', 'contextmenu']) this.listen(name, event => {
-            if (event.pointerType === 'pen' && this.isReadingPen() && !this.isControl(event)) this.stop(event);
+        for (const name of ['mousedown', 'click', 'contextmenu']) this.listen(name, event => {
+            if (!this.isReadingPen() || this.isControl(event)) return;
+            if (event.pointerType === 'pen' || this.guardsReadingSelection()
+                    && (event.button !== 0 || event.sourceCapabilities?.firesTouchEvents)) this.stop(event);
+        });
+        this.listen('selectstart', event => {
+            if (this.guardsReadingSelection() && !this.isControl(event)) this.stop(event);
+        });
+        this.listen('selectionchange', () => this.clearNativeReadingSelection(), win.document);
+        this.listen('keydown', event => {
+            if (this.guardsReadingSelection() && !this.isControl(event)
+                    && (event.ctrlKey || event.metaKey) && event.key?.toLowerCase() === 'a') this.stop(event);
         });
         this.listen('pagehide', () => this.reset());
         this.listen('visibilitychange', () => { if (win.document.hidden) this.reset(); }, win.document);
@@ -29,6 +40,26 @@ export class MobilePenInput {
     stop(e) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); }
     isControl(event) {
         return event.target?.closest?.('.boox-highlight-palette, .boox-manual-crop, .motero-bookmark-picker, .motero-reading-progress, button, input, select, [role=toolbar]');
+    }
+    guardsReadingSelection() {
+        return this.isReadingPen() && ![...this.contacts].some(id => !this.blocked.has(id))
+            && (this.neutralContact != null || this.isPenHighlighting());
+    }
+    clearNativeReadingSelection() {
+        if (!this.guardsReadingSelection()) return;
+        const selection = this.win.getSelection?.();
+        if (selection && !selection.isCollapsed) selection.removeAllRanges();
+    }
+    syncReadingSelectionGuard() {
+        this.win.document.documentElement.toggleAttribute('data-neutral-pen-selection', this.guardsReadingSelection());
+        this.clearNativeReadingSelection();
+    }
+    route(e) {
+        if (!this.onRoute(e)) return false;
+        if (e.type === 'pointerdown') this.neutralContact = e.pointerId;
+        else if (e.type === 'pointerup' || e.type === 'pointercancel') this.neutralContact = null;
+        this.syncReadingSelectionGuard();
+        return true;
     }
     pointer(e) {
         const down = e.type === 'pointerdown', up = e.type === 'pointerup' || e.type === 'pointercancel';
@@ -55,7 +86,7 @@ export class MobilePenInput {
                 this.pendingRelease = { event: e, epoch };
                 // Keep a fallback for a release that never reaches the view.
                 this.win.setTimeout(() => this.finishRelease(e), 0);
-                if (this.onRoute(e)) this.stop(e);
+                if (this.route(e)) this.stop(e);
                 return;
             }
             const button = !!(e.buttons & (this.profile.buttonMask === 4 ? 4 : 2));
@@ -70,7 +101,7 @@ export class MobilePenInput {
                 this.owner = e.pointerId;
                 for (const id of this.contacts) this.blocked.add(id);
             }
-            if (this.onRoute(e)) this.stop(e);
+            if (this.route(e)) this.stop(e);
             return;
         }
         if (e.pointerType === 'mouse' && down && this.owner !== null) { this.onTakeover(); this.reset(); }
@@ -78,11 +109,11 @@ export class MobilePenInput {
         if (down) { this.contacts.add(e.pointerId); if (this.busy) this.blocked.add(e.pointerId); }
         const suppress = this.blocked.has(e.pointerId) || this.busy;
         if (up) { this.contacts.delete(e.pointerId); this.blocked.delete(e.pointerId); }
+        if (down || up) this.syncReadingSelectionGuard();
         if (suppress) this.stop(e);
     }
     touch(e) {
         // Suppress a palm through its release; new fingers work normally afterwards.
-        const ids = [...(e.touches || []), ...(e.changedTouches || [])].map(x => x.identifier);
         const stylusTouch = [...(e.changedTouches || [])].some(touch => touch.touchType === 'stylus');
         if (this.busy || this.blocked.size || stylusTouch && this.isReadingPen()) this.stop(e);
     }
@@ -117,6 +148,7 @@ export class MobilePenInput {
                     animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important;
                 }
                 :root[data-pen-active] .textLayer, :root[data-pen-exclusive] .textLayer {touch-action:auto!important;}
+                :root[data-neutral-pen-selection] :is(.textLayer, .sections) ::selection {background:transparent!important;color:inherit!important;}
                 :root[data-e-reader] button, :root[data-e-reader] input {border-color:currentColor;}
             `;
             this.win.document.head.append(this.style);
@@ -128,7 +160,8 @@ export class MobilePenInput {
         this.penEpoch = (this.penEpoch || 0) + 1;
         this.pendingRelease = null;
         this.owner = null; this.contacts.clear(); this.blocked.clear(); this.until = 0;
-        this.button = false; this.toggle = false; this.physical = false; this.setEraser(false);
+        this.button = false; this.toggle = false; this.physical = false; this.neutralContact = null; this.setEraser(false);
+        this.syncReadingSelectionGuard();
     }
     destroy() { this.reset(); for (const [target,name,fn] of this.listeners) target.removeEventListener(name,fn,true); this.listeners = []; this.style?.remove(); }
 }

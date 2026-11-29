@@ -1,12 +1,15 @@
 import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnchor, BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
 
-/** Follow the visible PDF frame, with one flag per spread leaf. */
+import { readingUnit } from './reading-unit.mjs';
+
+/** Pin the reading spread to the viewport; attach overview flags to their pages. */
 export class PDFViewportIndicators {
     constructor(view) {
         this.view=view; this.win=view._iframeWindow; this.doc=this.win.document;
         this.viewer=this.win.PDFViewerApplication.pdfViewer;
         this.bus=this.win.PDFViewerApplication.eventBus;
         this.flags=new Map();
+        this.visibleAnchors=new Map();
         this.hidePageFlags=this.doc.createElement('style');
         this.hidePageFlags.textContent='[data-reader-bookmark] { visibility: hidden }';
         this.doc.head.append(this.hidePageFlags);
@@ -23,27 +26,38 @@ export class PDFViewportIndicators {
         e.firstChild.style.cssText='width:100%;height:100%;fill:currentColor';
         this.doc.documentElement.append(e);this.flags.set(index,e);return e;
     }
+    isOverview() {
+        const fitting = this.view._pageFitting;
+        return fitting?.presentation === 'overview'
+            || (!fitting?.active || fitting.zooming) && !!this.view._booxReader?.isOverview();
+    }
+
     anchor(index) {
-        const view = this.view, v = this.viewer;
-        const bounds = v.container.getBoundingClientRect();
-        const page = v.getPageView(index);
-        if (!page?.viewport?.width || !page.viewport.height) return;
-        const rect = page.div.getBoundingClientRect();
-        const crop = view._pageFitting?.layout?.boxes?.[index];
-        const sx = rect.width / page.viewport.width, sy = rect.height / page.viewport.height;
-        const frame = {
-            left: rect.left + (crop?.left || 0) * sx, right: rect.right - (crop?.right || 0) * sx,
-            top: rect.top + (crop?.top || 0) * sy, bottom: rect.bottom - (crop?.bottom || 0) * sy,
-        };
-        if (frame.right <= bounds.left || frame.left >= bounds.right
+        if (this.bookmarked?.has(index)) return this.visibleAnchors.get(index);
+        return this.measureAnchor(index, this.isOverview());
+    }
+
+    measureAnchor(index, overview, bounds = this.viewer.container.getBoundingClientRect()) {
+        const page = this.viewer.getPageView(index);
+        if (!page?.div.isConnected || page.div.style.visibility === 'hidden') return;
+        const crop = this.view._pageFitting?.layout?.frames?.get(index);
+        const frame = (crop?.isConnected && crop.style.visibility !== 'hidden' ? crop : page.div).getBoundingClientRect();
+        if (frame.width <= 0 || frame.height <= 0 || frame.right <= bounds.left || frame.left >= bounds.right
                 || frame.top >= bounds.bottom || frame.bottom <= bounds.top) return;
-        return bookmarkFrameAnchor(bounds, frame, view._options.indicatorInsets);
+        return bookmarkFrameAnchor(bounds, { left: frame.left, right: frame.right,
+            top: overview ? frame.top : bounds.top }, this.view._options.indicatorInsets);
     }
+
     pageAtFlag(x,y) {
-        for (const index of this.flags.keys()) {
-            if (bookmarkFlagContains(this.anchor(index), x, y)) return index;
+        let nearest, distance = Infinity;
+        for (const [index, anchor] of this.visibleAnchors) {
+            if (!bookmarkFlagContains(anchor, x, y)) continue;
+            const d = Math.hypot(x - anchor.left - BOOKMARK_FLAG_WIDTH / 2, y - anchor.top - BOOKMARK_FLAG_HEIGHT / 2);
+            if (d < distance) { nearest = index; distance = d; }
         }
+        return nearest;
     }
+
     setPalettePage(pageIndex) {
         if (this.palettePage != null) this.flags.get(this.palettePage)?.style.removeProperty('visibility');
         this.palettePage = pageIndex;
@@ -63,21 +77,36 @@ export class PDFViewportIndicators {
         }
         const visible = this.bookmarked.size && !view._pageFitting?.editor
             ? v._getVisiblePages().views.map(page => page.id - 1) : [];
-        const shown=new Set();
+        const overview = this.isOverview();
+        const bounds = v.container.getBoundingClientRect();
+        const current = overview || !visible.length ? undefined
+            : view._pageFitting?.centeredPageIndex(visible) ?? v.currentPageNumber - 1;
+        const active = current == null ? visible : readingUnit(visible.includes(current) ? current : visible[0],
+            v.pagesCount, v.spreadMode);
+        const positioned = new Map();
         for (const i of visible) {
-            if (!this.bookmarked.has(i)) continue;
-            const anchor = this.anchor(i);
+            if (!active.includes(i) || !this.bookmarked.has(i)) continue;
+            const anchor = this.measureAnchor(i, overview, bounds);
             if (!anchor) continue;
-            const flag=this.flags.get(i)||this.create(i);
-            flag.style.left=anchor.left+'px';
-            flag.style.top=anchor.top+'px';flag.style.display='block';
-            flag.style.visibility=i === this.palettePage ? 'hidden' : '';
-            const color=bookmarkColor(this.bookmarked.get(i));
-            flag.style.color=color === '#000000' && view._themeColorScheme === 'dark' ? '#ddd' : color;
-            shown.add(i);
-
+            // A sliver of another page at the edge must never cover the
+            // more visible page's flag or steal its hit target.
+            if ([...positioned.values()].some(other =>
+                Math.abs(anchor.left - other.left) < BOOKMARK_FLAG_WIDTH
+                && Math.abs(anchor.top - other.top) < BOOKMARK_FLAG_HEIGHT)) continue;
+            positioned.set(i, anchor);
+            const flag = this.flags.get(i) || this.create(i);
+            flag.style.left = anchor.left + 'px';
+            flag.style.top = anchor.top + 'px';
+            flag.style.display = 'block';
+            flag.style.visibility = i === this.palettePage ? 'hidden' : '';
+            const color = bookmarkColor(this.bookmarked.get(i));
+            flag.style.color = color === '#000000' && view._themeColorScheme === 'dark' ? '#ddd' : color;
         }
-        for (const [i,flag] of this.flags) if (!shown.has(i)) {flag.remove();this.flags.delete(i);}
+        this.visibleAnchors = positioned;
+        for (const [i, flag] of this.flags) if (!positioned.has(i)) {
+            flag.remove();
+            this.flags.delete(i);
+        }
         view._booxReader?.bookmarkColors?.checkAnchor();
     }
     destroy() {

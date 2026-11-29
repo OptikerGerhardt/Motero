@@ -301,6 +301,25 @@ const root=path.resolve(__dirname,'../build/android');
    console.log('PASS exact EPUB chapter and bookmark destinations in actual viewport '+viewport.width+'x'+viewport.height);
   }
 
+  await page.setViewportSize({width:393,height:900});
+  await open('scrolled');
+  const scrolledMarker = await page.evaluate(() => {
+   const v=window._view._view;
+   window.setReaderViewportInsets({top:64,bottom:16});
+   const target=v.renderers[0].container.querySelectorAll('p')[8];
+   target.id='offset-destination';
+   v._outline=[{title:'Exact offset',location:{href:'one.xhtml#offset-destination'}}];
+   return v._getProgressMarkers()[0];
+  });
+  await assertOffscreen(scrolledMarker);
+  await jumpToMarker(scrolledMarker);
+  const aligned = await page.evaluate(() => {
+   const v=window._view._view, target=v._getHrefTarget('one.xhtml#offset-destination',true);
+   const start=v._chapterMarkerRange(target);
+   return start.getBoundingClientRect().top;
+  });
+  assert.ok(Math.abs(aligned-64)<3,'scrolled chapter starts below the actual viewport inset, got '+aligned);
+  console.log('PASS precise scrolled EPUB destination is visible below the system inset');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

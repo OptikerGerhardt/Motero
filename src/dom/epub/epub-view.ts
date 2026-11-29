@@ -18,6 +18,7 @@ import {
 import type { StructuredDocumentText } from '../../../structured-document-text/schema';
 import Epub, { Book, EpubCFI, NavItem } from "epubjs";
 import {
+    collapseToOneCharacter,
 	getStartElement,
 	moveRangeEndsIntoTextNodes,
 	PersistentRange,
@@ -1277,22 +1278,52 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
         return markers;
     }
 
+    private _chapterMarkerRange(target: HTMLElement): Range | null {
+        const doc = target.ownerDocument;
+        const walker = doc.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const text = node.nodeValue ?? '';
+            const offset = text.search(/\S/u);
+            if (offset < 0) continue;
+            const range = doc.createRange();
+            range.setStart(node, offset);
+            range.setEnd(node, offset + (text.codePointAt(offset)! > 0xffff ? 2 : 1));
+            return range;
+        }
+        return null;
+    }
+
     navigateProgressMarker(kind: string, id: string, locator: string): boolean {
         if (this._disposed || !this.initialized) return false;
         const marker = this._getProgressMarkers()?.find(m => m.kind === kind && m.id === id && m.locator === locator);
         if (!marker) return false;
+        const options: NavigateOptions = this.flowMode === 'paginated'
+            ? { block: 'center', behavior: 'auto' }
+            : { block: 'start', behavior: 'auto', offsetBlock: this._options.viewportInsets?.top ?? 0 };
         if (marker.kind === 'chapter') {
             const target = this._getHrefTarget(marker.locator, true);
             if (!target) return false;
+            const index = EPUBView.getContainingSectionIndex(target);
+            if (index == null) return false;
+            this._sectionRenderers[index]?.mount();
+            const firstCharacter = this._chapterMarkerRange(target);
             this._onManualNavigation();
-            this.navigate({ href: marker.locator }, { behavior: 'auto' });
+            this._lastNavigationTime = Date.now();
+            this.flow.scrollIntoView(firstCharacter ?? target, options);
+            if (firstCharacter) {
+                const selector = this.toSelector(firstCharacter);
+                if (selector) this.setSpotlight(SpotlightKey.Navigation, selector);
+            }
             return true;
         }
         const annotation = this._annotationsByID.get(marker.id);
         const range = annotation && this._bookmarkProgressRange(annotation, true);
         if (!range || !annotation) return false;
+        const start = range.toRange();
+        collapseToOneCharacter(start);
         this._onManualNavigation();
-        this.flow.scrollIntoView(range, { block: 'start', behavior: 'auto' });
+        this._lastNavigationTime = Date.now();
+        this.flow.scrollIntoView(start, options);
         this.setSpotlight(SpotlightKey.Navigation, annotation.position);
         return true;
     }
