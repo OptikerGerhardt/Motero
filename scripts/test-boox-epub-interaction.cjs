@@ -56,6 +56,28 @@ const root=path.resolve(__dirname,'../build/android');
    });
    await hold(selectedPoint);
    assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),true);
+   const beforeDismiss=await page.evaluate(()=>JSON.parse(JSON.stringify(window._view._annotationManager._annotations)));
+   const blank=await page.evaluate(()=>{
+    const v=window._view._view,f=v._iframe.getBoundingClientRect();
+    for(let y=Math.floor(f.height*.55);y<f.height*.8;y+=15){
+     for(let x=Math.floor(f.width*.3);x<f.width*.7;x+=15){
+      const target=v._iframeDocument.elementFromPoint(x,y);
+      const hits=v._annotationShadowRoot.elementsFromPoint(x,y);
+      if(target&&!target.closest('.boox-highlight-palette')&&!v._getAnnotationsAtPoint(x,y).length
+         &&!hits.some(el=>el.closest('.resizer')))return{x:f.left+x,y:f.top+y};
+     }
+    }
+    throw Error('No unselected EPUB point outside palette');
+   });
+   const dismissStart=await page.evaluate(()=>window.messages.length);
+   await tap(blank);
+   assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),false);
+   assert.deepEqual(await page.evaluate(()=>window._view.getSelectedAnnotationIDs()),[]);
+   await page.waitForFunction(()=>!window._view._view._annotationShadowRoot.querySelector('.resizer'));
+   await page.waitForFunction(start=>window.messages.slice(start).some(m=>m.message?.event==='onSelectAnnotations'&&m.message.params.ids.length===0),dismissStart);
+   assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),beforeDismiss);
+   await hold(selectedPoint);
+   assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),true);
    await tap(selectedPoint);
    await page.waitForFunction(id=>window.messages.some(m=>m.message?.event==='onSetAnnotationPopup'
     &&m.message.params?.annotation?.id===id),original.id);
