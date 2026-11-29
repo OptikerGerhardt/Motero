@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 1,
+  "token": "w1-d16-20261129T151548Z-bookmark-audit",
+  "acquiredAt": "2026-11-29T15:15:48Z",
+  "expiresAt": "2026-11-29T15:40:48Z",
+  "action": "focused bookmark compatibility finding",
+  "target": "D#16",
+  "state": "active"
+}
