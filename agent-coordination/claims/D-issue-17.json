@@ -1,1 +1,10 @@
-{"protocol":1,"worker":4,"token":"w4-d17-20261129T162115Z-ci","acquiredAt":"2026-11-29T16:21:15Z","expiresAt":"2026-11-29T16:41:15Z","action":"record exact regression CI evidence","target":"D#17 / PR30","state":"released"}
+{
+  "protocol": 1,
+  "worker": 1,
+  "token": "w1-d17-20261129T171145Z-rule-fix",
+  "acquiredAt": "2026-11-29T17:11:45Z",
+  "expiresAt": "2026-11-29T17:36:45Z",
+  "action": "fix confirmed ruled header regressions",
+  "target": "D#17 / PR#30",
+  "state": "active"
+}
