@@ -6,5 +6,5 @@
   "expiresAt": "2026-11-29T22:10:00.246Z",
   "action": "protected squash D PR30",
   "target": "D develop",
-  "state": "active"
+  "state": "released"
 }
