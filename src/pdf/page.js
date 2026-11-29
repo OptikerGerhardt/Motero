@@ -23,7 +23,7 @@ import {
 } from '../common/defines';
 import { getRectRotationOnText } from './selection';
 
-import { isBlackReaderBookmark, bookmarkFlagRect, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkFlagRect, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -233,7 +233,8 @@ export default class Page {
 	_pushNote(items, annotation) {
 		let position = this._p2v(annotation.position);
 		let viewRect = position.rects[0];
-        if (isBlackReaderBookmark(annotation) && this._layer._options?.platform === 'android') {
+        const cornerBookmark = isReaderBookmark(annotation);
+        if (cornerBookmark && this._layer._options?.platform === 'android') {
             viewRect = bookmarkFlagRect(this._originalPage.viewport);
         }
 		items.push({
@@ -243,8 +244,9 @@ export default class Page {
 			// Fit the icon into the annotation rect (22 pt)
 			scale: round((viewRect[2] - viewRect[0]) / NOTE_ICON_SIZE),
 			color: annotation.color,
-            bookmark: isBlackReaderBookmark(annotation),
-            opacity: isBlackReaderBookmark(annotation) ? 0.7 : 1
+            bookmark: isReaderBookmark(annotation),
+            cornerBookmark,
+            opacity: isReaderBookmark(annotation) ? 0.7 : 1
 		});
 	}
 
@@ -608,6 +610,19 @@ export default class Page {
 
 	_pushSelection(items) {
 		let layer = this._layer;
+        const directStyle = layer._directHighlight?.previewStyle;
+        if (directStyle) {
+            // Each visible selection range is painted through the existing
+            // annotation renderer; unlike saved annotations the preview can
+            // span more than two pages. Ordinary selections stay unchanged.
+            for (const range of layer._selectionRanges) {
+                if (range.collapsed || range.position.pageIndex !== this._pageIndex) continue;
+                const annotation = { ...directStyle, position: range.position };
+                if (annotation.type === 'highlight') this._pushHighlight(items, annotation);
+                else this._pushUnderline(items, annotation);
+            }
+            return;
+        }
 		if (layer._selectionRanges.length && !layer._selectionRanges[0].collapsed && ['highlight', 'underline'].includes(layer._tool.type)) {
 			let annotation = layer._getAnnotationFromSelectionRanges(layer._selectionRanges, layer._tool.type, layer._tool.color);
 			if (this._positionAffectsPage(annotation.position)) {
@@ -768,10 +783,10 @@ export default class Page {
 			g.setAttribute('opacity', item.opacity);
 		}
         if (item.bookmark) {
-            if (this._layer._options?.platform === 'android') g.setAttribute('data-reader-bookmark', 'true');
+            if (this._layer._options?.platform === 'android' && item.cornerBookmark) g.setAttribute('data-reader-bookmark', 'true');
             const path = doc.createElementNS(SVG_NS, 'path');
             path.setAttribute('d', BOOKMARK_FLAG_PATH);
-            path.setAttribute('fill', '#000000');
+            path.setAttribute('fill', item.color);
             // Note coordinates use a 22-point box; the flag uses a 24-unit viewBox.
             path.setAttribute('transform', `scale(${NOTE_ICON_SIZE / 24})`);
             g.append(path);

@@ -330,6 +330,23 @@ test('edition references in a separate outer column are excluded', () => {
 	let citation = line('AA 5:123', [.3, .87, .4, .89]);
 	assert.equal(getReadingExclusions([...body, citation]).length, 0);
 });
+test('fragmented Academy references follow mirrored body gutters and leave inline citations intact', () => {
+    const viewport = { width: 1000, height: 1000, scale: 1, transform: [1,0,0,1,0,0] };
+    for (const offset of [190,730]) {
+        const items = [['AA',0,12],['V',16,8],[':',26,3],['235',32,13], [',',46,3], ['12',52,8]]
+            .map(([str,x,width])=>({str,width,transform:[10,0,0,10,offset+x,400]}));
+        const [reference] = getReadingTextLines({items}, viewport);
+        assert.equal(reference.text,'AA V : 235 , 12');
+        const prose = [.2,.3,.4,.5,.6].map(y => line(
+            'This is an ordinary line of the main text in a large column.',
+            offset===190 ? [.27,y,.88,y+.02] : [.12,y,.71,y+.02]));
+        const note = line('A complete footnote mentioning AA V 235, 12.',[.18,.88,.81,.9]);
+        const lines = [...prose, note, reference];
+        assert.deepEqual(getReadingMarginalia(lines,buildReadingModel([]),0),[reference.rect]);
+        assert.ok(!getReadingExclusions(lines,buildReadingModel([]),0,{includeMarginalia:true}).includes(reference.rect));
+        assert.ok(!getReadingExclusions(lines).includes(note.rect));
+    }
+});
 test('odd/even profiles retain different centers and a common reading width', () => {
 	let pages = Array.from({ length: 8 }, (_, index) => ({ index,
 		bounds: index % 2 ? [.12, .13, .76, .9] : [.24, .12, .88, .91] }));

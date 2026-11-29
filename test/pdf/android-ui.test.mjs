@@ -2296,13 +2296,16 @@ test('a priority edge tap cancels deferred chrome input rather than replaying a 
 
 test('a PDF tap dismissing the highlight palette is consumed before chrome, bookmark or edge handling',()=>{
  let closed=0,cleared=0,consumed=0;
+ const selections=[];
  const view={_options:{platform:'android'},_booxReader:{palette:{},closePalette(){closed++;this.palette=null;}},
   _iframeWindow:{PDFViewerApplication:{pdfViewer:{container:{contains:()=>true}}}},
+  pointerEventToPosition:()=>null,_onSelectAnnotations:ids=>selections.push(ids),
   _clearPendingBackdropTap(){cleared++;},_clearPointerAction(){},_chromeTapGuard:{reset(){}},_directHighlight:{reset(){}}};
- const event=type=>({type,pointerId:4,target:{closest:()=>null},preventDefault(){consumed++;},stopImmediatePropagation(){}});
+ const event=type=>({type,pointerId:4,isPrimary:true,button:0,clientX:20,clientY:40,target:{closest:()=>null},preventDefault(){consumed++;},stopImmediatePropagation(){}});
  const dismiss=e=>PDFView.prototype._consumePaletteDismissal.call(Object.setPrototypeOf(view, PDFView.prototype),e);
  assert.equal(dismiss(event('pointerdown')),true);assert.equal(closed,1);assert.equal(cleared,1);
  assert.equal(dismiss(event('pointerup')),true);assert.equal(consumed,2);
+ assert.deepEqual(selections,[[]]);
  assert.equal(dismiss({...event('mousedown'),pointerId:undefined,sourceCapabilities:{firesTouchEvents:true}}),true);
  assert.equal(dismiss({...event('mousedown'),pointerId:undefined}),false,'a new real mouse click is independent');
  view._paletteDismissUntil=0;

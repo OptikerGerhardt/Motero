@@ -1,8 +1,8 @@
-import { isBlackReaderBookmark, readerBookmarkCorner } from '../common/reader-bookmark.mjs';
+import { isLegacyReaderBookmark, readerBookmarkCorner } from '../common/reader-bookmark.mjs';
 import { readerResourceBudget } from '../common/reader-resource-budget.mjs';
 import { beginPaletteEdit, finishPaletteEdit } from '../common/annotation-edit-palette';
 import { readingUnit } from './reading-unit.mjs';
-import { MobilePenInput } from '../common/mobile-pen-input.mjs';
+import { MobilePenInput, routeReadingPen } from '../common/mobile-pen-input.mjs';
 import { appendInkSamples } from './ink-samples.mjs';
 import Page from './page';
 import { p2v, v2p } from './lib/coordinates';
@@ -471,8 +471,27 @@ class PDFView {
                 if (this._pageNavigation) this._pageNavigation.gesture = null;
                 this._pageFitting?.resetInput();
             },
-            onSignal: event => this._handlePenSignal(event),
-            onEraser: active => this._options.onPenEraser?.(active),
+            onSignal: event => {
+                if (event.type === 'pointerdown') this._options.onPenDetected?.();
+                this._handlePenSignal(event);
+            },
+            onEraser: (active, physical, held) => this._options.onPenEraser?.(active, physical, held),
+            onRoute: event => {
+                if (routeReadingPen(this, event)) return true;
+                const action = this.action;
+                const drawing = this._tool.type === 'eraser' ? 'erase' : this._tool.type;
+                if (event.type === 'pointermove' && this._pointerDownTap?.pointerId === event.pointerId
+                        && ['ink', 'erase'].includes(action?.type) && ['ink', 'erase'].includes(drawing)
+                        && drawing !== action.type) {
+                    if (action.type === 'ink') this._commitInkAction(action);
+                    else if (action.triggered) this._commitEraseAction(action);
+                    this._clearPointerAction();
+                    this._handlePointerDown(event);
+                }
+                return false;
+            },
+            isReadingPen: () => this._options.isReadingPen?.(),
+            isPenHighlighting: () => this._options.isPenHighlighting?.(),
         });
 		// this._iframeWindow.document.body.draggable = true;
 
@@ -491,11 +510,18 @@ class PDFView {
 		this._iframeWindow.addEventListener('touchstart', event => this._directHighlight?.touchStart(event), { passive: true });
 		this._iframeWindow.addEventListener('touchcancel', () => this._directHighlight?.reset());
 		this._iframeWindow.document.addEventListener('visibilitychange', () => {
-			if (this._iframeWindow.document.hidden) this._directHighlight?.reset();
+			if (this._iframeWindow.document.hidden) {
+                this._paletteAnnotationTap = null;
+                this._directHighlight?.reset();
+            }
 		});
 		this._iframeWindow.addEventListener('touchend', this._handleTouchEnd.bind(this), { passive: false });
         // Record the entire gesture path before PDF.js can consume movement.
         this._iframeWindow.addEventListener('pointermove', event => {
+            this._booxReader?.bookmarkColors.move(event);
+            const dismissal = this._paletteAnnotationTap;
+            if (dismissal && this._paletteDismissPointer === event.pointerId
+                && Math.hypot(event.clientX-dismissal.x,event.clientY-dismissal.y)>8) this._paletteAnnotationTap = null;
             const down = this._readerPriorityDown;
             if (down && Math.hypot(event.clientX-down.x,event.clientY-down.y)>8) this._readerPriorityDown=null;
         }, {capture:true,passive:true});
@@ -503,6 +529,15 @@ class PDFView {
 		// PDF.js consumes pointer endings during pinch gestures. Observe them before
 		// its container listeners so no finger remains registered in our gesture.
 		this._iframeWindow.addEventListener('pointerup', event => {
+            const colors = this._booxReader?.bookmarkColors;
+            if (colors?.contains(event) || colors?.owns(event)) {
+                this._bookmarkPointerUp = event;
+                this._pageFitting?.onUp(event);
+                if (colors.end(event) && colors.isOpen && event.pointerType === 'pen') {
+                    this._penInput?.finishControlRelease(event);
+                }
+                return;
+            }
             if (this._consumePaletteDismissal?.(event)) return;
             if (this._isForeignPointer(event)) { event.stopImmediatePropagation(); return; }
             this._pageFitting?.onUp(event);
@@ -510,27 +545,38 @@ class PDFView {
             if (!this._chromeTapGuard?.up(event)) this._directHighlight?.up(event);
 		}, true);
 		this._iframeWindow.addEventListener('pointercancel', event => {
+            if (this._booxReader?.bookmarkColors.end(event)) return;
             if (this._consumePaletteDismissal?.(event)) return;
             this._readerPriorityDown=null;
 			this._chromeTapGuard?.reset();
 			this._directHighlight?.gesture.interrupted(event);
 		}, true);
         this._iframeWindow.addEventListener('pointerup', event => {
-            try { this._handlePointerUp(event); }
-            finally { this._penInput?.finishRelease(event); }
+			try { this._handlePointerUp(event); }
+			finally {
+				this._bookmarkPointerUp = null;
+				this._penInput?.finishRelease(event);
+			}
         });
         this._iframeWindow.addEventListener('pointercancel', event => {
             try { this._handlePointerCancel(event); }
             finally { this._penInput?.finishRelease(event); }
         });
 		this._iframeWindow.addEventListener('lostpointercapture', event => {
+            this._booxReader?.bookmarkColors.end(event);
             if (this.action?.type === 'ink') this._handlePointerCancel(event);
             else this._handleTouchTransformInterrupted(event);
         });
 		this._iframeWindow.addEventListener('resize', this._handleTouchTransformInterrupted.bind(this));
 		this._iframeWindow.addEventListener('resize', this._handleContentFitResize.bind(this));
-		this._iframeWindow.addEventListener('resize', () => this._directHighlight?.reset());
-		this._iframeWindow.addEventListener('blur', () => this._directHighlight?.reset());
+		this._iframeWindow.addEventListener('resize', () => {
+            this._paletteAnnotationTap = null;
+            this._directHighlight?.reset();
+        });
+		this._iframeWindow.addEventListener('blur', () => {
+            this._paletteAnnotationTap = null;
+            this._directHighlight?.reset();
+        });
 		this._iframeWindow.addEventListener('dragstart', this._handleDragStart.bind(this), { capture: true });
 		this._iframeWindow.addEventListener('dragend', this._handleDragEnd.bind(this));
 		this._iframeWindow.addEventListener('dragover', this._handlePointerMove.bind(this), { passive: true });
@@ -1657,7 +1703,9 @@ class PDFView {
 
 
 	setTool(tool) {
+        this._paletteAnnotationTap = null;
 		this._directHighlight?.reset();
+		if (tool.type !== 'pointer') this._booxReader?.bookmarkColors.dismiss();
 		if (['highlight', 'underline'].includes(tool.type) && /^#[\da-f]{6}$/i.test(tool.color)) {
 			this._directHighlightColor = tool.color;
 		}
@@ -3497,7 +3545,7 @@ class PDFView {
 		for (let annotation of annotations) {
             // Reader bookmark flags use the viewport shortcut; their legacy
             // persisted note rect must not leave an invisible text hit target.
-            if (this._options.platform === 'android' && isBlackReaderBookmark(annotation)) continue;
+            if (this._options.platform === 'android' && isLegacyReaderBookmark(annotation)) continue;
 			if (annotation.type === 'text' && annotation.position.rotation) {
 				let tm = getRotationTransform(annotation.position.rects[0], annotation.position.rotation);
 				let rect = position.rects[0];
@@ -3747,17 +3795,24 @@ class PDFView {
         if (this._options.platform !== 'android') return false;
         const outside = this._booxReader?.palette && !event.target?.closest?.('.boox-highlight-palette')
             && this._iframeWindow.PDFViewerApplication.pdfViewer.container.contains(event.target);
+        // A fresh contact must not inherit an abandoned release. Retain an
+        // interrupted pointer ID until its release, but discard it on reuse.
+        if (event.type === 'pointerdown' && this._paletteDismissPointer != null) {
+            if (this._paletteDismissPointer === event.pointerId) this._paletteDismissPointer = null;
+            this._paletteAnnotationTap = null;
+        }
         if (outside && event.type === 'pointerdown') {
-            const selected = this._annotations ? this.getSelectedAnnotations() : [], position = selected.length ? this.pointerEventToPosition(event) : null;
+            const selected = this._annotations ? this.getSelectedAnnotations() : [], position = this.pointerEventToPosition(event);
             const action = position && selected.length===1 && this.getSelectedAnnotationAction(selected[0],position);
             if (action && ['updateAnnotationRange','resize','rotate','moveAndDrag'].includes(action.type)) {
                 beginPaletteEdit(this._booxReader,selected);
                 return false;
             }
             this._paletteDismissPointer = event.pointerId;
-            this._paletteAnnotationTap = event.isPrimary && event.button===0 && position && selected.length===1
-                && this.getSelectableAnnotations(position)?.some(a=>a.id===selected[0].id)
-                ? {id:selected[0].id,x:event.clientX,y:event.clientY} : null;
+            const hits = position ? this.getSelectableAnnotations(position) || [] : [];
+            const hit = hits.find(a => selected.length === 1 && a.id === selected[0].id) || hits[0];
+            this._paletteAnnotationTap = event.isPrimary && event.button === 0
+                ? {id: hit?.id ?? null, x: event.clientX, y: event.clientY} : null;
             this._booxReader.closePalette();
             this._readerPriorityDown = null;
             this._chromeTapGuard?.reset(); this._directHighlight?.reset();
@@ -3771,18 +3826,39 @@ class PDFView {
             const tap = this._paletteAnnotationTap;
             this._paletteAnnotationTap = null;
             this._paletteDismissPointer = null;
-            if (event.type === 'pointerup' && tap && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8
-                && this.getSelectedAnnotations()[0]?.id===tap.id) this._openAnnotationPopup();
+            if (event.type === 'pointerup' && tap && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8) {
+                const position = this.pointerEventToPosition(event);
+                const hits = position ? this.getSelectableAnnotations(position) || [] : [];
+                if (tap.id === null && !hits.length) {
+                    this._onSelectAnnotations([], event);
+                }
+                else if (tap.id !== null && hits.some(a => a.id === tap.id)) {
+                    if (this._selectedAnnotationIDs.length !== 1 || this._selectedAnnotationIDs[0] !== tap.id) {
+                        this._onSelectAnnotations([tap.id], event);
+                    }
+                    this._openAnnotationPopup();
+                }
+            }
         }
         event.preventDefault(); event.stopImmediatePropagation();
         return true;
     }
 
 	_handlePointerDown(event) {
+        const colors = this._booxReader?.bookmarkColors;
+        if (colors?.contains(event)) {
+            if (event.type === 'pointerdown' && !event.isPrimary) colors.dismiss();
+            return;
+        }
         if (event.target?.closest?.('.boox-highlight-palette')) return;
         if (this._isForeignPointer(event) && !(event.type === 'pointerdown' && ['pen','mouse'].includes(event.pointerType))) { event.stopImmediatePropagation?.(); return; }
         if (this._pageFitting?.editor) return;
         if (this._consumePaletteDismissal?.(event)) return;
+        if (event.type === 'pointerdown' && colors?.start(event)) {
+            this._readerPriorityDown = null;
+            this._clearPendingBackdropTap();
+            return;
+        }
         if (event.type==='pointerdown' && ['touch','pen'].includes(event.pointerType)) {
             this._readerPriorityDown=event.isPrimary ? {x:event.clientX,y:event.clientY,time:Date.now()} : null;
         }
@@ -4093,7 +4169,8 @@ class PDFView {
 
 	_handleTouchEnd(event) {
 		// Native touch clicks must reach the crop editor's buttons and select.
-		if (this._pageFitting?.editor || event.target?.closest?.('.boox-manual-crop')) return;
+		if (this._pageFitting?.editor || event.target?.closest?.('.boox-manual-crop')
+				|| this._booxReader?.bookmarkColors.contains(event)) return;
 		this._nativeTextSelection?.handlePointerUp();
 		// Don't let another finger's native-touch handoff abort a transform in progress
 		if (!this._touchTransform && this._nativeTextSelection?.shouldAllowNativeTouch(event)) {
@@ -4112,6 +4189,8 @@ class PDFView {
 	}
 
     _handlePointerMove(event) {
+        const colors = this._booxReader?.bookmarkColors;
+        if (colors?.contains(event) || colors?.owns(event)) return;
         if (!this._isForeignPointer(event)) this._handlePointerMoveThrottled(event);
     }
 	_handlePointerMoveThrottled = throttle((event) => {
@@ -4593,6 +4672,8 @@ class PDFView {
     }
 
 	_handlePointerUp(event) {
+        if (this._booxReader?.bookmarkColors.contains(event)) return;
+        if (this._bookmarkPointerUp === event) return;
         if (this.action?.type === 'updateAnnotationRange') this._directHighlight?.magnifier.hide();
         if (event.target?.closest?.('.boox-highlight-palette')) return;
         if (this.action?.type === 'ink' && this.action.pointerID !== undefined && event.pointerId !== this.action.pointerID) { event.stopImmediatePropagation?.(); return; }
@@ -4697,17 +4778,9 @@ class PDFView {
                         this._appendInkEvent(action, event);
                         this._commitInkAction(action);
                     }
-					else if (action.type === 'erase' && action.triggered) {
-						let annotations = [...action.annotations.values()];
-						let updated = annotations.filter( x => x.position.paths.length);
-						let deleted = annotations.filter( x => !x.position.paths.length);
-						if (updated.length) {
-							this._onUpdateAnnotations(updated);
-						}
-						if (deleted.length) {
-							this._onDeleteAnnotations(deleted.map(x => x.id));
-						}
-					}
+                    else if (action.type === 'erase' && action.triggered) {
+                        this._commitEraseAction(action);
+                    }
 				}
 				else if (position && !this.action.alreadySelectedAnnotations && this._tool.type !== 'eraser') {
 					let selectableAnnotations = this.getSelectableAnnotations(position) || [];
@@ -4850,8 +4923,17 @@ class PDFView {
 	}
     }
 
+    _commitEraseAction(action) {
+        const annotations = [...action.annotations.values()];
+        const updated = annotations.filter(annotation => annotation.position.paths.length);
+        const deleted = annotations.filter(annotation => !annotation.position.paths.length);
+        if (updated.length) this._onUpdateAnnotations(updated);
+        if (deleted.length) this._onDeleteAnnotations(deleted.map(annotation => annotation.id));
+    }
+
 	_handlePointerCancel(event) {
         if (event && this._isForeignPointer(event)) return;
+        if (!event || event.pointerId === this._paletteDismissPointer) this._paletteAnnotationTap = null;
         if (event && this.action?.type === 'ink') {
             if (this.action.pointerID !== undefined && this.action.pointerID !== event.pointerId) return;
             // Cancellation coordinates can be zero or stale; keep only collected input.
@@ -4887,6 +4969,7 @@ class PDFView {
 	}
 
 	cancel() {
+        this._paletteAnnotationTap = null;
 		this._directHighlight?.reset();
 		this._releaseTouchTransform();
 		this.setSelection();
@@ -4962,6 +5045,11 @@ class PDFView {
 	}
 
 	_handleContextMenu(event) {
+        const colors = this._booxReader?.bookmarkColors;
+        if (colors?.contains(event) || colors?.owns(event)) {
+            event.preventDefault();
+            return;
+        }
         if (event.pointerType === 'pen' && (this._isPenInUse() || this._penInput?.eraser)) {
             event.preventDefault(); return;
         }
@@ -5044,6 +5132,14 @@ class PDFView {
 	}
 
 	_handleKeyDown(event) {
+		if (this._booxReader?.bookmarkColors.isOpen) {
+			if (event.key === 'Escape') {
+				this._booxReader.bookmarkColors.dismiss(true);
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+			return;
+		}
 		// TODO: Cursor should be updated on key down/up as well. I.e. for shift and text selection
 		// TODO: Arrows keys should modify selection range when holding shift
 		if (this._textAnnotationFocused()) {

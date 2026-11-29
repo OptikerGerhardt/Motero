@@ -31,8 +31,12 @@ export class DOMDirectHighlight {
 			de: navigator.language.startsWith('de'), closePalette: () => this.closePalette(),
 			showPalette: annotations => showAnnotationPalette.call(this.host, annotations) };
 		this.gesture = new HoldToHighlight({
-			canStart: event => this.canStart(event),
-			prepare: event => this.annotationAt(event) || this.wordAt(event),
+			canStart: (event, immediate) => this.canStart(event, immediate),
+			prepare: (event, immediate) => {
+                if (!immediate) return this.annotationAt(event) || this.wordAt(event);
+                const range = this.wordAt(event);
+                return range && { readingPenRange: range };
+            },
 			start: (prepared, event) => this.start(prepared, event),
 			update: event => this.queueUpdate(event), finish: () => this.finish(), cancel: () => this.clear(),
 			tap: (down, up) => {
@@ -48,34 +52,52 @@ export class DOMDirectHighlight {
 			},
 		});
         this.listen('pointerdown', event => {
-            this.bookmarkDown = null;
-            if (this.inControls(event) || view._penInput?.rejects?.(event)) return;
+            if (view._penInput?.rejects?.(event)) return;
+            // A second accepted contact (even on a control) cancels the tap.
+            // A new down reusing the ID must not inherit an abandoned release.
+            if (this.dismissPointer != null) {
+                if (this.dismissPointer === event.pointerId) this.dismissPointer = null;
+                this.dismissTap = null;
+            }
+            if (this.inControls(event)) return;
             if (this.host.palette) {
                 const annotation = this.annotationAt(event);
-                this.dismissTap = event.isPrimary && event.button===0 && annotation
-                    && view._selectedAnnotationIDs.includes(annotation.id)
-                    ? {id:annotation.id,x:event.clientX,y:event.clientY} : null;
+                this.dismissTap = event.isPrimary && event.button === 0
+                    ? {id:annotation?.id ?? null,x:event.clientX,y:event.clientY} : null;
                 this.closePalette(); this.dismissPointer = event.pointerId;
                 return;
             }
-            if (event.isPrimary && event.button === 0 && view._tool.type === 'pointer' && !view._options.readOnly
-                && view.isBookmarkCorner?.(event.clientX, event.clientY)
-                && this.win.getSelection()?.isCollapsed && !view._selectedAnnotationIDs.filter(Boolean).length) {
-                this.bookmarkDown = {x:event.clientX,y:event.clientY,time:Date.now()};
+            if (view.bookmarkColors?.contains(event)) return;
+            if (view.bookmarkColors?.start(event)) {
+                this.gesture.reset();
+                if (event.cancelable) event.preventDefault();
+                // The overlay's note handlers must not receive the start of
+                // the same gesture that opens the bookmark color ribbon.
+                event.stopImmediatePropagation();
+                return;
             }
             const annotation = this.annotationAt(event);
             this.gesture.delay = annotation?.id === this.editableNoteID ? 0 : HIGHLIGHT_HOLD_DELAY;
             if (annotation?.id !== this.editableNoteID) this.editableNoteID = null;
             this.gesture.down(event);
 		});
-		this.listen('pointermove', event => this.gesture.move(event));
+		this.listen('pointermove', event => {
+            view.bookmarkColors?.move(event);
+            const tap = this.dismissTap;
+            if (tap && this.dismissPointer === event.pointerId
+                && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>8) this.dismissTap = null;
+            this.gesture.move(event);
+        });
         this.listen('pointerup', event => {
-            const down = this.bookmarkDown; this.bookmarkDown = null;
-            if (down && event.isPrimary && !this.gesture.active && Date.now()-down.time<=400 && Math.hypot(event.clientX-down.x,event.clientY-down.y)<=8) {
-                view._bookmarkPointer = down;
-                if (view.tryCreateAndroidBookmark?.(event.clientX,event.clientY,event.target)) {
-                    this.gesture.reset(); event.preventDefault(); view._preventNextClickEvent(); return;
-                }
+            const picker = view.bookmarkColors;
+            const cancelled = picker?.press?.cancelled;
+            const recognized = picker?.press?.recognized;
+            if (picker?.end(event) && (!cancelled || recognized)) {
+                this.gesture.reset();
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                view._preventNextClickEvent();
+                return;
             }
             // A pending hold that became a swipe belongs to the EPUB flow.
             // Keep pointerup unconsumed so page turning works when starting on text.
@@ -96,9 +118,17 @@ export class DOMDirectHighlight {
             if (this.dismissPointer === event.pointerId) {
                 const tap = this.dismissTap;
                 this.dismissPointer = this.dismissTap = null;
-                const annotation = tap && this.annotationAt(event);
-                if (annotation?.id === tap?.id && annotation && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8) {
-                    view._openAnnotationPopup(annotation);
+                if (tap && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8) {
+                    const annotation = this.annotationAt(event);
+                    if (tap.id === null && !annotation) {
+                        view._options.onSelectAnnotations([], event);
+                    }
+                    else if (annotation && annotation.id === tap.id) {
+                        if (view._selectedAnnotationIDs.length !== 1 || view._selectedAnnotationIDs[0] !== tap.id) {
+                            view._options.onSelectAnnotations([tap.id], event);
+                        }
+                        view._openAnnotationPopup(annotation);
+                    }
                 }
                 event.preventDefault(); view._preventNextClickEvent();
                 return;
@@ -106,10 +136,23 @@ export class DOMDirectHighlight {
             if (this.gesture.up(event)) { event.preventDefault(); view._preventNextClickEvent(); }
 		});
 		this.listen('pointercancel', event => {
+            const picker = view.bookmarkColors;
+            if (picker?.owns(event) && picker.press.recognized) {
+                // WebView can cancel the contact as its native long-press
+                // timer fires. Keep a ribbon already opened by this contact.
+                picker.end(event, { keepOpen: true });
+                event.stopImmediatePropagation();
+                view._preventNextClickEvent();
+            } else picker?.end(event);
             if (this.dismissPointer === event.pointerId) this.dismissPointer = this.dismissTap = null;
             this.gesture.interrupted(event);
         });
 		this.listen('contextmenu', event => {
+			if (view.bookmarkColors?.press || view.bookmarkColors?.isOpen) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				return;
+			}
 			if (this.gesture.state || Date.now() < (this.suppressUntil || 0)) event.preventDefault();
 		});
 		this.listen('touchstart', event => { if (event.touches.length > 1) this.gesture.reset(); });
@@ -124,19 +167,19 @@ export class DOMDirectHighlight {
 		this.listeners.push([type, callback]);
 	}
 	inControls(event) {
-		return event.composedPath().some(el => el?.matches?.('.resizer, .boox-highlight-palette, .motero-reading-progress, input, textarea, [contenteditable="true"]'));
+		return event.composedPath().some(el => el?.matches?.('.resizer, .boox-highlight-palette, .motero-reading-progress, .motero-bookmark-picker, input, textarea, [contenteditable="true"]'));
 	}
 	annotationAt(event) {
 		if (!this.view._annotationShadowRoot) return null;
         const id = this.view._getAnnotationsAtPoint(event.clientX, event.clientY)[0];
 		return this.view._annotationsByID.get(id);
 	}
-	canStart(event) {
+	canStart(event, immediate = false) {
 		const view = this.view;
 		if (!view.initialized || view._options.readOnly || this.inControls(event) || !['pointer', 'highlight', 'underline'].includes(view._tool.type)) return false;
 		const annotation = this.annotationAt(event);
 		if (annotation) return !annotation.readOnly;
-		return view._tool.type === 'pointer' && this.enabled && !event.composedPath().some(el => el?.matches?.('a[href]')); // Resolve words only after the hold delay.
+		return view._tool.type === 'pointer' && (immediate || this.enabled) && !event.composedPath().some(el => el?.matches?.('a[href]')); // Resolve words only after the hold delay.
 	}
 	wordAt(event) {
 		const caret = this.view._getCaretRangeAtPoint(event.clientX, event.clientY)?.toRange();
@@ -158,7 +201,14 @@ export class DOMDirectHighlight {
             else this.host.showPalette([prepared]);
 			return;
 		}
-		this.anchor = prepared; this.range = prepared;
+		const view = this.view;
+		const explicit = !prepared.readingPenRange && ['highlight', 'underline'].includes(view._tool.type);
+		const type = prepared.readingPenRange ? 'highlight'
+			: explicit ? view._tool.type : this.host.view._directHighlightType || 'highlight';
+		const preferredColor = explicit ? view._tool.color : view._options.readerHighlightColor;
+		const color = /^#[\da-f]{6}$/i.test(preferredColor || '') ? preferredColor : ANNOTATION_COLORS[0][1];
+		this.previewStyle = { type, color };
+		this.anchor = prepared.readingPenRange || prepared; this.range = this.anchor;
 		this.view._options.onSelectAnnotations([]);
 		this.preview();
 	}
@@ -196,8 +246,7 @@ export class DOMDirectHighlight {
 	}
 	preview() {
 		const view = this.view;
-		const type = ['highlight', 'underline'].includes(view._tool.type) ? view._tool.type : this.host.view._directHighlightType || 'highlight';
-		const color = view._tool.color || ANNOTATION_COLORS[0][1];
+		const { type, color } = this.previewStyle;
 		view._previewAnnotation = view.getAnnotationFromRange(this.range, type, color);
 		view._renderAnnotations(true);
 	}
@@ -212,9 +261,15 @@ export class DOMDirectHighlight {
 		}
 		this.clear(); this.suppressUntil = Date.now() + 800;
 	}
-	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
+	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.previewStyle = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
 	closePalette() { const palette = this.host.palette; this.host.palette = null; palette?.remove(); }
-	reset() { this.bookmarkDown = null; this.editableNoteID = null; this.gesture.reset(); this.clear(); this.closePalette(); }
+	reset() {
+        // Disarm the selection action but drain its eventual pointerup and
+        // compatibility click via dismissPointer. A fresh down clears reused IDs.
+        this.dismissTap = null;
+        this.view.bookmarkColors?.dismiss(); this.editableNoteID = null;
+        this.gesture.reset(); this.clear(); this.closePalette();
+    }
 	setEnabled(enabled) {
 		this.enabled = !!enabled; this.reset();
 		this.doc.body.classList.toggle('mobile-direct-highlight', this.enabled);

@@ -82,7 +82,157 @@ const root=path.resolve(__dirname,'../build/android');
   await page.waitForFunction(()=>window._view._annotationManager._annotations.some(a=>a.comment?.startsWith('Bookmark')));
   const flag=await page.evaluate(()=>{const v=window._view._view,a=v._annotations.find(a=>a.comment?.startsWith('Bookmark'));
    const el=v._annotationShadowRoot.querySelector(`svg[data-annotation-id="${a.id}"]`),r=el.getBoundingClientRect();return{top:r.top,left:r.left,right:r.right,width:r.width,height:v._iframeWindow.innerHeight};});
-  assert.ok(flag.width>=18&&flag.top>=0&&flag.top<64&&flag.right<=393-32+1,JSON.stringify(flag));
+  assert.ok(flag.width>=44&&flag.top>=0&&flag.right<=393-16+1,JSON.stringify(flag));
+  const fixedFlag = () => page.evaluate(()=>{
+   const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
+   const rect=node?.getBoundingClientRect();
+   return rect && {top:rect.top,width:rect.width,height:rect.height};
+  });
+  const fixed = await fixedFlag();
+  for (const verticalMargins of [0,4,12]) {
+   await page.evaluate(verticalMargins=>window._view.setAppearance({verticalMargins}),verticalMargins);
+   await page.waitForTimeout(160);
+   assert.deepEqual(await fixedFlag(),fixed,'text margins do not move the flag vertically');
+  }
+
+  // Inspect rendered pixels, not just the SVG opacity attribute. A contrasting
+  // backing in the note overlay models an underlying annotation's stripes.
+  // Reversing that backing must not alter the flag's painted interior.
+  const savedBeforeCompositing = await page.evaluate(()=>window._view._annotationManager._annotations);
+  async function verifyOpaqueEpubFlag(color) {
+   const bounds = await page.evaluate(()=>{
+    const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
+    const r=node.getBoundingClientRect(), f=v._iframe.getBoundingClientRect();
+    return {x:Math.ceil(f.left+r.left),y:Math.ceil(f.top+r.top),
+     width:Math.floor(r.width)-1,height:Math.floor(r.height)-1};
+   });
+   assert.ok(bounds.width>=40 && bounds.height>=30);
+   async function sample(reverse) {
+    await page.evaluate(reverse=>{
+     const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
+     let backing=v._annotationShadowRoot.querySelector('[data-test-flag-stripes]');
+     if (!backing) {
+      backing=v._iframeDocument.createElementNS('http://www.w3.org/2000/svg','svg');
+      backing.setAttribute('data-test-flag-stripes','');
+      backing.setAttribute('viewBox','0 0 24 16');
+      backing.setAttribute('preserveAspectRatio','none');
+      backing.style.pointerEvents='none';
+      node.parentNode.insertBefore(backing,node);
+     }
+     for(const name of ['x','y','width','height']) backing.setAttribute(name,node.getAttribute(name));
+     backing.replaceChildren();
+     for(let i=0;i<6;i++){
+      const rect=v._iframeDocument.createElementNS('http://www.w3.org/2000/svg','rect');
+      rect.setAttribute('x',String(i*4));rect.setAttribute('width','4');rect.setAttribute('height','16');
+      rect.setAttribute('fill',((i+Number(reverse))%2)?'#ffffff':'#000000');
+      backing.append(rect);
+     }
+    },reverse);
+    const png=await page.screenshot({clip:bounds,scale:'css'});
+    return page.evaluate(async data=>{
+     const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+     const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+     const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+     const at=(x,y)=>Array.from(ctx.getImageData(Math.floor(canvas.width*x),Math.floor(canvas.height*y),1,1).data).slice(0,3);
+     return {body:[at(.2,.25),at(.5,.25),at(.8,.25)],notch:at(.5,.94)};
+    },png.toString('base64'));
+   }
+   try {
+    const first=await sample(false), second=await sample(true);
+    for(const pixel of [...first.body,...second.body]){
+     assert.ok(pixel.every((v,i)=>Math.abs(v-color[i])<=2),'opaque EPUB flag body: '+pixel);
+    }
+    assert.notDeepEqual(first.notch,second.notch,'flag notch remains transparent');
+   } finally {
+    await page.evaluate(()=>window._view._view._annotationShadowRoot.querySelector('[data-test-flag-stripes]')?.remove());
+   }
+  }
+  await verifyOpaqueEpubFlag([255,212,0]);
+  await page.evaluate(()=>window.setDeviceProfile({eReader:true,penOnly:false}));
+  await verifyOpaqueEpubFlag([255,212,0]);
+  await page.evaluate(()=>window.setDeviceProfile({eReader:false,penOnly:false}));
+  assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),savedBeforeCompositing);
+  console.log('PASS opaque EPUB bookmark silhouette over contrasting stripes in regular and E-Ink modes');
+
+  // A real selected highlight contributes a dashed border through the
+  // widget portal. Force just its rendered border to overlap the saved
+  // flag, so the test does not depend on the book's current text margins.
+  // The hidden-flag control proves the border really paints in the sample.
+  const overlapHighlight=await page.evaluate(p=>{
+   const reader=window._view,v=reader._view,f=v._iframe.getBoundingClientRect();
+   const range=v._directHighlight.wordAt({clientX:p.x-f.left,clientY:p.y-f.top});
+   if(!range)throw Error('No word for selected-highlight stacking fixture');
+   const a=v._options.onAddAnnotation(v._finalizeAnnotation(v.getAnnotationFromRange(range,'highlight','#5fb236')));
+   reader.selectAnnotations([a.id]);return a;
+  },await point());
+  await page.waitForFunction(()=>window._view._view._annotationShadowRoot.querySelector('rect[stroke="#6d95e0"][stroke-dasharray="10 6"]'));
+  const overlapClip=await page.evaluate(()=>{
+   const v=window._view._view,root=v._annotationShadowRoot,f=v._iframe.getBoundingClientRect();
+   const flag=root.querySelector('svg[data-bookmark-flag]'),r=flag.getBoundingClientRect();
+   const border=root.querySelector('rect[stroke="#6d95e0"][stroke-dasharray="10 6"]');
+   const inv=border.parentNode.getScreenCTM().inverse();
+   const point=(x,y)=>new v._iframeWindow.DOMPoint(x,y).matrixTransform(inv);
+   const a=point(r.left-5,r.top+10),b=point(r.right+5,r.top+22);
+   for(const [key,value] of Object.entries({x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y}))border.setAttribute(key,value);
+   return {x:Math.ceil(f.left+r.left+5),y:Math.floor(f.top+r.top+7),width:Math.floor(r.width)-10,height:7};
+  });
+  async function overlapPixels(borderVisible,flagVisible){
+   await page.evaluate(({borderVisible,flagVisible})=>{
+    const root=window._view._view._annotationShadowRoot;
+    root.querySelector('rect[stroke="#6d95e0"][stroke-dasharray="10 6"]').style.visibility=borderVisible?'visible':'hidden';
+    root.querySelector('svg[data-bookmark-flag]').style.visibility=flagVisible?'visible':'hidden';
+   },{borderVisible,flagVisible});
+   const png=await page.screenshot({clip:overlapClip,scale:'css'});
+   return page.evaluate(async data=>{
+    const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+    const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+    return Array.from(ctx.getImageData(0,0,canvas.width,canvas.height).data);
+   },png.toString('base64'));
+  }
+  try{
+   const covered=await overlapPixels(false,true),overlaid=await overlapPixels(true,true);
+   const withoutBorder=await overlapPixels(false,false),exposed=await overlapPixels(true,false);
+   assert.notDeepEqual(exposed,withoutBorder,'control: selected border actually crosses sampled pixels');
+   assert.deepEqual(overlaid,covered,'selected highlight border must paint behind the opaque flag');
+   assert.deepEqual(await page.evaluate(id=>window._view._annotationManager._annotations.find(a=>a.id===id),overlapHighlight.id),overlapHighlight);
+  }finally{
+   await page.evaluate(id=>{
+    const reader=window._view,v=reader._view;
+    v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]').style.removeProperty('visibility');
+    reader.selectAnnotations([]);reader.deleteAnnotations([id]);
+   },overlapHighlight.id);
+  }
+  assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),savedBeforeCompositing);
+  console.log('PASS selected-highlight portal border stays behind saved EPUB bookmark');
+
+  const popupCount = () => page.evaluate(() => window.messages.filter(m =>
+   ['onSetAnnotationPopup','onSetSelectionPopup'].includes(m.message?.event) && m.message.params?.annotation).length);
+  const popupBefore = await popupCount();
+  await hold({x:385,y:22});
+  const ribbon=page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon');
+  assert.equal(await ribbon.locator('button[aria-pressed="true"]').getAttribute('data-color'),'#ffd400');
+  await page.waitForTimeout(650);
+  assert.equal(await popupCount(),popupBefore,'the opening hold does not open another popup');
+  assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),1);
+  await ribbon.locator('button[data-color="#5fb236"]').tap();
+  await ribbon.waitFor({state:'detached'});
+  await page.waitForFunction(()=>window._view._annotationManager._annotations[0]?.color==='#5fb236', undefined, {timeout:3000});
+  await touch('touchStart',[{x:385,y:22}]);
+  await ribbon.waitFor({state:'visible'});
+  await page.evaluate(() => {
+   const d=window._view._view._iframeDocument;
+   d.elementFromPoint(385,22).dispatchEvent(new d.defaultView.MouseEvent('contextmenu',{
+    bubbles:true,cancelable:true,clientX:385,clientY:22
+   }));
+  });
+  await touch('touchCancel',[]);
+  await page.waitForTimeout(650);
+  assert.equal(await ribbon.isVisible(),true,'late native cancel keeps the recognized ribbon open');
+  assert.equal(await popupCount(),popupBefore,'no delayed note or text selection popup');
+  assert.deepEqual(await page.evaluate(()=>window._view._view._selectedAnnotationIDs),[]);
+  await ribbon.locator('button[data-color="#5fb236"]').tap();
+  await ribbon.waitFor({state:'detached'});
   await tap({x:385,y:22});
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.filter(a=>a.comment?.startsWith('Bookmark')).length),0);
   console.log('PASS viewport corner toggles a larger unclipped EPUB bookmark independently of content margins');
@@ -128,6 +278,176 @@ const root=path.resolve(__dirname,'../build/android');
   await page.evaluate(()=>window.setAppearance({lineHeight:1.25,margins:8,verticalMargins:3,fontFamily:'serif',textAlignment:'justify',fontBoldness:0}));
   assert.equal(await page.evaluate(()=>{const v=window._view._view;return v._iframeWindow.getComputedStyle(v._iframeDocument.querySelector('replaced-body p')).textAlign;}),'justify');
   console.log('PASS EPUB alignment and stroke weight apply without replacing the font; page frame is centered');
+  await open('paginated');
+  const markerStat = () => page.evaluate(() => window.messages
+    .filter(m => m.message?.event === 'onChangeViewStats' && m.message.params.stats.epubProgressMarkers)
+    .at(-1)?.message.params.stats.epubProgressMarkers ?? []);
+  await page.waitForFunction(()=>window.messages.some(m=>m.message?.params?.stats?.epubProgressMarkers?.some(marker=>marker.kind==='chapter')));
+  const chapterMarkers = (await markerStat()).filter(marker => marker.kind === 'chapter');
+  assert.ok(chapterMarkers.length > 1);
+  assert.ok(chapterMarkers.every(marker => marker.fraction >= 0 && marker.fraction <= 1));
+  await page.evaluate(()=>window._view._view.addAndroidBookmark());
+  await page.waitForFunction(()=>window.messages.some(m=>m.message?.params?.stats?.epubProgressMarkers?.some(marker=>marker.kind==='bookmark')));
+  const beforeResize = await markerStat();
+  const measure = () => page.evaluate(() => {
+    const v = window._view._view;
+    const rect = v._iframeDocument.querySelector('.sections').getBoundingClientRect();
+    return { width: v._iframeWindow.innerWidth, left: rect.left + v.flow._offsetLeft, size: rect.width };
+  });
+  await page.setViewportSize({width: 900, height: 393});
+  await page.waitForFunction(()=>window._view._view._iframeWindow.innerWidth >= 890);
+  let frame = await measure();
+  assert.ok(Math.abs(frame.left - (frame.width - frame.left - frame.size)) < 2, 'landscape EPUB margins are symmetric');
+  assert.deepEqual(await markerStat(), beforeResize, 'EPUB navigation anchors remain stable across rotation');
+  await page.setViewportSize({width: 393, height: 900});
+  await page.waitForFunction(()=>window._view._view._iframeWindow.innerWidth <= 400);
+  frame = await measure();
+  assert.ok(Math.abs(frame.left - (frame.width - frame.left - frame.size)) < 2, 'portrait EPUB margins remain symmetric');
+  const exact = await page.evaluate(() => {
+   const v = window._view._view, paragraphs = v.renderers[0].container.querySelectorAll('p');
+   paragraphs[1].id = 'synthetic-first';
+   paragraphs[2].id = 'synthetic-second';
+   v._outline = [{title:'Same heading',location:{href:'one.xhtml#synthetic-first'},items:[
+    {title:'Same heading',location:{href:'one.xhtml#synthetic-second'}},
+    {title:'Invalid heading',location:{href:'one.xhtml#missing-reference'}},
+   ]}];
+   const marker = v._getProgressMarkers();
+   const chapters = marker.filter(m => m.kind === 'chapter');
+   const choose = m => window.navigateEpubProgressMarker(m);
+   const positions = [];
+   for (const chapter of [chapters[1], chapters[0]]) {
+    if (!choose(chapter)) throw Error('Chapter could not be navigated');
+    const selector = [...v._spotlights.values()].at(-1);
+    const range = v.toDisplayedRange(selector);
+    positions.push(range.cloneContents().querySelector('[id]')?.id || range.startContainer.parentElement.id);
+   }
+   const bookmark = marker.find(m => m.kind === 'bookmark');
+   const invalid = choose({ ...chapters[1], locator:'one.xhtml#missing-reference' });
+   const bookmarkOK = choose(bookmark);
+   return { positions, count:chapters.length, depth:chapters[1].depth, parent:chapters[1].parentId,
+    root:chapters[0].id, invalid, bookmarkOK, bookmarkLocator:bookmark.locator,
+    destination:[...v._spotlights.values()].at(-1)?.value };
+  });
+  assert.deepEqual(exact.positions,['synthetic-second','synthetic-first']);
+  assert.equal(exact.count,2);
+  assert.equal(exact.depth,1);
+  assert.equal(exact.parent,exact.root);
+  assert.equal(exact.invalid,false);
+  assert.equal(exact.bookmarkOK,true);
+  assert.equal(exact.destination,exact.bookmarkLocator);
+  console.log('PASS EPUB chapter/bookmark locators remain stable across rotation');
+
+  // A spotlight is assigned even if scrolling fails. Check the actual reading
+  // viewport separately, using the first text character of the exact heading
+  // or the saved CFI range rather than the spotlight or a reported page index.
+  const markerVisible = marker => {
+   const v = window._view._view, d = v._iframeDocument;
+   let range;
+   if (marker.kind === 'chapter') {
+    const target = v._getHrefTarget(marker.locator, true);
+    if (!target?.isConnected) return false;
+    const walker = d.createTreeWalker(target, 4);
+    let node;
+    while ((node = walker.nextNode())) {
+     const offset = node.data.search(/\S/u);
+     if (offset < 0) continue;
+     range = d.createRange();
+     range.setStart(node, offset);
+     range.setEnd(node, offset + (node.data.codePointAt(offset) > 0xffff ? 2 : 1));
+     break;
+    }
+   } else {
+    const saved = v.getRange(marker.locator);
+    if (!saved) return false;
+    range = saved.toRange();
+   }
+   if (!range?.startContainer.isConnected) return false;
+   return Array.from(range.getClientRects()).some(rect =>
+    rect.width > 0 && rect.height > 0 &&
+    rect.right > 0 && rect.left < v._iframeWindow.innerWidth &&
+    rect.bottom > 0 && rect.top < v._iframeWindow.innerHeight);
+  };
+  const jumpToMarker = async marker => {
+   assert.equal(await page.evaluate(m => window.navigateEpubProgressMarker(m), marker), true,
+    'marker bridge accepts exact identity: '+marker.id);
+   await page.waitForFunction(markerVisible, marker, {timeout:8000});
+  };
+  const assertOffscreen = async marker => {
+   assert.equal(await page.evaluate(markerVisible, marker), false,
+    'fixture must require real navigation to '+marker.id);
+  };
+  const saveVisibleBookmark = async () => {
+   const id = await page.evaluate(() => window._view._view.addAndroidBookmark());
+   assert.equal(typeof id, 'string', 'create a distinct bookmark at the current reading position');
+   await page.waitForFunction(id => window.messages.some(m =>
+    m.message?.params?.stats?.epubProgressMarkers?.some(marker => marker.kind==='bookmark' && marker.id===id)), id);
+   const marker = (await markerStat()).find(marker => marker.kind==='bookmark' && marker.id===id);
+   assert.ok(marker?.locator, 'saved bookmark has an exact CFI');
+   await page.waitForFunction(markerVisible, marker, {timeout:8000});
+   return marker;
+  };
+  for (const viewport of [{width:393,height:900},{width:900,height:393}]) {
+   await page.setViewportSize(viewport);
+   await open('paginated');
+   await page.waitForFunction(() => window.messages.some(m =>
+    m.message?.params?.stats?.epubProgressMarkers?.filter(marker => marker.kind==='chapter').length > 1));
+   const chapters = (await markerStat()).filter(marker => marker.kind==='chapter').sort((a,b)=>a.fraction-b.fraction);
+   const first = chapters[0], last = chapters.at(-1);
+   assert.ok(first.fraction < last.fraction, 'fixture contains separated chapter anchors');
+   await jumpToMarker(first);
+   await assertOffscreen(last);
+   // Mutation control: navigation may report success and set a spotlight, but
+   // without a scroll the distant anchor must still be outside the viewport.
+   const acceptedWithoutScroll = await page.evaluate(marker => {
+    const flow = window._view._view.flow, original = flow.scrollIntoView;
+    flow.scrollIntoView = () => {};
+    try { return window.navigateEpubProgressMarker(marker); }
+    finally { flow.scrollIntoView = original; }
+   }, last);
+   assert.equal(acceptedWithoutScroll, true);
+   await assertOffscreen(last);
+   const firstBookmark = await saveVisibleBookmark();
+   await jumpToMarker(last);
+   await assertOffscreen(first);
+   const lastBookmark = await saveVisibleBookmark();
+   assert.notEqual(firstBookmark.id,lastBookmark.id);
+   assert.notEqual(firstBookmark.locator,lastBookmark.locator);
+   await assertOffscreen(firstBookmark);
+   await jumpToMarker(firstBookmark);
+   await assertOffscreen(lastBookmark);
+   await jumpToMarker(lastBookmark);
+   // Reflow must not change the saved identity or turn exact navigation into
+   // a nearest-page jump. Re-read the geometry after layout has settled.
+   await page.evaluate(() => window._view.setAppearance({lineHeight:1.5,verticalMargins:4}));
+   await jumpToMarker(first);
+   await assertOffscreen(lastBookmark);
+   await jumpToMarker(lastBookmark);
+   await assertOffscreen(firstBookmark);
+   await jumpToMarker(firstBookmark);
+   await assertOffscreen(last);
+   await jumpToMarker(last);
+   console.log('PASS exact EPUB chapter and bookmark destinations in actual viewport '+viewport.width+'x'+viewport.height);
+  }
+
+  await page.setViewportSize({width:393,height:900});
+  await open('scrolled');
+  const scrolledMarker = await page.evaluate(() => {
+   const v=window._view._view;
+   window.setReaderViewportInsets({top:64,bottom:16});
+   const target=v.renderers[0].container.querySelectorAll('p')[8];
+   target.id='offset-destination';
+   v._outline=[{title:'Exact offset',location:{href:'one.xhtml#offset-destination'}}];
+   return v._getProgressMarkers()[0];
+  });
+  await assertOffscreen(scrolledMarker);
+  await jumpToMarker(scrolledMarker);
+  const aligned = await page.evaluate(() => {
+   const v=window._view._view, target=v._getHrefTarget('one.xhtml#offset-destination',true);
+   const start=v._chapterMarkerRange(target);
+   return start.getBoundingClientRect().top;
+  });
+  assert.ok(Math.abs(aligned-64)<3,'scrolled chapter starts below the actual viewport inset, got '+aligned);
+  console.log('PASS precise scrolled EPUB destination is visible below the system inset');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
