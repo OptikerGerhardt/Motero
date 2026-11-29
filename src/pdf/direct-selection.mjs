@@ -18,3 +18,23 @@ export function extendTrailingPunctuation(chars, end) {
     }
     return end;
 }
+
+// Handle resizing uses a caret between characters, not the nearest glyph.
+// Keep explicit boundaries (including either edge of a punctuation mark).
+export function snapResizeCaretOffset(chars, offset, backwards) {
+    const isWord = char => !!char && /^[\p{L}\p{N}\p{M}_]+$/u.test(char.u || char.c || '');
+    const joined = index => {
+        const a = chars[index - 1], b = chars[index];
+        return isWord(a) && isWord(b) && !a.wordBreakAfter && !a.spaceAfter
+            && !a.lineBreakAfter && !a.paragraphBreakAfter
+            && (a.rotation || 0) === (b.rotation || 0) && a.flowClass === b.flowClass;
+    };
+    if (!joined(offset)) return offset;
+    if (backwards) {
+        while (joined(offset)) offset--;
+    }
+    else {
+        while (joined(offset)) offset++;
+    }
+    return offset;
+}
