@@ -1,1 +1,1 @@
-{"protocol":1,"worker":4,"token":"w4-d28-20261129T155300Z-ci-result","acquiredAt":"2026-11-29T15:53:00Z","expiresAt":"2026-11-29T16:03:00Z","action":"record regression CI evidence","target":"D#28 / D PR29","state":"released"}
+{"protocol": 1, "worker": 1, "token": "242d9b64-4d69-4556-972e-b6602b2d4fce", "acquiredAt": "2026-11-29T22:22:07.628932+00:00", "expiresAt": "2026-11-29T22:52:07.628932+00:00", "action": "implement", "target": "test/d28-bookmark-tag-recognition-w4", "state": "active"}
