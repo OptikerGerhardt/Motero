@@ -56,6 +56,68 @@ const root=path.resolve(__dirname,'../build/android');
    });
    await hold(selectedPoint);
    assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),true);
+   const beforeDismiss=await page.evaluate(()=>JSON.parse(JSON.stringify(window._view._annotationManager._annotations)));
+   const blank=await page.evaluate(()=>{
+    const v=window._view._view,f=v._iframe.getBoundingClientRect();
+    for(let y=Math.floor(f.height*.55);y<f.height*.8;y+=15){
+     for(let x=Math.floor(f.width*.3);x<f.width*.7;x+=15){
+      const target=v._iframeDocument.elementFromPoint(x,y);
+      const hits=v._annotationShadowRoot.elementsFromPoint(x,y);
+      if(target&&!target.closest('.boox-highlight-palette')&&!v._getAnnotationsAtPoint(x,y).length
+         &&!hits.some(el=>el.closest('.resizer')))return{x:f.left+x,y:f.top+y};
+     }
+    }
+    throw Error('No unselected EPUB point outside palette');
+   });
+   // A reset must disarm a pending palette-dismissal tap, while draining
+   // its eventual pointerup/click. Use deterministic DOM events to model
+   // a focus interruption even when the OS still delivers the release.
+   const abandoned=await page.evaluate(({blank,id})=>{
+    const v=window._view._view,d=v._directHighlight,w=v._iframeWindow,f=v._iframe.getBoundingClientRect();
+    const x=blank.x-f.left,y=blank.y-f.top,target=v._iframeDocument.elementFromPoint(x,y);
+    const dispatch=(type,pointerId=91,node=target,isPrimary=true)=>{
+     const e=new w.PointerEvent(type,{bubbles:true,cancelable:true,composed:true,
+      pointerId,pointerType:'touch',isPrimary,button:0,buttons:type==='pointerdown'?1:0,clientX:x,clientY:y});
+     node.dispatchEvent(e);return e.defaultPrevented;
+    };
+    const annotation=v._annotationsByID.get(id);
+    const results=[];
+    for(const interrupt of ['reset','control']){
+     window._view.selectAnnotations([id]);d.host.showPalette([annotation]);
+     dispatch('pointerdown');
+     if(!d.dismissTap)throw Error('Expected pending dismissal before '+interrupt);
+     if(interrupt==='reset')d.reset();
+     else {
+      const input=v._iframeDocument.createElement('input');v._iframeDocument.body.append(input);
+      try{dispatch('pointerdown',92,input,false);}finally{input.remove();}
+     }
+     const calls=[],select=v._options.onSelectAnnotations,popup=v._options.onSetAnnotationPopup;
+     v._options.onSelectAnnotations=(...args)=>{calls.push('select');return select(...args);};
+     v._options.onSetAnnotationPopup=(...args)=>{calls.push('popup');return popup(...args);};
+     try{
+      const prevented=dispatch('pointerup');
+      const click=new w.MouseEvent('click',{bubbles:true,cancelable:true,clientX:x,clientY:y});
+      target.dispatchEvent(click);
+      results.push({interrupt,calls,prevented,clickPrevented:click.defaultPrevented});
+     }finally{v._options.onSelectAnnotations=select;v._options.onSetAnnotationPopup=popup;}
+    }
+    window._view.selectAnnotations([id]);d.host.showPalette([annotation]);
+    return results;
+   },{blank,id:original.id});
+   for(const result of abandoned){
+    assert.deepEqual(result.calls,[],flow+': abandoned '+result.interrupt+' must not select or open a popup');
+    assert.equal(result.prevented,true,'abandoned pointerup must not reach normal reader handling');
+    assert.equal(result.clickPrevented,true,'abandoned compatibility click must be suppressed');
+   }
+   const dismissStart=await page.evaluate(()=>window.messages.length);
+   await tap(blank);
+   assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),false);
+   assert.deepEqual(await page.evaluate(()=>window._view.getSelectedAnnotationIDs()),[]);
+   await page.waitForFunction(()=>!window._view._view._annotationShadowRoot.querySelector('.resizer'));
+   await page.waitForFunction(start=>window.messages.slice(start).some(m=>m.message?.event==='onSelectAnnotations'&&m.message.params.ids.length===0),dismissStart);
+   assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),beforeDismiss);
+   await hold(selectedPoint);
+   assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),true);
    await tap(selectedPoint);
    await page.waitForFunction(id=>window.messages.some(m=>m.message?.event==='onSetAnnotationPopup'
     &&m.message.params?.annotation?.id===id),original.id);

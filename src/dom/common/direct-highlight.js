@@ -53,12 +53,18 @@ export class DOMDirectHighlight {
 			},
 		});
         this.listen('pointerdown', event => {
-            if (this.inControls(event) || view._penInput?.rejects?.(event)) return;
+            if (view._penInput?.rejects?.(event)) return;
+            // A second accepted contact (even on a control) cancels the tap.
+            // A new down reusing the ID must not inherit an abandoned release.
+            if (this.dismissPointer != null) {
+                if (this.dismissPointer === event.pointerId) this.dismissPointer = null;
+                this.dismissTap = null;
+            }
+            if (this.inControls(event)) return;
             if (this.host.palette) {
                 const annotation = this.annotationAt(event);
-                this.dismissTap = event.isPrimary && event.button===0 && annotation
-                    && view._selectedAnnotationIDs.includes(annotation.id)
-                    ? {id:annotation.id,x:event.clientX,y:event.clientY} : null;
+                this.dismissTap = event.isPrimary && event.button === 0
+                    ? {id:annotation?.id ?? null,x:event.clientX,y:event.clientY} : null;
                 this.closePalette(); this.dismissPointer = event.pointerId;
                 return;
             }
@@ -78,6 +84,9 @@ export class DOMDirectHighlight {
 		});
 		this.listen('pointermove', event => {
             view.bookmarkColors?.move(event);
+            const tap = this.dismissTap;
+            if (tap && this.dismissPointer === event.pointerId
+                && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>8) this.dismissTap = null;
             this.gesture.move(event);
         });
         this.listen('pointerup', event => {
@@ -110,9 +119,17 @@ export class DOMDirectHighlight {
             if (this.dismissPointer === event.pointerId) {
                 const tap = this.dismissTap;
                 this.dismissPointer = this.dismissTap = null;
-                const annotation = tap && this.annotationAt(event);
-                if (annotation?.id === tap?.id && annotation && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8) {
-                    view._openAnnotationPopup(annotation);
+                if (tap && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8) {
+                    const annotation = this.annotationAt(event);
+                    if (tap.id === null && !annotation) {
+                        view._options.onSelectAnnotations([], event);
+                    }
+                    else if (annotation && annotation.id === tap.id) {
+                        if (view._selectedAnnotationIDs.length !== 1 || view._selectedAnnotationIDs[0] !== tap.id) {
+                            view._options.onSelectAnnotations([tap.id], event);
+                        }
+                        view._openAnnotationPopup(annotation);
+                    }
                 }
                 event.preventDefault(); view._preventNextClickEvent();
                 return;
@@ -243,7 +260,13 @@ export class DOMDirectHighlight {
 	}
 	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.readingPenColor = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
 	closePalette() { const palette = this.host.palette; this.host.palette = null; palette?.remove(); }
-	reset() { this.view.bookmarkColors?.dismiss(); this.editableNoteID = null; this.gesture.reset(); this.clear(); this.closePalette(); }
+	reset() {
+        // Disarm the selection action but drain its eventual pointerup and
+        // compatibility click via dismissPointer. A fresh down clears reused IDs.
+        this.dismissTap = null;
+        this.view.bookmarkColors?.dismiss(); this.editableNoteID = null;
+        this.gesture.reset(); this.clear(); this.closePalette();
+    }
 	setEnabled(enabled) {
 		this.enabled = !!enabled; this.reset();
 		this.doc.body.classList.toggle('mobile-direct-highlight', this.enabled);
