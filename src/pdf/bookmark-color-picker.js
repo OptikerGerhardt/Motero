@@ -53,12 +53,12 @@ export class BookmarkColorPicker {
         }
     }
 
-    end(event) {
+    end(event, { keepOpen = false } = {}) {
         if (!this.owns(event)) return false;
         const { press, win } = this;
         this.move(event);
         win.clearTimeout(press.timer);
-        if (event.type !== 'pointerup') this.dismiss();
+        if (event.type !== 'pointerup' && !keepOpen) this.dismiss();
         if (!press.cancelled && !press.recognized) {
             if (Date.now() - press.time >= HOLD_MS) this.open(press);
             else if (this.reader.bookmarkPageIndex(event) === press.index && this.reader.canUseBookmarkCorner(event)) {

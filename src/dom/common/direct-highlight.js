@@ -66,6 +66,9 @@ export class DOMDirectHighlight {
             if (view.bookmarkColors?.start(event)) {
                 this.gesture.reset();
                 if (event.cancelable) event.preventDefault();
+                // The overlay's note handlers must not receive the start of
+                // the same gesture that opens the bookmark color ribbon.
+                event.stopImmediatePropagation();
                 return;
             }
             const annotation = this.annotationAt(event);
@@ -80,9 +83,11 @@ export class DOMDirectHighlight {
         this.listen('pointerup', event => {
             const picker = view.bookmarkColors;
             const cancelled = picker?.press?.cancelled;
-            if (picker?.end(event) && !cancelled) {
+            const recognized = picker?.press?.recognized;
+            if (picker?.end(event) && (!cancelled || recognized)) {
                 this.gesture.reset();
                 event.preventDefault();
+                event.stopImmediatePropagation();
                 view._preventNextClickEvent();
                 return;
             }
@@ -115,12 +120,24 @@ export class DOMDirectHighlight {
             if (this.gesture.up(event)) { event.preventDefault(); view._preventNextClickEvent(); }
 		});
 		this.listen('pointercancel', event => {
-            view.bookmarkColors?.end(event);
+            const picker = view.bookmarkColors;
+            if (picker?.owns(event) && picker.press.recognized) {
+                // WebView can cancel the contact as its native long-press
+                // timer fires. Keep a ribbon already opened by this contact.
+                picker.end(event, { keepOpen: true });
+                event.stopImmediatePropagation();
+                view._preventNextClickEvent();
+            } else picker?.end(event);
             if (this.dismissPointer === event.pointerId) this.dismissPointer = this.dismissTap = null;
             this.gesture.interrupted(event);
         });
 		this.listen('contextmenu', event => {
-			if (this.gesture.state || view.bookmarkColors?.press || Date.now() < (this.suppressUntil || 0)) event.preventDefault();
+			if (view.bookmarkColors?.press || view.bookmarkColors?.isOpen) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				return;
+			}
+			if (this.gesture.state || Date.now() < (this.suppressUntil || 0)) event.preventDefault();
 		});
 		this.listen('touchstart', event => { if (event.touches.length > 1) this.gesture.reset(); });
 		this.listen('touchmove', event => { if (this.gesture.active && event.cancelable) event.preventDefault(); });

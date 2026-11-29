@@ -100,11 +100,27 @@ const root=path.resolve(__dirname,'../build/android');
   await hold({x:385,y:22});
   const ribbon=page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon');
   assert.equal(await ribbon.locator('button[aria-pressed="true"]').getAttribute('data-color'),'#ffd400');
+  await page.waitForTimeout(650);
   assert.equal(await popupCount(),popupBefore,'the opening hold does not open another popup');
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),1);
   await ribbon.locator('button[data-color="#5fb236"]').tap();
   await ribbon.waitFor({state:'detached'});
   await page.waitForFunction(()=>window._view._annotationManager._annotations[0]?.color==='#5fb236', undefined, {timeout:3000});
+  await touch('touchStart',[{x:385,y:22}]);
+  await ribbon.waitFor({state:'visible'});
+  await page.evaluate(() => {
+   const d=window._view._view._iframeDocument;
+   d.elementFromPoint(385,22).dispatchEvent(new d.defaultView.MouseEvent('contextmenu',{
+    bubbles:true,cancelable:true,clientX:385,clientY:22
+   }));
+  });
+  await touch('touchCancel',[]);
+  await page.waitForTimeout(650);
+  assert.equal(await ribbon.isVisible(),true,'late native cancel keeps the recognized ribbon open');
+  assert.equal(await popupCount(),popupBefore,'no delayed note or text selection popup');
+  assert.deepEqual(await page.evaluate(()=>window._view._view._selectedAnnotationIDs),[]);
+  await ribbon.locator('button[data-color="#5fb236"]').tap();
+  await ribbon.waitFor({state:'detached'});
   await tap({x:385,y:22});
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.filter(a=>a.comment?.startsWith('Bookmark')).length),0);
   console.log('PASS viewport corner toggles a larger unclipped EPUB bookmark independently of content margins');
