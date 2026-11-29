@@ -54,11 +54,11 @@ export class DOMDirectHighlight {
 		});
         this.listen('pointerdown', event => {
             if (this.inControls(event) || view._penInput?.rejects?.(event)) return;
+            if (this.dismissPointer != null && this.dismissPointer !== event.pointerId) this.dismissTap = null;
             if (this.host.palette) {
                 const annotation = this.annotationAt(event);
-                this.dismissTap = event.isPrimary && event.button===0 && annotation
-                    && view._selectedAnnotationIDs.includes(annotation.id)
-                    ? {id:annotation.id,x:event.clientX,y:event.clientY} : null;
+                this.dismissTap = event.isPrimary && event.button === 0
+                    ? {id:annotation?.id ?? null,x:event.clientX,y:event.clientY} : null;
                 this.closePalette(); this.dismissPointer = event.pointerId;
                 return;
             }
@@ -75,6 +75,9 @@ export class DOMDirectHighlight {
 		});
 		this.listen('pointermove', event => {
             view.bookmarkColors?.move(event);
+            const tap = this.dismissTap;
+            if (tap && this.dismissPointer === event.pointerId
+                && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>8) this.dismissTap = null;
             this.gesture.move(event);
         });
         this.listen('pointerup', event => {
@@ -105,9 +108,17 @@ export class DOMDirectHighlight {
             if (this.dismissPointer === event.pointerId) {
                 const tap = this.dismissTap;
                 this.dismissPointer = this.dismissTap = null;
-                const annotation = tap && this.annotationAt(event);
-                if (annotation?.id === tap?.id && annotation && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8) {
-                    view._openAnnotationPopup(annotation);
+                if (tap && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<=8) {
+                    const annotation = this.annotationAt(event);
+                    if (tap.id === null && !annotation) {
+                        view._options.onSelectAnnotations([], event);
+                    }
+                    else if (annotation && annotation.id === tap.id) {
+                        if (view._selectedAnnotationIDs.length !== 1 || view._selectedAnnotationIDs[0] !== tap.id) {
+                            view._options.onSelectAnnotations([tap.id], event);
+                        }
+                        view._openAnnotationPopup(annotation);
+                    }
                 }
                 event.preventDefault(); view._preventNextClickEvent();
                 return;
