@@ -128,6 +128,7 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 	let highlightUnderlines: DisplayedAnnotation[] = [];
 	let numSelectedHighlightUnderlines = 0;
 	let notes: DisplayedAnnotation[] = [];
+	let bookmarks: DisplayedAnnotation[] = [];
 	let notePreviews: DisplayedAnnotation[] = [];
 	for (let annotation of annotations) {
 		if (annotation.type === 'highlight' || annotation.type === 'underline') {
@@ -147,7 +148,7 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 		}
 		else if (annotation.type == 'note') {
 			if (annotation.id) {
-				notes.push(annotation);
+				(isReaderBookmark(annotation) ? bookmarks : notes).push(annotation);
 			}
 			else {
 				notePreviews.push(annotation);
@@ -197,7 +198,6 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 			ref={widgetContainer}
 		>
 			<StaggeredNotes
-                indicatorInsets={props.indicatorInsets}
 				annotations={notes}
 				selectedAnnotationIDs={selectedAnnotationIDs}
 				onPointerDown={handlePointerDown}
@@ -206,6 +206,17 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 				onDragStart={handleDragStart}
 			/>
 		</svg>
+		{bookmarks.length > 0 && <svg className={cx('annotation-container', { 'disable-pointer-events': pointerEventsSuppressed })}>
+			<StaggeredNotes
+				indicatorInsets={props.indicatorInsets}
+				annotations={bookmarks}
+				selectedAnnotationIDs={selectedAnnotationIDs}
+				onPointerDown={handlePointerDown}
+				onPointerUp={handlePointerUp}
+				onContextMenu={handleContextMenu}
+				onDragStart={handleDragStart}
+			/>
+		</svg>}
 	</>;
 };
 AnnotationOverlay.displayName = 'AnnotationOverlay';

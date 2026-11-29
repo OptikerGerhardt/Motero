@@ -21,6 +21,32 @@ const root=path.resolve(__dirname,'../build/android'),fixture=require('./make-he
   }
   assert.ok(await page.evaluate(()=>window._view._view._pageFitting.metrics.snapshot().cropStrip?.count),
    'the short running rule is confirmed in a high-resolution strip');
+  for(const index of [3,4]){
+   const inspect=()=>page.evaluate(async index=>{
+    const v=window._view._view,f=v._pageFitting, p=await f.readPage(index);
+    const {bounds,withMarginalia}=await f.readGeometry(p,f.readingModel || {});
+    return {lines:p.lines,bounds:f.applied.bounds,masks:f.maskRectsFor(index),body:bounds,bodyAndMargin:withMarginalia};
+   },index);
+   const fit=includeMarginalia=>page.evaluate(includeMarginalia=>window.setPageFitting({
+    mode:'width',reference:'cropped-content',margin:0,includeMarginalia,revision:1,
+   }),includeMarginalia);
+   await page.evaluate(async index=>window._view._view._navigateToPage({pageIndex:index}),index);
+   await fit(false);
+   await page.waitForFunction(index=>window._view._view._pageFitting.maskRectsFor(index).length>0,index,{timeout:6000});
+   const excluded=await inspect();
+   const marker=excluded.lines.find(line=>/^AA V:\s*235,\s*12$/.test(line.text));
+   const inline=excluded.lines.find(line=>line.text.endsWith('is an inline citation.'));
+   assert.ok(marker&&inline);
+   assert.ok(excluded.masks.some(m=>m[0]<=marker.rect[0]&&m[1]<=marker.rect[1]&&m[2]>=marker.rect[2]&&m[3]>=marker.rect[3]));
+   assert.ok(excluded.masks.every(m=>m[3]<inline.rect[1]||m[1]>inline.rect[3]));
+   await fit(true);
+   await page.waitForFunction(index=>window._view._view._pageFitting.maskRectsFor(index).length===0,index,{timeout:6000});
+   const included=await inspect();
+   assert.ok(included.bounds[0]<=marker.rect[0]+.005&&included.bounds[2]>=marker.rect[2]-.005);
+   assert.ok(excluded.bodyAndMargin[2]-excluded.bodyAndMargin[0]>excluded.body[2]-excluded.body[0]+.03,
+    JSON.stringify({index,body:excluded.body,withMargin:excluded.bodyAndMargin,marker:marker.rect}));
+  }
+  console.log('PASS real PDF edition markers on both sides survive Include and only the detached markers are masked by Exclude');
   assert.deepEqual(errors,[]);
  } finally {await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

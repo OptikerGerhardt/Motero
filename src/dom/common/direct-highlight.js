@@ -1,4 +1,3 @@
-import { DEFAULT_BOOKMARK_COLOR } from '../../common/reader-bookmark.mjs';
 import { wordRange } from './mobile-word-range.mjs';
 import { HoldToHighlight, HIGHLIGHT_HOLD_DELAY } from '../../pdf/hold-to-highlight.mjs';
 import { showAnnotationPalette } from '../../common/mobile-annotation-palette';
@@ -36,7 +35,7 @@ export class DOMDirectHighlight {
 			prepare: (event, immediate) => {
                 if (!immediate) return this.annotationAt(event) || this.wordAt(event);
                 const range = this.wordAt(event);
-                return range && { readingPenRange: range, color: view._options.readerHighlightColor || DEFAULT_BOOKMARK_COLOR };
+                return range && { readingPenRange: range };
             },
 			start: (prepared, event) => this.start(prepared, event),
 			update: event => this.queueUpdate(event), finish: () => this.finish(), cancel: () => this.clear(),
@@ -202,7 +201,13 @@ export class DOMDirectHighlight {
             else this.host.showPalette([prepared]);
 			return;
 		}
-		this.readingPenColor = prepared.readingPenRange ? prepared.color : null;
+		const view = this.view;
+		const explicit = !prepared.readingPenRange && ['highlight', 'underline'].includes(view._tool.type);
+		const type = prepared.readingPenRange ? 'highlight'
+			: explicit ? view._tool.type : this.host.view._directHighlightType || 'highlight';
+		const preferredColor = explicit ? view._tool.color : view._options.readerHighlightColor;
+		const color = /^#[\da-f]{6}$/i.test(preferredColor || '') ? preferredColor : ANNOTATION_COLORS[0][1];
+		this.previewStyle = { type, color };
 		this.anchor = prepared.readingPenRange || prepared; this.range = this.anchor;
 		this.view._options.onSelectAnnotations([]);
 		this.preview();
@@ -241,9 +246,7 @@ export class DOMDirectHighlight {
 	}
 	preview() {
 		const view = this.view;
-		const type = this.readingPenColor ? 'highlight'
-            : ['highlight', 'underline'].includes(view._tool.type) ? view._tool.type : this.host.view._directHighlightType || 'highlight';
-		const color = this.readingPenColor || view._tool.color || view._options.readerHighlightColor || ANNOTATION_COLORS[0][1];
+		const { type, color } = this.previewStyle;
 		view._previewAnnotation = view.getAnnotationFromRange(this.range, type, color);
 		view._renderAnnotations(true);
 	}
@@ -258,7 +261,7 @@ export class DOMDirectHighlight {
 		}
 		this.clear(); this.suppressUntil = Date.now() + 800;
 	}
-	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.readingPenColor = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
+	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.previewStyle = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
 	closePalette() { const palette = this.host.palette; this.host.palette = null; palette?.remove(); }
 	reset() {
         // Disarm the selection action but drain its eventual pointerup and

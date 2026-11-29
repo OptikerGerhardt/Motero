@@ -322,7 +322,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   assert.deepEqual(await page.evaluate(() => window._view.getSelectedAnnotationIDs()), []);
   await page.waitForFunction(start => window.testMessages.slice(start).some(m =>
    m.message?.event === 'onSelectAnnotations' && m.message.params.ids.length === 0), dismissStart);
-  assert.deepEqual(await page.evaluate(() => window._view._view._annotations), beforeDismiss);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(window._view._view._annotations))), beforeDismiss);
   console.log('PASS one outside tap deselects PDF annotation without modifying it');
   const beforeFirstTap = await page.evaluate(() => window.testMessages.length);
   await tap(points[0]);

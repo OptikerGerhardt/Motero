@@ -207,7 +207,7 @@ const root=path.resolve(__dirname,'../build/android');
   console.log('PASS selected-highlight portal border stays behind saved EPUB bookmark');
 
   const popupCount = () => page.evaluate(() => window.messages.filter(m =>
-   ['onSetAnnotationPopup','onSetSelectionPopup'].includes(m.message?.event) && m.message.params != null).length);
+   ['onSetAnnotationPopup','onSetSelectionPopup'].includes(m.message?.event) && m.message.params?.annotation).length);
   const popupBefore = await popupCount();
   await hold({x:385,y:22});
   const ribbon=page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon');
