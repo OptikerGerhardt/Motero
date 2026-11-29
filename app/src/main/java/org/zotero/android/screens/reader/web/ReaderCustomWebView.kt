@@ -26,6 +26,7 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
     var onUserGestureDetected: (() -> Unit)? = null
     var neutralStylus = false
     private var ignoreNeutralStylusContact = false
+    private var routeNeutralStylus = false
     private var restartedStylusDownTime: Long? = null
     private var gestureDownX = 0f
     private var gestureDownY = 0f
@@ -48,13 +49,8 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 restartedStylusDownTime = null
-                val profile = org.zotero.android.ereader.DeviceProfileStore.state.value
-                val barrelButton = if (profile.buttonMask == 4) MotionEvent.BUTTON_TERTIARY else MotionEvent.BUTTON_SECONDARY
-                ignoreNeutralStylusContact = neutralStylus
-                    && ev.getToolType(0) != MotionEvent.TOOL_TYPE_ERASER
-                    && DeviceInput.isStylusMotion(ev, 0)
-                    && ev.buttonState and barrelButton == 0
-                    && !org.zotero.android.ereader.DeviceInput.isEraserButtonHeld
+                routeNeutralStylus = neutralStylus && DeviceInput.isStylusMotion(ev, 0)
+                ignoreNeutralStylusContact = routeNeutralStylus && !DeviceInput.isEraserButtonHeld
                 gestureDownX = ev.x
                 gestureDownY = ev.y
                 gestureAlreadyReportedThisTouch = false
@@ -79,7 +75,7 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
             }
         }
         if (ignoreNeutralStylusContact && ev.actionMasked == MotionEvent.ACTION_MOVE &&
-            ev.pointerCount == 1 && org.zotero.android.ereader.DeviceInput.isEraserButtonHeld
+            ev.pointerCount == 1 && DeviceInput.isEraserButtonHeld
         ) {
             // Give WebView a valid gesture start at the first armed sample.
             // Returning a MOVE with no preceding DOWN can start native selection.
@@ -92,26 +88,38 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
         if (ignoreNeutralStylusContact) {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
                 ignoreNeutralStylusContact = false
+                routeNeutralStylus = false
             }
             return true
         }
-        val downTime = restartedStylusDownTime ?: return super.dispatchTouchEvent(ev)
-        val contact = neutralPenEvent(ev, downTime, ev.action)
+        if (!routeNeutralStylus) return super.dispatchTouchEvent(ev)
+        val downTime = restartedStylusDownTime ?: ev.downTime
+        // The Reader receives the barrel state via the native bridge. Passing
+        // the same secondary-button bits to Chromium can open text selection.
+        val contact = if (downTime != ev.downTime || ev.buttonState and DeviceInput.stylusButtonBits != 0
+            || ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS
+        ) neutralPenEvent(ev, downTime, ev.action) else ev
         if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
             restartedStylusDownTime = null
+            routeNeutralStylus = false
         }
-        return try { super.dispatchTouchEvent(contact) } finally { contact.recycle() }
+        return try { super.dispatchTouchEvent(contact) } finally {
+            if (contact !== ev) contact.recycle()
+        }
     }
 
     private fun neutralPenEvent(event: MotionEvent, downTime: Long, action: Int): MotionEvent {
         val pointers = Array(event.pointerCount) { index ->
-            MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
+            MotionEvent.PointerProperties().also {
+                event.getPointerProperties(index, it)
+                if (DeviceInput.isStylusMotion(event, index)) it.toolType = MotionEvent.TOOL_TYPE_STYLUS
+            }
         }
         val positions = Array(event.pointerCount) { index ->
             MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
         }
         return MotionEvent.obtain(downTime, event.eventTime, action, event.pointerCount, pointers, positions,
-            event.metaState, event.buttonState, event.xPrecision, event.yPrecision,
+            event.metaState, event.buttonState and DeviceInput.stylusButtonBits.inv(), event.xPrecision, event.yPrecision,
             event.deviceId, event.edgeFlags, event.source, event.flags)
     }
 

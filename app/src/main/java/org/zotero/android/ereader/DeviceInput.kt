@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Live diagnostics contain capabilities/buttons only, never positions or document content. */
 object DeviceInput {
+    val stylusButtonBits = MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
+        MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY
     private val penButton = PenButtonState()
     private val mutableDiagnostics = MutableStateFlow("No stylus event received. Backend: standard Android/WebView.")
     val diagnostics = mutableDiagnostics.asStateFlow()
@@ -30,8 +32,7 @@ object DeviceInput {
     fun isStylusButtonEvent(event: MotionEvent): Boolean =
         event.pointerCount > 0 && isStylusMotion(event, event.actionIndex.coerceIn(0, event.pointerCount - 1)) &&
             (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) &&
-            event.actionButton and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
-                MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY) != 0
+            event.actionButton and stylusButtonBits != 0
 
     fun motion(event: MotionEvent) {
         if (event.pointerCount == 0) return

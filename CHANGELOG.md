@@ -7,6 +7,9 @@
 - Die EPUB-Leiste springt zum Kapiteltext oder zum gespeicherten Lesezeichenanfang. Bei deckungsgleichen Einträgen öffnet sie eine Auswahl.
 - Die Stifttaste unterdrückt im neutralen Modus die WebView-Textauswahl und steuert die Direktmarkierung. Der automatisch gewählte PDF-Stift wechselt beim Drücken vorübergehend zum Radierer. BOOX-Geräteprüfung steht aus.
 - Neue Dokument-Widgets belegen 1×1 Felder. Sie zeigen gefüllte Symbole oder das Jahr als vier Ziffern im 2×2-Raster. Im Anhangsmenü kennzeichnet ein Haus die Startbildschirm-Verknüpfung. Diese zeigt das Jahresraster und den Autorennamen, sofern vorhanden.
+- Beim EPUB-Langdruck bleibt die Farbpalette im Fähnchen. Das Fähnchen liegt in PDF und EPUB deckend über Markierungen.
+- Ein Außentipp schließt die Annotationsleiste und hebt die Auswahl auf. PDF-Auswahlgriffe behalten Satzzeichen an Wortgrenzen bei. PDF-Vorschau, Lupe und gespeicherte Markierung verwenden dieselbe Farbe.
+- Der automatische PDF-Zuschnitt erkennt auch gestückelte Editionsmarker in wechselnden Randspalten. Einbeziehen und Ausschließen ändern die Randanzeige, während Fußnoten erhalten bleiben.
 
 ## 1.1.11-beta.339 — Motero Beta
 
