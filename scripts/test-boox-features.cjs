@@ -6,12 +6,37 @@ const assert = require('assert/strict');
 const root = path.resolve(__dirname, '../build/android');
 const fixture = path.resolve(__dirname, '../test/fixtures/boox-pages.pdf');
 const problem = process.env.BOOX_PROBLEM_PDF;
+// Minimal synthetic PDF, no external text or binary fixture required.
+function punctuationPDF() {
+ const stream = 'BT /F1 38 Tf 125 550 Td (Alpha\\(word\\),next.) Tj ET\n';
+ const objects = [
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  '<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + 'endstream'
+ ];
+ let pdf = '%PDF-1.4\n'; const offsets = [0];
+ for (const [i, object] of objects.entries()) {
+  offsets.push(Buffer.byteLength(pdf)); pdf += (i + 1) + ' 0 obj\n' + object + '\nendobj\n';
+ }
+ const xref = Buffer.byteLength(pdf);
+ pdf += 'xref\n0 ' + offsets.length + '\n0000000000 65535 f \n'
+  + offsets.slice(1).map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')
+  + 'trailer\n<< /Size ' + offsets.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+ return Buffer.from(pdf);
+}
+const punctuationFixture = punctuationPDF();
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
  '.css': 'text/css', '.pdf': 'application/pdf', '.wasm': 'application/wasm' };
 
 (async () => {
  const server = http.createServer((req, res) => {
   const name = new URL(req.url, 'http://localhost').pathname;
+  if (name === '/punctuation.pdf') {
+   res.setHeader('Content-Type', 'application/pdf'); res.end(punctuationFixture); return;
+  }
   const file = name === '/fixture.pdf' ? fixture : name === '/problem.pdf' ? problem : path.join(root, name);
   if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
   res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
@@ -145,6 +170,57 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   assert.ok(await page.evaluate(() => !!window._view._view._booxReader.edgeElement));
   assert.equal(await page.evaluate(() => window._view._view._annotations.length), 0);
   console.log('PASS reading edge after free swipe without accidental annotation');
+
+  // #61: exact caret at the edge of an adjacent word must not snap across
+  // that word when a real touch handle drag is adjusting punctuation.
+  await open('/punctuation.pdf');
+  const seed = await page.evaluate(() => {
+   const reader = window._view, v = reader._view, chars = v._pdfPages[0].chars;
+   const all = chars.map(c => c.c).join(''), first = all.indexOf('Alpha(word),next.');
+   if (first < 0) throw Error('Synthetic punctuation extraction failed: ' + all);
+   const selected = chars.slice(first + 6, first + 10);
+   const rect = [Math.min(...selected.map(c => c.inlineRect[0])),
+    Math.min(...selected.map(c => c.inlineRect[1])), Math.max(...selected.map(c => c.inlineRect[2])),
+    Math.max(...selected.map(c => c.inlineRect[3]))];
+   const a = reader.addAnnotation({type:'highlight',color:'#5fb236',text:'word',comment:'keep',
+    tags:[{name:'test'}],sortIndex:'00000|000006|00000',pageLabel:'1',position:{pageIndex:0,rects:[rect]}});
+   reader.selectAnnotations([a.id]);
+   return {id:a.id,first,color:a.color,comment:a.comment,tags:a.tags};
+  });
+  const savedAnnotation = () => page.evaluate(id => window._view._view._annotations.find(a => a.id === id), seed.id);
+  async function dragPunctuation(side, index, fraction, expected) {
+   const points = await page.evaluate(({id,first,side,index,fraction}) => {
+    const v=window._view._view, a=v._annotations.find(a=>a.id===id);
+    const pv=v._iframeWindow.PDFViewerApplication.pdfViewer.getPageView(0);
+    const p=pv.div.getBoundingClientRect(), f=v._iframe.getBoundingClientRect();
+    const fromRect=a.position.rects[side==='start'?0:a.position.rects.length-1];
+    const toRect=v._pdfPages[0].chars[first+index].rect;
+    const point=(x,y)=>{const q=pv.viewport.convertToViewportPoint(x,y);return{x:f.left+p.left+q[0],y:f.top+p.top+q[1]};};
+    const from=point(fromRect[side==='start'?0:2],(fromRect[1]+fromRect[3])/2);
+    const to=point(toRect[0]+fraction*(toRect[2]-toRect[0]),(toRect[1]+toRect[3])/2);
+    const pos=v.pointerEventToPosition({clientX:from.x-f.left,clientY:from.y-f.top});
+    if(v.getSelectedAnnotationAction(a,pos)?.type!=='updateAnnotationRange')throw Error('Handle hit not detected');
+    return {from,to};
+   },{...seed,side,index,fraction});
+   await touch('touchStart',[points.from]);
+   for(let i=1;i<=5;i++){
+    await touch('touchMove',[{x:points.from.x+(points.to.x-points.from.x)*i/5,
+     y:points.from.y+(points.to.y-points.from.y)*i/5}]);await page.waitForTimeout(85);
+   }
+   await touch('touchEnd',[]);
+   await page.waitForFunction(({id,expected})=>window._view._view._annotations.find(a=>a.id===id)?.text.replace(/\s/g,'')===expected,{id:seed.id,expected});
+   const a=await savedAnnotation();
+   assert.equal(a.color,seed.color);assert.equal(a.comment,seed.comment);assert.deepEqual(a.tags,seed.tags);
+   await page.waitForFunction(({id,text})=>window.testMessages.some(m=>m.message?.event==='onSaveAnnotations'
+    &&m.message.params.annotations.some(a=>a.id===id&&a.text===text)),{id:seed.id,text:a.text});
+  }
+  await dragPunctuation('end',12,.2,'word),');
+  await dragPunctuation('start',4,.8,'(word),');
+  const punctuationSaved=await savedAnnotation();
+  await open('/punctuation.pdf',{annotations:[punctuationSaved]});
+  assert.deepEqual((await savedAnnotation()).position,punctuationSaved.position);
+  assert.equal((await savedAnnotation()).text,punctuationSaved.text);
+  console.log('PASS PDF touch handles preserve punctuation before adjacent words and survive reopen');
 
   // One completed hold/drag creates one annotation; the palette changes its
   // existing ID instead of creating a duplicate.
