@@ -1,1 +1,1 @@
-{"protocol":1,"worker":3,"token":"w3-a59-widget-20261129T2200Z","acquiredAt":"2026-11-29T22:00:00Z","expiresAt":"2026-11-29T22:25:00Z","action":"widget independence instrumentation regression","target":"A#59 / PR58 / linked #56","state":"released"}
+{"protocol": 1, "worker": 1, "token": "04f66865-89ae-4e14-ae33-129689c860d8", "acquiredAt": "2026-11-29T22:12:41.401655+00:00", "expiresAt": "2026-11-29T22:42:41.401655+00:00", "action": "implement", "target": "feature/beta-338-device-feedback", "state": "active"}
