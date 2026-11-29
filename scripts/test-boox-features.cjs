@@ -170,6 +170,36 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   assert.deepEqual(recolored, [{ id: first[0].id, color: '#2ea8e5' }]);
   assert.equal(await palette.count(), 0);
   console.log('PASS immediate palette, same annotation ID');
+  // A deliberate outside tap must dismiss both the palette and its selection.
+  const beforeDismiss = await page.evaluate(() => {
+   const reader = window._view, v = reader._view, a = v._annotations[0];
+   reader.selectAnnotations([a.id]); v._booxReader.showPalette([a]);
+   return JSON.parse(JSON.stringify(v._annotations));
+  });
+  const blank = await page.evaluate(() => {
+   const v = window._view._view, f = v._iframe.getBoundingClientRect();
+   for (let y = Math.floor(f.height * .55); y < f.height * .8; y += 15) {
+    for (let x = Math.floor(f.width * .3); x < f.width * .7; x += 15) {
+     const event = { clientX: x, clientY: y };
+     const pos = v.pointerEventToPosition(event);
+     const target = v._iframeWindow.document.elementFromPoint(x, y);
+     if (pos && target && !target.closest('.boox-highlight-palette')
+       && !v.getSelectableAnnotations(pos)?.length
+       && !v.getSelectedAnnotationAction(v.getSelectedAnnotations()[0], pos)) {
+      return { x: f.left + x, y: f.top + y };
+     }
+    }
+   }
+   throw Error('No unselected PDF page point outside palette');
+  });
+  const dismissStart = await page.evaluate(() => window.testMessages.length);
+  await tap(blank);
+  assert.equal(await palette.count(), 0);
+  assert.deepEqual(await page.evaluate(() => window._view.getSelectedAnnotationIDs()), []);
+  await page.waitForFunction(start => window.testMessages.slice(start).some(m =>
+   m.message?.event === 'onSelectAnnotations' && m.message.params.ids.length === 0), dismissStart);
+  assert.deepEqual(await page.evaluate(() => window._view._view._annotations), beforeDismiss);
+  console.log('PASS one outside tap deselects PDF annotation without modifying it');
   const beforeFirstTap = await page.evaluate(() => window.testMessages.length);
   await tap(points[0]);
   assert.deepEqual(await page.evaluate(() => window._view.getSelectedAnnotationIDs()), [first[0].id]);
