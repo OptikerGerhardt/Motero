@@ -53,8 +53,14 @@ export class DOMDirectHighlight {
 			},
 		});
         this.listen('pointerdown', event => {
-            if (this.inControls(event) || view._penInput?.rejects?.(event)) return;
-            if (this.dismissPointer != null && this.dismissPointer !== event.pointerId) this.dismissTap = null;
+            if (view._penInput?.rejects?.(event)) return;
+            // A second accepted contact (even on a control) cancels the tap.
+            // A new down reusing the ID must not inherit an abandoned release.
+            if (this.dismissPointer != null) {
+                if (this.dismissPointer === event.pointerId) this.dismissPointer = null;
+                this.dismissTap = null;
+            }
+            if (this.inControls(event)) return;
             if (this.host.palette) {
                 const annotation = this.annotationAt(event);
                 this.dismissTap = event.isPrimary && event.button === 0
@@ -237,7 +243,13 @@ export class DOMDirectHighlight {
 	}
 	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.readingPenColor = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
 	closePalette() { const palette = this.host.palette; this.host.palette = null; palette?.remove(); }
-	reset() { this.view.bookmarkColors?.dismiss(); this.editableNoteID = null; this.gesture.reset(); this.clear(); this.closePalette(); }
+	reset() {
+        // Disarm the selection action but drain its eventual pointerup and
+        // compatibility click via dismissPointer. A fresh down clears reused IDs.
+        this.dismissTap = null;
+        this.view.bookmarkColors?.dismiss(); this.editableNoteID = null;
+        this.gesture.reset(); this.clear(); this.closePalette();
+    }
 	setEnabled(enabled) {
 		this.enabled = !!enabled; this.reset();
 		this.doc.body.classList.toggle('mobile-direct-highlight', this.enabled);
