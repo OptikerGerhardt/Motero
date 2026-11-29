@@ -197,10 +197,7 @@ class RealmTagPersistenceInstrumentedTest {
         assertEquals(before.second + 1, syncState().second)
     }
 
-    // The shipped converter currently drops malformed entries, but the
-    // ViewModel's keysWithTags gate only checks isJsonArray. Model that
-    // boundary explicitly using the real converter and disk-backed request.
-    // This is not an end-to-end ReaderViewModel test.
+    // Exercise the production validation and disk-backed edit request.
     private fun savePdfTagPayloadAtRequestBoundary(rawTags: String) {
         val payload = JsonParser.parseString("""
             {
@@ -214,7 +211,7 @@ class RealmTagPersistenceInstrumentedTest {
             }
         """.trimIndent()).asJsonObject
         val parsed = AnnotationConverterV2.annotation(payload, "Test", true)
-        if (parsed != null && payload["tags"]?.isJsonArray == true) {
+        if (parsed != null && AnnotationConverterV2.requestedTags(payload) != null) {
             edit(key = parsed.key, tags = parsed.tags)
         }
     }
@@ -239,5 +236,14 @@ class RealmTagPersistenceInstrumentedTest {
 
         assertEquals(listOf("keep" to "#112233"), readTags())
         assertEquals(before, syncState())
+    }
+
+    @Test
+    fun validPdfTagPayloadCanReplaceAndExplicitlyClearTags() {
+        edit(tags = listOf(Tag("keep", "#112233")))
+        savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"}]""")
+        assertEquals(listOf("replacement" to ""), readTags())
+        savePdfTagPayloadAtRequestBoundary("[]")
+        assertTrue(readTags().isEmpty())
     }
 }

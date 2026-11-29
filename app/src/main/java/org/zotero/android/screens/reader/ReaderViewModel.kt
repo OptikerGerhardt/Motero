@@ -902,9 +902,13 @@ class ReaderViewModel @Inject constructor(
         val isHistoryChange = params["history"]?.takeIf { !it.isJsonNull }?.asBoolean ?: false
         val keysWithTags = rawAnnotations.mapNotNull { entry ->
             val data = entry.asJsonObject
-            data["id"]?.asString?.takeIf { data["tags"]?.isJsonArray == true }
+            data["id"]?.asString?.takeIf { AnnotationConverterV2.requestedTags(data) != null }
         }.toSet()
-        for (editedAnnotation in editedAnnotations) {
+        for (incoming in editedAnnotations) {
+            val existing = this.annotations[incoming.key]
+            val editedAnnotation = if (incoming is PDFDocumentAnnotation && existing is PDFDocumentAnnotation
+                && incoming.key !in keysWithTags
+            ) incoming.copy(tags = existing.tags) else incoming
             try {
                 if (editedAnnotation is PDFDocumentAnnotation) {
                     updatePdfDatabaseAnnotation(editedAnnotation, editedAnnotation.key in keysWithTags)
