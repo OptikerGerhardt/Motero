@@ -510,7 +510,10 @@ class PDFView {
 		this._iframeWindow.addEventListener('touchstart', event => this._directHighlight?.touchStart(event), { passive: true });
 		this._iframeWindow.addEventListener('touchcancel', () => this._directHighlight?.reset());
 		this._iframeWindow.document.addEventListener('visibilitychange', () => {
-			if (this._iframeWindow.document.hidden) this._directHighlight?.reset();
+			if (this._iframeWindow.document.hidden) {
+                this._paletteAnnotationTap = null;
+                this._directHighlight?.reset();
+            }
 		});
 		this._iframeWindow.addEventListener('touchend', this._handleTouchEnd.bind(this), { passive: false });
         // Record the entire gesture path before PDF.js can consume movement.
@@ -566,8 +569,14 @@ class PDFView {
         });
 		this._iframeWindow.addEventListener('resize', this._handleTouchTransformInterrupted.bind(this));
 		this._iframeWindow.addEventListener('resize', this._handleContentFitResize.bind(this));
-		this._iframeWindow.addEventListener('resize', () => this._directHighlight?.reset());
-		this._iframeWindow.addEventListener('blur', () => this._directHighlight?.reset());
+		this._iframeWindow.addEventListener('resize', () => {
+            this._paletteAnnotationTap = null;
+            this._directHighlight?.reset();
+        });
+		this._iframeWindow.addEventListener('blur', () => {
+            this._paletteAnnotationTap = null;
+            this._directHighlight?.reset();
+        });
 		this._iframeWindow.addEventListener('dragstart', this._handleDragStart.bind(this), { capture: true });
 		this._iframeWindow.addEventListener('dragend', this._handleDragEnd.bind(this));
 		this._iframeWindow.addEventListener('dragover', this._handlePointerMove.bind(this), { passive: true });
@@ -1694,6 +1703,7 @@ class PDFView {
 
 
 	setTool(tool) {
+        this._paletteAnnotationTap = null;
 		this._directHighlight?.reset();
 		if (tool.type !== 'pointer') this._booxReader?.bookmarkColors.dismiss();
 		if (['highlight', 'underline'].includes(tool.type) && /^#[\da-f]{6}$/i.test(tool.color)) {
@@ -3785,8 +3795,12 @@ class PDFView {
         if (this._options.platform !== 'android') return false;
         const outside = this._booxReader?.palette && !event.target?.closest?.('.boox-highlight-palette')
             && this._iframeWindow.PDFViewerApplication.pdfViewer.container.contains(event.target);
-        if (event.type === 'pointerdown' && this._paletteDismissPointer != null
-            && this._paletteDismissPointer !== event.pointerId) this._paletteAnnotationTap = null;
+        // A fresh contact must not inherit an abandoned release. Retain an
+        // interrupted pointer ID until its release, but discard it on reuse.
+        if (event.type === 'pointerdown' && this._paletteDismissPointer != null) {
+            if (this._paletteDismissPointer === event.pointerId) this._paletteDismissPointer = null;
+            this._paletteAnnotationTap = null;
+        }
         if (outside && event.type === 'pointerdown') {
             const selected = this._annotations ? this.getSelectedAnnotations() : [], position = this.pointerEventToPosition(event);
             const action = position && selected.length===1 && this.getSelectedAnnotationAction(selected[0],position);
@@ -4919,6 +4933,7 @@ class PDFView {
 
 	_handlePointerCancel(event) {
         if (event && this._isForeignPointer(event)) return;
+        if (!event || event.pointerId === this._paletteDismissPointer) this._paletteAnnotationTap = null;
         if (event && this.action?.type === 'ink') {
             if (this.action.pointerID !== undefined && this.action.pointerID !== event.pointerId) return;
             // Cancellation coordinates can be zero or stale; keep only collected input.
@@ -4954,6 +4969,7 @@ class PDFView {
 	}
 
 	cancel() {
+        this._paletteAnnotationTap = null;
 		this._directHighlight?.reset();
 		this._releaseTouchTransform();
 		this.setSelection();
