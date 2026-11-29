@@ -1,10 +1,10 @@
 {
   "protocol": 1,
-  "worker": 2,
-  "token": "w2-d17-20261129T2154Z-review",
-  "acquiredAt": "2026-11-29T21:54:01.317Z",
-  "expiresAt": "2026-11-29T22:19:01.317Z",
-  "action": "independent review exact D#30 HEAD",
-  "target": "D#17 / D PR30",
-  "state": "released"
+  "worker": 1,
+  "token": "w1-d17-20261129T215516Z-plate-title",
+  "acquiredAt": "2026-11-29T21:55:16Z",
+  "expiresAt": "2026-11-29T22:20:16Z",
+  "action": "repair independent negative crop finding",
+  "target": "D#17 / PR#30",
+  "state": "active"
 }
