@@ -2,7 +2,7 @@ import { PDFSelectionMagnifier } from './selection-magnifier';
 import { HoldToHighlight } from './hold-to-highlight.mjs';
 import { getWordSelectionRanges } from './selection';
 import { ANNOTATION_COLORS } from '../common/defines';
-import { DEFAULT_BOOKMARK_COLOR } from '../common/reader-bookmark.mjs';
+
 
 // Uses the reader's extracted PDF characters, never Android's selection handles.
 export class PDFDirectHighlight {
@@ -66,7 +66,7 @@ export class PDFDirectHighlight {
 		if (!position) {
 			return null;
 		}
-		const readingPenColor = immediate ? view._options.readerHighlightColor || DEFAULT_BOOKMARK_COLOR : null;
+		
 		let annotation = immediate ? null : this.quickAnnotation(event);
 		if (annotation) return { position, annotations: [annotation] };
 		await view._ensureBasicPageData(position.pageIndex);
@@ -83,10 +83,10 @@ export class PDFDirectHighlight {
 			return null;
 		}
 		let ranges = getWordSelectionRanges(view._pdfPages, position, position, { includeTrailingPunctuation: true });
-		return ranges.length && !ranges[0].collapsed ? { position, ranges, readingPenColor } : null;
+		return ranges.length && !ranges[0].collapsed ? { position, ranges, immediate } : null;
 	}
 
-	start({ position, ranges, annotations, readingPenColor }, event) {
+	start({ position, ranges, annotations, immediate }, event) {
 		let view = this.view;
 		view._clearPointerAction();
 		view._clearPendingBackdropTap();
@@ -102,11 +102,19 @@ export class PDFDirectHighlight {
 			view._booxReader?.showPalette(annotations);
 			return;
 		}
-		this.readingPenColor = readingPenColor;
+		// Resolve once at gesture activation. Neutral mode must not inherit a
+        // stale explicit tool color or the independently configured bookmark color.
+        const explicit = !immediate && ['highlight', 'underline'].includes(view._tool.type);
+        const validColor = color => /^#[\da-f]{6}$/i.test(color || '');
+        const color = [explicit ? view._tool.color : view._options.readerHighlightColor,
+            explicit ? view._directHighlightColor : null, view._tools?.highlight?.color,
+            ANNOTATION_COLORS[0][1]].find(validColor);
+        this.previewStyle = { type: explicit ? view._tool.type : 'highlight', color };
+        this.readingPenColor = immediate ? color : null;
 		this.anchor = position;
 		view._selectionRanges = ranges;
 		view._render();
-		this.magnifier.show(event, position);
+		this.magnifier.show(event, position, ranges, this.previewStyle.color);
 	}
 
 	update(event) {
@@ -124,7 +132,7 @@ export class PDFDirectHighlight {
 		if (ranges.length && !ranges[0].collapsed) {
 			view._selectionRanges = ranges;
 			view._render();
-			this.magnifier.show(event, position);
+			this.magnifier.show(event, position, ranges, this.previewStyle.color);
 		}
 	}
 
@@ -137,10 +145,7 @@ export class PDFDirectHighlight {
 		}
 		let ranges = view._selectionRanges.filter(range => !range.collapsed)
 			.sort((a, b) => a.pageIndex - b.pageIndex);
-		let type = this.readingPenColor ? 'highlight'
-			: ['highlight', 'underline'].includes(view._tool.type) ? view._tool.type : view._directHighlightType || 'highlight';
-		let color = this.readingPenColor || (/^#[\da-f]{6}$/i.test(view._tool.color) ? view._tool.color
-			: (view._tool.type === 'pointer' && view._options.readerHighlightColor) || view._directHighlightColor || view._tools?.highlight?.color || ANNOTATION_COLORS[0][1]);
+		const { type, color } = this.previewStyle;
 		let created = [];
 		// The annotation format supports two adjacent pages per highlight.
 		while (ranges.length) {
@@ -161,7 +166,7 @@ export class PDFDirectHighlight {
 
 	clear() {
 		this.magnifier.hide(); this.pressAnnotation = null; this.quickHold = false;
-		this.anchor = null; this.readingPenColor = null;
+		this.anchor = null; this.readingPenColor = null; this.previewStyle = null;
 		this.view._selectionRanges = [];
 		this.view._onSetSelectionPopup(null);
 		this.view._clearPointerAction();
