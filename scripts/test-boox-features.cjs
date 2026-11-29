@@ -189,6 +189,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   });
   const savedAnnotation = () => page.evaluate(id => window._view._view._annotations.find(a => a.id === id), seed.id);
   async function dragPunctuation(side, index, fraction, expected) {
+   const messagesBefore = await page.evaluate(() => window.testMessages.length);
    const points = await page.evaluate(({id,first,side,index,fraction}) => {
     const v=window._view._view, a=v._annotations.find(a=>a.id===id);
     const pv=v._iframeWindow.PDFViewerApplication.pdfViewer.getPageView(0);
@@ -211,9 +212,23 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
    await page.waitForFunction(({id,expected})=>window._view._view._annotations.find(a=>a.id===id)?.text.replace(/\s/g,'')===expected,{id:seed.id,expected});
    const a=await savedAnnotation();
    assert.equal(a.color,seed.color);assert.equal(a.comment,seed.comment);assert.deepEqual(a.tags,seed.tags);
-   await page.waitForFunction(({id,text})=>window.testMessages.some(m=>m.message?.event==='onSaveAnnotations'
-    &&m.message.params.annotations.some(a=>a.id===id&&a.text===text)),{id:seed.id,text:a.text});
+   await page.waitForFunction(({id,text,after})=>window.testMessages.slice(after).some(m=>m.message?.event==='onSaveAnnotations'
+    &&m.message.params.annotations.some(a=>a.id===id&&a.text===text)),{id:seed.id,text:a.text,after:messagesBefore});
   }
+  await dragPunctuation('end',12,.2,'word),');
+  await dragPunctuation('start',4,.8,'(word),');
+  // Approach the same punctuation boundaries from an expanded range.
+  // Shortening must not snap back across the punctuation into the adjacent
+  // word, and the save callback must describe the new edit, not an older one.
+  await dragPunctuation('end',14,.8,'(word),next');
+  const expandedRight=await savedAnnotation();
+  await dragPunctuation('end',10,.2,'(word');
+  assert.notDeepEqual((await savedAnnotation()).position,expandedRight.position,'end handle must actually shorten the range');
+  await dragPunctuation('start',2,.2,'Alpha(word');
+  const expandedLeft=await savedAnnotation();
+  await dragPunctuation('start',6,.2,'word');
+  assert.notDeepEqual((await savedAnnotation()).position,expandedLeft.position,'start handle must actually shorten the range');
+  // Restore the punctuation-inclusive range and reopen from the latest save.
   await dragPunctuation('end',12,.2,'word),');
   await dragPunctuation('start',4,.8,'(word),');
   const punctuationSaved=await savedAnnotation();
