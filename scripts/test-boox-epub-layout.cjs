@@ -208,6 +208,99 @@ const root=path.resolve(__dirname,'../build/android');
   assert.equal(exact.bookmarkOK,true);
   assert.equal(exact.destination,exact.bookmarkLocator);
   console.log('PASS EPUB chapter/bookmark locators remain stable across rotation');
+
+  // A spotlight is assigned even if scrolling fails. Check the actual reading
+  // viewport separately, using the first text character of the exact heading
+  // or the saved CFI range rather than the spotlight or a reported page index.
+  const markerVisible = marker => {
+   const v = window._view._view, d = v._iframeDocument;
+   let range;
+   if (marker.kind === 'chapter') {
+    const target = v._getHrefTarget(marker.locator, true);
+    if (!target?.isConnected) return false;
+    const walker = d.createTreeWalker(target, 4);
+    let node;
+    while ((node = walker.nextNode())) {
+     const offset = node.data.search(/\S/u);
+     if (offset < 0) continue;
+     range = d.createRange();
+     range.setStart(node, offset);
+     range.setEnd(node, offset + (node.data.codePointAt(offset) > 0xffff ? 2 : 1));
+     break;
+    }
+   } else {
+    const saved = v.getRange(marker.locator);
+    if (!saved) return false;
+    range = saved.toRange();
+   }
+   if (!range?.startContainer.isConnected) return false;
+   return Array.from(range.getClientRects()).some(rect =>
+    rect.width > 0 && rect.height > 0 &&
+    rect.right > 0 && rect.left < v._iframeWindow.innerWidth &&
+    rect.bottom > 0 && rect.top < v._iframeWindow.innerHeight);
+  };
+  const jumpToMarker = async marker => {
+   assert.equal(await page.evaluate(m => window.navigateEpubProgressMarker(m), marker), true,
+    'marker bridge accepts exact identity: '+marker.id);
+   await page.waitForFunction(markerVisible, marker, {timeout:8000});
+  };
+  const assertOffscreen = async marker => {
+   assert.equal(await page.evaluate(markerVisible, marker), false,
+    'fixture must require real navigation to '+marker.id);
+  };
+  const saveVisibleBookmark = async () => {
+   const id = await page.evaluate(() => window._view._view.addAndroidBookmark());
+   assert.equal(typeof id, 'string', 'create a distinct bookmark at the current reading position');
+   await page.waitForFunction(id => window.messages.some(m =>
+    m.message?.params?.stats?.epubProgressMarkers?.some(marker => marker.kind==='bookmark' && marker.id===id)), id);
+   const marker = (await markerStat()).find(marker => marker.kind==='bookmark' && marker.id===id);
+   assert.ok(marker?.locator, 'saved bookmark has an exact CFI');
+   await page.waitForFunction(markerVisible, marker, {timeout:8000});
+   return marker;
+  };
+  for (const viewport of [{width:393,height:900},{width:900,height:393}]) {
+   await page.setViewportSize(viewport);
+   await open('paginated');
+   await page.waitForFunction(() => window.messages.some(m =>
+    m.message?.params?.stats?.epubProgressMarkers?.filter(marker => marker.kind==='chapter').length > 1));
+   const chapters = (await markerStat()).filter(marker => marker.kind==='chapter').sort((a,b)=>a.fraction-b.fraction);
+   const first = chapters[0], last = chapters.at(-1);
+   assert.ok(first.fraction < last.fraction, 'fixture contains separated chapter anchors');
+   await jumpToMarker(first);
+   await assertOffscreen(last);
+   // Mutation control: navigation may report success and set a spotlight, but
+   // without a scroll the distant anchor must still be outside the viewport.
+   const acceptedWithoutScroll = await page.evaluate(marker => {
+    const flow = window._view._view.flow, original = flow.scrollIntoView;
+    flow.scrollIntoView = () => {};
+    try { return window.navigateEpubProgressMarker(marker); }
+    finally { flow.scrollIntoView = original; }
+   }, last);
+   assert.equal(acceptedWithoutScroll, true);
+   await assertOffscreen(last);
+   const firstBookmark = await saveVisibleBookmark();
+   await jumpToMarker(last);
+   await assertOffscreen(first);
+   const lastBookmark = await saveVisibleBookmark();
+   assert.notEqual(firstBookmark.id,lastBookmark.id);
+   assert.notEqual(firstBookmark.locator,lastBookmark.locator);
+   await assertOffscreen(firstBookmark);
+   await jumpToMarker(firstBookmark);
+   await assertOffscreen(lastBookmark);
+   await jumpToMarker(lastBookmark);
+   // Reflow must not change the saved identity or turn exact navigation into
+   // a nearest-page jump. Re-read the geometry after layout has settled.
+   await page.evaluate(() => window._view.setAppearance({lineHeight:1.5,verticalMargins:4}));
+   await jumpToMarker(first);
+   await assertOffscreen(lastBookmark);
+   await jumpToMarker(lastBookmark);
+   await assertOffscreen(firstBookmark);
+   await jumpToMarker(firstBookmark);
+   await assertOffscreen(last);
+   await jumpToMarker(last);
+   console.log('PASS exact EPUB chapter and bookmark destinations in actual viewport '+viewport.width+'x'+viewport.height);
+  }
+
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
