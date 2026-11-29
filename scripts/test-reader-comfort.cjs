@@ -46,20 +46,12 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     v.container.scrollTop+=b.top-90;
     v.update();
    },first);
-   await page.waitForFunction(before => {
+   const zoomFlags = await (await page.waitForFunction(before => {
     const v=window._view._view,f=v._pageFitting;
     if (f.viewer.currentScale >= before || f.zooming || f.pendingPage || f.applying) return false;
     const flags = [...v._iframeWindow.document.querySelectorAll('.motero-bookmark-indicator')];
     // Zoom completion and the indicator's scheduled paint run independently.
-    return flags.length > 0 && flags.every(flag => {
-     const anchor = v._booxReader.indicators.anchor(Number(flag.dataset.pageIndex));
-     const rect = flag.getBoundingClientRect();
-     return anchor && Math.abs(rect.left - anchor.left) < .5 && Math.abs(rect.top - anchor.top) < .5;
-    });
-   },scale);
-   const zoomFlags = await page.evaluate(()=>{
-    const v=window._view._view;
-    return [...v._iframeWindow.document.querySelectorAll('.motero-bookmark-indicator')].map(e=>{
+    const measurements = flags.map(e=>{
      const r=e.getBoundingClientRect();
      const index=Number(e.dataset.pageIndex), fitter=v._pageFitting;
      const viewport=fitter.viewer.container.getBoundingClientRect();
@@ -70,9 +62,10 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
       anchor:v._booxReader.indicators.anchor(index),
       expectedTop:Math.max(viewport.top+(v._options.indicatorInsets?.top||0),
        v._booxReader.indicators.isOverview()?physical.top:viewport.top)};
-
     });
-   });
+    return measurements.length > 0 && measurements.every(flag=>flag.anchor
+     && Math.abs(flag.left-flag.anchor.left)<.5 && Math.abs(flag.top-flag.expectedTop)<.5) && measurements;
+   },scale)).jsonValue();
    for(const flag of zoomFlags){
     assert.ok([first,first+1].includes(flag.index));
     assert.equal(flag.width,44);assert.equal(flag.height,34);

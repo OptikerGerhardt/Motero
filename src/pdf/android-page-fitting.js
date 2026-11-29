@@ -273,7 +273,11 @@ export class AndroidPageFitting {
                     && completeReadingUnits(this.pageFrames(),this.viewportFrame(),this.viewer.spreadMode) >= 2
                     || !changed && this.gestureOrigin.presentation === 'overview') {
                 this.presentation='overview'; this.active=false; this.zooming=false; this.pendingPage=false;
-                this.peekAnchor=null; this.win.clearTimeout(this.timer); this.view._updateViewStats(); return;
+                this.peekAnchor=null;
+                this.win.clearTimeout(this.timer);
+                this.view._booxReader?.scheduleIndicators();
+                this.view._updateViewStats();
+                return;
             }
             this.active=this.options.mode !== 'none';
             if (this.gestureOrigin.presentation==='overview' && this.peekAnchor) this.peekAnchor.index=this.centeredPageIndex();
