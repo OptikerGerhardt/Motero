@@ -1,1 +1,1 @@
-{"protocol":1,"worker":3,"token":"w3-a64-20261129T161905Z","acquiredAt":"2026-11-29T16:19:05Z","expiresAt":"2026-11-29T16:44:05Z","action":"implement focused bookmark compositing sub-PR","target":"A#64 on independent feature subbranch of PR57","state":"released"}
+{"protocol":1,"worker":3,"token":"w3-a64-epub-20261129T1711Z","acquiredAt":"2026-11-29T17:11:00Z","expiresAt":"2026-11-29T17:36:00Z","action":"extend flag compositing fix to EPUB","target":"A#64 / PR#66","state":"active"}
