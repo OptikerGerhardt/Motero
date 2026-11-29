@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 1,
-  "token": "w1-a22-20261129T1325Z-review50-manual",
-  "acquiredAt": "2026-11-29T13:25:00Z",
-  "expiresAt": "2026-11-29T13:50:00Z",
-  "action": "independent review PR 50",
-  "target": "A#22 / PR#50",
-  "state": "released"
+  "token": "w1-a22-20261129T1508Z-malformed-tag-regression",
+  "acquiredAt": "2026-11-29T15:08:02Z",
+  "expiresAt": "2026-11-29T15:33:02Z",
+  "action": "test-only regression for malformed PDF tags",
+  "target": "A#22 / obsolete PR#3 unique malformed-tag coverage",
+  "state": "active"
 }
