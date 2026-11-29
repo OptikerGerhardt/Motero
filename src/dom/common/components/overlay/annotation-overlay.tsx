@@ -526,7 +526,7 @@ const Note: React.FC<NoteProps> = (props) => {
 			x={x}
 			y={y}
 			color={annotation.color!}
-			opacity={annotation.id ? (bookmark ? '70%' : '100%') : '50%'}
+			opacity={annotation.id ? '100%' : '50%'}
 			selected={selected}
 			large={true}
 			tabIndex={-1}
