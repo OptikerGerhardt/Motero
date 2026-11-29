@@ -2,6 +2,7 @@ package org.zotero.android.database
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.gson.JsonParser
 import io.realm.Realm
 import io.realm.RealmConfiguration
 import io.realm.kotlin.createObject
@@ -19,6 +20,7 @@ import org.zotero.android.database.objects.RItemChanges
 import org.zotero.android.database.objects.UpdatableChangeType
 import org.zotero.android.database.requests.EditTagsForItemDbRequest
 import org.zotero.android.database.requests.key
+import org.zotero.android.sync.AnnotationConverterV2
 import org.zotero.android.sync.LibraryIdentifier
 import org.zotero.android.sync.Tag
 import java.util.Date
@@ -193,5 +195,49 @@ class RealmTagPersistenceInstrumentedTest {
         edit(tags = emptyList())
         assertEquals(emptyList<Pair<String, String>>(), readTags())
         assertEquals(before.second + 1, syncState().second)
+    }
+
+    // The shipped converter currently drops malformed entries, but the
+    // ViewModel's keysWithTags gate only checks isJsonArray. Model that
+    // boundary explicitly using the real converter and disk-backed request.
+    // This is not an end-to-end ReaderViewModel test.
+    private fun savePdfTagPayloadAtRequestBoundary(rawTags: String) {
+        val payload = JsonParser.parseString("""
+            {
+                "id":"$annotationKey","type":"highlight","pageLabel":"1",
+                "text":"Synthetic selection","comment":"","color":"#ffd400",
+                "sortIndex":"00000|000000|00100",
+                "dateCreated":"2026-10-31T10:30:00.000Z",
+                "dateModified":"2026-10-31T11:30:00.000Z",
+                "position":{"pageIndex":0,"rects":[[10,20,30,40]]},
+                "tags":$rawTags
+            }
+        """.trimIndent()).asJsonObject
+        val parsed = AnnotationConverterV2.annotation(payload, "Test", true)
+        if (parsed != null && payload["tags"]?.isJsonArray == true) {
+            edit(key = parsed.key, tags = parsed.tags)
+        }
+    }
+
+    @Test
+    fun malformedOnlyPdfTagArrayMustNotBecomeAnExplicitClear() {
+        edit(tags = listOf(Tag("keep", "#112233")))
+        val before = syncState()
+
+        savePdfTagPayloadAtRequestBoundary("[null]")
+
+        assertEquals(listOf("keep" to "#112233"), readTags())
+        assertEquals(before, syncState())
+    }
+
+    @Test
+    fun partiallyMalformedPdfTagArrayMustNotReplaceExistingAssignments() {
+        edit(tags = listOf(Tag("keep", "#112233")))
+        val before = syncState()
+
+        savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"},{}]""")
+
+        assertEquals(listOf("keep" to "#112233"), readTags())
+        assertEquals(before, syncState())
     }
 }
