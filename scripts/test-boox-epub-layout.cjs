@@ -448,6 +448,135 @@ const root=path.resolve(__dirname,'../build/android');
   });
   assert.ok(Math.abs(aligned-64)<3,'scrolled chapter starts below the actual viewport inset, got '+aligned);
   console.log('PASS precise scrolled EPUB destination is visible below the system inset');
+  // #46: rotate a document at a distant real reading position. Measure the
+  // rendered paragraph fragment rather than the enclosing multicolumn frame.
+  // A change in the starting CFI after repagination is legitimate only if
+  // the previously visible anchor remains in the readable viewport.
+  const rotationGeometry = ({locator,id}) => {
+   const v=window._view._view,d=v._iframeDocument,w=v._iframeWindow;
+   const saved=v.getRange(locator);
+   if(!saved)return null;
+   const marker=v._getProgressMarkers()?.find(m=>m.kind==='bookmark'&&m.id===id);
+   const annotation=window._view._annotationManager._annotations.find(a=>a.id===id);
+   if(!marker||!annotation)return null;
+   const anchor=saved.toRange(), node=anchor.startContainer;
+   const paragraph=(node.nodeType===1?node:node.parentElement)?.closest('p');
+   if(!paragraph?.isConnected)return null;
+   const visible=r=>r.width>0&&r.height>0&&r.right>0&&r.left<w.innerWidth&&r.bottom>64&&r.top<w.innerHeight-16;
+   // A saved range may cross a page break; measure the first saved glyph
+   // rather than accepting any visible part of a long range.
+   const glyph=d.createRange();
+   if(node.nodeType!==3||anchor.startOffset>=node.length)return null;
+   glyph.setStart(node,anchor.startOffset);
+   glyph.setEnd(node,anchor.startOffset+(node.data.codePointAt(anchor.startOffset)>0xffff?2:1));
+   const g=[...glyph.getClientRects()].find(visible);
+   if(!g)return null;
+   const rect=[...paragraph.getClientRects()].find(r=>visible(r)&&r.left<=g.left+1&&r.right>=g.right-1&&r.top<=g.top+1&&r.bottom>=g.bottom-1);
+   if(!rect)return null;
+   return {width:w.innerWidth,height:w.innerHeight,left:rect.left,right:w.innerWidth-rect.right,
+    columnWidth:rect.width,margin:parseFloat(d.documentElement.style.getPropertyValue('--reader-side-margin')),
+    glyph:{left:g.left,right:g.right,top:g.top,bottom:g.bottom},
+    transform:v._iframe.style.transform,masked:v._iframe.classList.contains('mask-resizing'),
+    markerLocator:marker.locator,annotation:JSON.stringify(annotation),text:anchor.toString()};
+  };
+  for(const flow of ['paginated','scrolled']){
+   for(const margins of [0,8,20]){
+    await page.setViewportSize({width:393,height:900});
+    await open(flow);
+    await page.evaluate(m=>{window.setReaderViewportInsets({top:64,bottom:16});
+     window._view.setAppearance({lineHeight:1.2,wordSpacing:0,letterSpacing:0,pageWidth:0,margins:m,fontFamily:'serif'});},margins);
+    const destination=await page.evaluate(()=>{
+     const v=window._view._view;
+     const target=v.renderers[0].container.querySelectorAll('p')[8];
+     if(!target)throw Error('Rotation fixture needs a distant paragraph');
+     target.id='rotation-destination';
+     v._outline=[{title:'Rotation anchor',location:{href:'one.xhtml#rotation-destination'}}];
+     return v._getProgressMarkers()[0];
+    });
+    await assertOffscreen(destination);
+    await jumpToMarker(destination);
+    const bookmark=await saveVisibleBookmark();
+    const locator=bookmark.locator, target={locator,id:bookmark.id};
+    await page.waitForFunction(rotationGeometry,target,{timeout:8000});
+    const original=await page.evaluate(rotationGeometry,target);
+    assert.ok(original?.text,'bookmark must resolve to nonempty actual text');
+    assert.equal(original.markerLocator,locator);
+    for(const viewport of [{width:393,height:900},{width:900,height:393},{width:393,height:900}]){
+     await page.setViewportSize(viewport);
+     await page.waitForFunction(({width,height})=>{
+      const w=window._view._view._iframeWindow;
+      return Math.abs(w.innerWidth-width)<3&&Math.abs(w.innerHeight-height)<3;
+     },viewport);
+     // Wait for the actual anchor and rendered paragraph, not a fixed delay
+     // or merely the frame's width. No navigation call is allowed after rotation.
+     await page.waitForFunction(rotationGeometry,target,{timeout:8000});
+     // Sample after actual rendering, including a later frame after the resize
+     // debounce. Do not accept a transient correct layout followed by drift.
+     for(let sample=0;sample<4;sample++){
+      if(sample===3)await page.waitForTimeout(300);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      const geometry=await page.evaluate(rotationGeometry,target);
+      assert.ok(geometry,flow+' lost the saved reading anchor at sample '+sample);
+      assert.ok(Math.abs(geometry.width-viewport.width)<3&&Math.abs(geometry.height-viewport.height)<3,
+       'geometry must belong to the current viewport');
+      assert.equal(geometry.margin,margins);
+      assert.ok(Math.abs(geometry.left-geometry.right)<3,flow+' asymmetric text column '+JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.columnWidth-geometry.width*(1-2*margins/100))<3,
+       flow+' incorrect configured margin '+JSON.stringify(geometry));
+      assert.ok(geometry.left>=-1&&geometry.right>=-1,flow+' clipped paragraph');
+      assert.ok(geometry.glyph.left>=-1&&geometry.glyph.right<=geometry.width+1,
+       'saved glyph must not be horizontally clipped');
+      assert.equal(geometry.transform,'','rotation must not leave temporary iframe scaling');
+      assert.equal(geometry.masked,false,'rotation must not leave the resize mask');
+      assert.equal(geometry.markerLocator,locator,'live marker must retain its locator');
+      assert.equal(geometry.text,original.text,'saved text must still resolve at the same locator');
+      assert.equal(geometry.annotation,original.annotation,'rotation must not modify the saved bookmark');
+     }
+    }
+    // Exercise successive actual iframe resizes without waiting for the
+    // preceding layout/position restoration to settle. A stale resize task
+    // must not win after the final portrait viewport is installed.
+    if(margins===8){
+     const sizes=[{width:900,height:393},{width:480,height:760},
+      {width:820,height:460},{width:393,height:900}];
+     const seen=await page.evaluate(()=>{
+      const v=window._view._view;
+      return {width:v._iframeWindow.innerWidth,height:v._iframeWindow.innerHeight};
+     });
+     assert.deepEqual(seen,{width:393,height:900});
+     for(const size of sizes){
+      await page.setViewportSize(size);
+      await page.waitForFunction(({width,height})=>{
+       const w=window._view._view._iframeWindow;
+       return Math.abs(w.innerWidth-width)<3&&Math.abs(w.innerHeight-height)<3;
+      },size,{timeout:8000});
+     }
+     await page.waitForFunction(rotationGeometry,target,{timeout:8000});
+     // Check both an initial rendered frame and a later settled frame.
+     // No corrective navigate(), scrollIntoView() or bookmark jump here.
+     for(const delay of [0,350]){
+      if(delay)await page.waitForTimeout(delay);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const g=await page.evaluate(rotationGeometry,target);
+      assert.ok(g,flow+' rapid resize lost the original glyph');
+      assert.ok(Math.abs(g.width-393)<3&&Math.abs(g.height-900)<3,'final portrait dimensions');
+      assert.equal(g.margin,8);
+      assert.ok(Math.abs(g.left-g.right)<3,flow+' rapid resize asymmetric '+JSON.stringify(g));
+      assert.ok(Math.abs(g.columnWidth-g.width*.84)<3,'final configured text width');
+      assert.ok(g.glyph.left>=-1&&g.glyph.right<=g.width+1,'final glyph not clipped horizontally');
+      assert.ok(g.glyph.top>=63&&g.glyph.bottom<=g.height-15,'final glyph inside readable viewport');
+      assert.equal(g.transform,'');
+      assert.equal(g.masked,false);
+      assert.equal(g.markerLocator,locator);
+      assert.equal(g.text,original.text);
+      assert.equal(g.annotation,original.annotation);
+     }
+     console.log('PASS '+flow+' rapid resize sequence retains original glyph and final portrait margins');
+    }
+    console.log('PASS '+flow+' rotation round trip with '+margins+'% margins retains visible reading anchor and symmetric text');
+   }
+  }
+
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
