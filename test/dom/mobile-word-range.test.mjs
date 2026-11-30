@@ -122,3 +122,23 @@ test('resize exposes numeric comma and decimal/grouping punctuation without chan
         assert.equal(text.slice(...wordOffsets(text, 1)), text);
     }
 });
+
+test('supplementary letters retain UTF-16 DOM offsets during selection and resize', () => {
+    const options = { interiorOnly: true, trailingPunctuation: false };
+    const first = '𐐀𐐁', second = '𐐂𐐃';
+    const text = first + ',' + second;
+    assert.deepEqual(wordOffsets(text, 0), [0, 5]);
+    assert.deepEqual(wordOffsets(text, 2, options), [0, 4]);
+    assert.equal(wordOffsets(text, 4, options), null);
+    assert.equal(wordOffsets(text, 5, options), null);
+    assert.deepEqual(wordOffsets(text, 7, options), [5, 9]);
+    assert.deepEqual(wordOffsets(second, second.length), [0, 4]);
+    // A caret adjacent to a supplementary letter is a word interior,
+    // but no selection should be generated inside a surrogate pair.
+    for (const offset of [1, 3]) {
+        assert.deepEqual(wordOffsets('a𐐀b', offset, options), [0, 4]);
+    }
+    assert.equal(wordOffsets('a𐐀b', 2, options), null);
+    assert.equal(wordOffsets('a😀b', 1, options), null);
+    assert.equal(wordOffsets('a😀b', 3, options), null);
+});
