@@ -1,10 +1,1 @@
-{
-  "protocol": 1,
-  "worker": 2,
-  "token": "w2-a61-handle-2026-11-30T09:06:55.763Z",
-  "acquiredAt": "2026-11-30T09:06:55.763Z",
-  "expiresAt": "2026-11-30T09:31:55.763Z",
-  "action": "test actual EPUB punctuation resize handle and CFI persistence",
-  "target": "A#61 / PR75",
-  "state": "released"
-}
+{"protocol":1,"worker":4,"token":"w4-a61-chromium-dom-20261130","acquiredAt":"2026-11-30T09:35:08.531Z","expiresAt":"2026-11-30T10:00:08.531Z","action":"execute exact source standalone Chromium word-range regression and repair any reproduced defects","target":"A#61 / PR75","state":"active"}
