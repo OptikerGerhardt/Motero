@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,6 +64,8 @@ class ReaderPageScrubberInstrumentedTest {
         initialDensity: Float = 1f,
         initialWidthPx: Int = 319,
         pages: List<Bitmap>? = null,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        trackSelection: Boolean = false,
     ): Harness {
         // Non-null pixels keep the real thumbnail/image path active and avoid spinners.
         val bitmap = Bitmap.createBitmap(4, 6, Bitmap.Config.ARGB_8888)
@@ -71,20 +76,36 @@ class ReaderPageScrubberInstrumentedTest {
         val scrubEnds = mutableListOf<Unit>()
         var density by mutableFloatStateOf(initialDensity)
         var viewportWidth by mutableIntStateOf(initialWidthPx)
+        var selectedPage by mutableStateOf<Int?>(if (trackSelection) 0 else null)
+        var isScrubbing by mutableStateOf(false)
 
         compose.setContent {
             // Width is interpreted inside the overridden LocalDensity subtree.
             // Convert the requested physical pixels using that same density.
-            CompositionLocalProvider(LocalDensity provides Density(density)) {
+            CompositionLocalProvider(LocalDensity provides Density(density), LocalLayoutDirection provides layoutDirection) {
                 MaterialTheme {
                     ReaderPageScrubberContent(
-                        viewState = ReaderScrubberViewState(thumbnailCache = thumbnails),
+                        viewState = ReaderScrubberViewState(
+                            thumbnailCache = thumbnails, selectedPage = selectedPage, isScrubbing = isScrubbing,
+                        ),
                         modifier = Modifier.width(with(Density(density)) { viewportWidth.toDp() }),
                         onLandmarksComputed = { },
-                        onScrubStart = { scrubStarts.add(Unit) },
-                        onScrubTo = { scrubPages.add(it) },
-                        onScrubEnd = { scrubEnds.add(Unit) },
-                        onTapAt = { taps.add(it) },
+                        onScrubStart = {
+                            scrubStarts.add(Unit)
+                            if (trackSelection) isScrubbing = true
+                        },
+                        onScrubTo = {
+                            scrubPages.add(it)
+                            if (trackSelection) selectedPage = it
+                        },
+                        onScrubEnd = {
+                            scrubEnds.add(Unit)
+                            if (trackSelection) isScrubbing = false
+                        },
+                        onTapAt = {
+                            taps.add(it)
+                            if (trackSelection) selectedPage = it
+                        },
                     )
                 }
             }
@@ -239,6 +260,108 @@ class ReaderPageScrubberInstrumentedTest {
                 click(percentOffset(0.95f, 0.5f))
             }
         compose.runOnIdle { assertEquals(listOf(0, 1), harness.taps) }
+    }
+
+    @Test
+    fun rtlHostRetainsPhysicalPageOrderAndMatchingTapTargetsAfterResize() {
+        val harness = mount(pageCount = 2, layoutDirection = LayoutDirection.Rtl)
+        for (widthPx in listOf(319, 501, 319)) {
+            harness.setViewport(1.25f, widthPx)
+            val row = bounds("reader-scrubber-row")
+            val first = bounds("reader-scrubber-cell-0")
+            val last = bounds("reader-scrubber-cell-1")
+            assertEquals("Page zero must occupy the physical left edge", row.left, first.left, 1f)
+            assertEquals("Last page must occupy the physical right edge", row.right, last.right, 1f)
+            assertTrue(first.right <= last.left)
+            compose.onNodeWithTag("reader-scrubber-track", useUnmergedTree = true)
+                .performTouchInput {
+                    click(percentOffset(0.05f, 0.5f))
+                    click(percentOffset(0.95f, 0.5f))
+                }
+        }
+        compose.runOnIdle { assertEquals(listOf(0, 1, 0, 1, 0, 1), harness.taps) }
+    }
+
+    @Test
+    fun rtlSelectedPreviewAndLongPressDragFollowPhysicalTrackAfterResize() {
+        val harness = mount(pageCount = 100, initialDensity = 1.25f,
+            layoutDirection = LayoutDirection.Rtl, trackSelection = true)
+        val track = compose.onNodeWithTag("reader-scrubber-track", useUnmergedTree = true)
+        fun assertPreviewAtEdge(left: Boolean) {
+            val row = bounds("reader-scrubber-row")
+            val preview = bounds("reader-scrubber-selected-preview")
+            assertTrue("Selected preview must have positive width", preview.width > 0f)
+            assertTrue("Preview must remain inside the row: $preview vs $row",
+                preview.left >= row.left - 1f && preview.right <= row.right + 1f)
+            assertEquals(if (left) row.left else row.right,
+                if (left) preview.left else preview.right, 1f)
+        }
+        assertPreviewAtEdge(left = true)
+        for (width in listOf(501, 319)) {
+            harness.setViewport(1.25f, width)
+            track.performTouchInput { click(percentOffset(0.999f, 0.5f)) }
+            compose.runOnIdle { assertEquals(99, harness.taps.last()) }
+            assertPreviewAtEdge(left = false)
+
+            // Start on the selected right-edge preview, then scrub all the
+            // way left. The enlarged preview must follow the same page order.
+            track.performTouchInput {
+                down(percentOffset(0.98f, 0.5f))
+                advanceEventTime(500)
+                moveTo(percentOffset(0.001f, 0.5f))
+                up()
+            }
+            compose.runOnIdle { assertEquals(0, harness.scrubPages.last()) }
+            assertPreviewAtEdge(left = true)
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(99, 99), harness.taps)
+            assertEquals(2, harness.scrubStarts.size)
+            assertEquals(2, harness.scrubEnds.size)
+        }
+    }
+
+    @Test
+    fun cancelledRtlScrubEndsOnceAndNextTapUsesCurrentGeometry() {
+        val harness = mount(pageCount = 100, initialDensity = 1.25f,
+            layoutDirection = LayoutDirection.Rtl, trackSelection = true)
+        val track = compose.onNodeWithTag("reader-scrubber-track", useUnmergedTree = true)
+        for ((attempt, width) in listOf(319, 501).withIndex()) {
+            harness.setViewport(1.25f, width)
+            // Dispatch an actual ACTION_CANCEL after a recognized long press
+            // and drag. There must be no tap or duplicate completion.
+            track.performTouchInput {
+                down(percentOffset(0.1f, 0.5f))
+                advanceEventTime(500)
+                moveTo(percentOffset(0.999f, 0.5f))
+                cancel()
+            }
+            compose.runOnIdle {
+                assertEquals(attempt + 1, harness.scrubStarts.size)
+                assertEquals(attempt + 1, harness.scrubEnds.size)
+                assertEquals(99, harness.scrubPages.last())
+                assertEquals(List(attempt) { 0 }, harness.taps)
+            }
+            val row = bounds("reader-scrubber-row")
+            val cancelledPreview = bounds("reader-scrubber-selected-preview")
+            assertEquals("Preview remains aligned after cancellation", row.right,
+                cancelledPreview.right, 1f)
+            val pageCallbacks = compose.runOnIdle { harness.scrubPages.size }
+
+            // The next contact is an ordinary physical-left tap, not a
+            // continuation of the cancelled right-edge scrub.
+            track.performTouchInput { click(percentOffset(0.001f, 0.5f)) }
+            compose.runOnIdle {
+                assertEquals(List(attempt + 1) { 0 }, harness.taps)
+                assertEquals(attempt + 1, harness.scrubStarts.size)
+                assertEquals(attempt + 1, harness.scrubEnds.size)
+                assertEquals(pageCallbacks, harness.scrubPages.size)
+            }
+            val nextPreview = bounds("reader-scrubber-selected-preview")
+            assertEquals("Fresh tap returns the preview to the physical left edge",
+                row.left, nextPreview.left, 1f)
+            assertTrue(nextPreview.right <= row.right + 1f)
+        }
     }
 
     @Test
