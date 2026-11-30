@@ -46,9 +46,14 @@ const marginalReference = text => editionReference(text) || romanReference(text)
 function splitOuterReference(item, viewport) {
 	if (!item.chars?.length) return null;
 	let text = item.str.trim(), pattern = '(?:' + editionMarker + '|' + romanFolio + '|\\d{1,3}|[*∗⋆✱✳✻✽•·∙⋅.†‡]+)';
-	let tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'))
-        || text.match(/^(.*[^\s*∗⋆✱✳✻✽•·∙⋅.†‡])([*∗⋆✱✳✻✽•·∙⋅†‡]+)$/u);
-	let head = !tail && text.match(new RegExp('^(' + pattern + ')\\s+(\\S.*)$', 'i'));
+	// Match the complete Academy reference before a trailing numeric fragment.
+	let tail = text.match(new RegExp('^(.*?\\S)\\s+(' + academyReference + ')$', 'i'));
+	let head = !tail && text.match(new RegExp('^(' + academyReference + ')\\s+(\\S.*)$', 'i'));
+	if (!tail && !head) {
+		tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'))
+            || text.match(/^(.*[^\s*∗⋆✱✳✻✽•·∙⋅.†‡])([*∗⋆✱✳✻✽•·∙⋅†‡]+)$/u);
+		head = !tail && text.match(new RegExp('^(' + pattern + ')\\s+(\\S.*)$', 'i'));
+	}
 	if (!tail && !head) return null;
 	let refText = tail ? tail[2] : head[1], bodyText = tail ? tail[1] : head[2];
 	if (/^[ivxlcdm]+$/i.test(refText) && !romanReference(refText)) return null;
