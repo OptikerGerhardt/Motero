@@ -533,6 +533,46 @@ const root=path.resolve(__dirname,'../build/android');
       assert.equal(geometry.annotation,original.annotation,'rotation must not modify the saved bookmark');
      }
     }
+    // Exercise successive actual iframe resizes without waiting for the
+    // preceding layout/position restoration to settle. A stale resize task
+    // must not win after the final portrait viewport is installed.
+    if(margins===8){
+     const sizes=[{width:900,height:393},{width:480,height:760},
+      {width:820,height:460},{width:393,height:900}];
+     const seen=await page.evaluate(()=>{
+      const v=window._view._view;
+      return {width:v._iframeWindow.innerWidth,height:v._iframeWindow.innerHeight};
+     });
+     assert.deepEqual(seen,{width:393,height:900});
+     for(const size of sizes){
+      await page.setViewportSize(size);
+      await page.waitForFunction(({width,height})=>{
+       const w=window._view._view._iframeWindow;
+       return Math.abs(w.innerWidth-width)<3&&Math.abs(w.innerHeight-height)<3;
+      },size,{timeout:8000});
+     }
+     await page.waitForFunction(rotationGeometry,target,{timeout:8000});
+     // Check both an initial rendered frame and a later settled frame.
+     // No corrective navigate(), scrollIntoView() or bookmark jump here.
+     for(const delay of [0,350]){
+      if(delay)await page.waitForTimeout(delay);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const g=await page.evaluate(rotationGeometry,target);
+      assert.ok(g,flow+' rapid resize lost the original glyph');
+      assert.ok(Math.abs(g.width-393)<3&&Math.abs(g.height-900)<3,'final portrait dimensions');
+      assert.equal(g.margin,8);
+      assert.ok(Math.abs(g.left-g.right)<3,flow+' rapid resize asymmetric '+JSON.stringify(g));
+      assert.ok(Math.abs(g.columnWidth-g.width*.84)<3,'final configured text width');
+      assert.ok(g.glyph.left>=-1&&g.glyph.right<=g.width+1,'final glyph not clipped horizontally');
+      assert.ok(g.glyph.top>=63&&g.glyph.bottom<=g.height-15,'final glyph inside readable viewport');
+      assert.equal(g.transform,'');
+      assert.equal(g.masked,false);
+      assert.equal(g.markerLocator,locator);
+      assert.equal(g.text,original.text);
+      assert.equal(g.annotation,original.annotation);
+     }
+     console.log('PASS '+flow+' rapid resize sequence retains original glyph and final portrait margins');
+    }
     console.log('PASS '+flow+' rotation round trip with '+margins+'% margins retains visible reading anchor and symmetric text');
    }
   }
