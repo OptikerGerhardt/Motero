@@ -1,1 +1,1 @@
-{"protocol":1,"worker":4,"token":"w4-a46-rapid-resize-20261130T0911Z","acquiredAt":"2026-11-30T09:10:44.525Z","expiresAt":"2026-11-30T09:35:44.525Z","action":"regress rapid EPUB resize sequence and late position drift","target":"A#46 / PR77","state":"active"}
+{"protocol":1,"worker":4,"token":"w4-a46-rapid-resize-20261130T0911Z","acquiredAt":"2026-11-30T09:10:44.525Z","expiresAt":"2026-11-30T09:35:44.525Z","action":"regress rapid EPUB resize sequence and late position drift","target":"A#46 / PR77","state":"released"}
