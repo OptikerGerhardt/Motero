@@ -910,3 +910,28 @@ test('merged OCR Academy references split only when detached from the body on th
         }
     }
 });
+
+// Regression port from merged Desktop PR30 (AGPLv3). A readable label
+// beside an illustration title is not an encoded running folio.
+test('a readable plate label and illustration heading survive ruled-page cropping',()=>{
+ for(const side of ['left','right']){
+  const title=line('Portrait of a botanist',[.38,.096,.61,.115]);
+  const label=line('Plate A',side==='left'?[.184,.096,.215,.115]:[.80,.096,.84,.115]);
+  const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+  const lines=[title,label],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+  for(const includeMarginalia of [false,true]){
+   const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0,{includeMarginalia});
+   assert.ok(bounds[1]<.10,side+': genuine illustration heading must stay visible '+JSON.stringify(bounds));
+   assert.ok(bounds[3]>=.70 && bounds[2]>=.74,'artwork must stay visible');
+  }
+ }
+});
+test('a numeric outer folio still supports a ruled running head above an image',()=>{
+ const head=line('A recurring running title',[.28,.096,.51,.115]);
+ const folio=line('248',[.184,.096,.215,.115]);
+ const artwork=[.184,.145,.74,.70],rule=[.184,.123,.91,.124];
+ const lines=[head,folio],raster=image([...lines.map(l=>l.rect),rule,artwork]);
+ const bounds=getReadingBounds(raster,lines,buildReadingModel([]),0);
+ assert.ok(bounds[1]>.14 && bounds[1]<.15,JSON.stringify(bounds));
+ assert.ok(bounds[3]>=.70 && bounds[2]>=.74);
+});
