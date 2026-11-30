@@ -109,3 +109,16 @@ test('resize does not snap across a period or colon that Intl.Segmenter joins', 
     assert.equal('Alpha.Beta'.slice(...wordOffsets('Alpha.Beta', 2)), 'Alpha.Beta');
     assert.equal('l’amour'.slice(...wordOffsets('l’amour', 4, options)), 'l’amour');
 });
+
+test('resize exposes numeric comma and decimal/grouping punctuation without changing initial selection', () => {
+    const options = { interiorOnly: true, trailingPunctuation: false };
+    for (const separator of [',', '，', '٫', '٬']) {
+        const text = '12' + separator + '345';
+        assert.deepEqual(wordOffsets(text, 1, options), [0, 2], text);
+        assert.equal(wordOffsets(text, 2, options), null, text);
+        assert.equal(wordOffsets(text, 3, options), null, text);
+        assert.deepEqual(wordOffsets(text, 4, options), [3, 6], text);
+        // Initial selection still uses the locale-aware numeric segment.
+        assert.equal(text.slice(...wordOffsets(text, 1)), text);
+    }
+});
