@@ -95,3 +95,17 @@ test('EPUB resize maps word interiors across inline emphasis but leaves punctuat
     assert.equal(initial.endContainer, nodes[3]);
     assert.equal(initial.endOffset, 2);
 });
+
+test('resize does not snap across a period or colon that Intl.Segmenter joins', () => {
+    const options = { interiorOnly: true, trailingPunctuation: false };
+    for (const separator of ['.', ':', '．', '：']) {
+        const text = 'Alpha' + separator + 'Beta';
+        assert.deepEqual(wordOffsets(text, 2, options), [0, 5], text);
+        assert.equal(wordOffsets(text, 5, options), null, text);
+        assert.equal(wordOffsets(text, 6, options), null, text);
+        assert.deepEqual(wordOffsets(text, 7, options), [6, 10], text);
+    }
+    // Keep language-aware initial selection and ordinary contractions intact.
+    assert.equal('Alpha.Beta'.slice(...wordOffsets('Alpha.Beta', 2)), 'Alpha.Beta');
+    assert.equal('l’amour'.slice(...wordOffsets('l’amour', 4, options)), 'l’amour');
+});
