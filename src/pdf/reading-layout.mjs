@@ -448,8 +448,12 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
                 && other.rect[0] > x1 && other.rect[0]-x1 < .065)) continue;
             const right = -quantile(body.map(l=>-l.rect[2]));
             const edition = editionReference(line.text);
+            // Mixed-font extraction can split inline citations from short prose.
+            // Do not mistake another short reference or folio for prose.
             const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
-                && other.text.length > 10 && other.rect[1] < y1 && other.rect[3] > y0
+                && (other.text.length > 10 || /\p{L}/u.test(other.text)
+                    && !marginalReference(other.text) && !pageNumber(other.text))
+                && other.rect[1] < y1 && other.rect[3] > y0
                 && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
             if (!touchesText && (x1 < left-.003 && x1 < (edition ? .30 : .24)
                 || x0 > right+.003 && x0 > (edition ? .70 : .76))
