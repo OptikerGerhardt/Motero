@@ -308,6 +308,7 @@ internal fun ReaderPageScrubberContent(
                                 .offset { IntOffset(previewOffsetPx.roundToInt(), 0) }
                                 .width(ScrubberPreviewWidth)
                                 .height(ScrubberThumbnailHeight)
+                                .testTag("reader-scrubber-selected-preview")
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(MaterialTheme.colorScheme.surface)
                                 .border(
