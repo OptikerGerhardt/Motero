@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,6 +63,7 @@ class ReaderPageScrubberInstrumentedTest {
         initialDensity: Float = 1f,
         initialWidthPx: Int = 319,
         pages: List<Bitmap>? = null,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ): Harness {
         // Non-null pixels keep the real thumbnail/image path active and avoid spinners.
         val bitmap = Bitmap.createBitmap(4, 6, Bitmap.Config.ARGB_8888)
@@ -75,7 +78,7 @@ class ReaderPageScrubberInstrumentedTest {
         compose.setContent {
             // Width is interpreted inside the overridden LocalDensity subtree.
             // Convert the requested physical pixels using that same density.
-            CompositionLocalProvider(LocalDensity provides Density(density)) {
+            CompositionLocalProvider(LocalDensity provides Density(density), LocalLayoutDirection provides layoutDirection) {
                 MaterialTheme {
                     ReaderPageScrubberContent(
                         viewState = ReaderScrubberViewState(thumbnailCache = thumbnails),
@@ -239,6 +242,26 @@ class ReaderPageScrubberInstrumentedTest {
                 click(percentOffset(0.95f, 0.5f))
             }
         compose.runOnIdle { assertEquals(listOf(0, 1), harness.taps) }
+    }
+
+    @Test
+    fun rtlHostRetainsPhysicalPageOrderAndMatchingTapTargetsAfterResize() {
+        val harness = mount(pageCount = 2, layoutDirection = LayoutDirection.Rtl)
+        for (widthPx in listOf(319, 501, 319)) {
+            harness.setViewport(1.25f, widthPx)
+            val row = bounds("reader-scrubber-row")
+            val first = bounds("reader-scrubber-cell-0")
+            val last = bounds("reader-scrubber-cell-1")
+            assertEquals("Page zero must occupy the physical left edge", row.left, first.left, 1f)
+            assertEquals("Last page must occupy the physical right edge", row.right, last.right, 1f)
+            assertTrue(first.right <= last.left)
+            compose.onNodeWithTag("reader-scrubber-track", useUnmergedTree = true)
+                .performTouchInput {
+                    click(percentOffset(0.05f, 0.5f))
+                    click(percentOffset(0.95f, 0.5f))
+                }
+        }
+        compose.runOnIdle { assertEquals(listOf(0, 1, 0, 1, 0, 1), harness.taps) }
     }
 
     @Test
