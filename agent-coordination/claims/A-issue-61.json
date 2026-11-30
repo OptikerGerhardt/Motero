@@ -1,1 +1,1 @@
-{"protocol": 1, "worker": 1, "token": "ef69d49d-a5e9-45f7-91e4-70a42079ed50", "acquiredAt": "2026-11-29T22:16:22.129768+00:00", "expiresAt": "2026-11-29T22:46:22.129768+00:00", "action": "implement", "target": "feature/beta-338-device-feedback", "state": "released"}
+{"protocol":1,"worker":3,"token":"w3-a61-20261130T000529Z-epub","acquiredAt":"2026-11-30T00:05:29Z","expiresAt":"2026-11-30T00:30:29Z","action":"post-beta EPUB punctuation regression","target":"A#61 isolated test PR against published beta Reader","state":"active"}
