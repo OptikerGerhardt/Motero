@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 2,
+  "token": "w2-a14-nav-2026-11-30T08:58:53.122Z",
+  "acquiredAt": "2026-11-30T08:58:53.122Z",
+  "expiresAt": "2026-11-30T09:23:53.122Z",
+  "action": "test production Reader navigation reuse and explicit document replacement",
+  "target": "A#14 isolated post-341 Android regression",
+  "state": "active"
+}
