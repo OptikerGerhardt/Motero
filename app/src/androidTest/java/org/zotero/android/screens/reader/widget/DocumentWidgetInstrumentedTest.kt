@@ -1,8 +1,11 @@
 package org.zotero.android.screens.reader.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +64,64 @@ class DocumentWidgetInstrumentedTest {
             provider.onDeleted(context, intArrayOf(restoredSecond))
             assertNull(DocumentWidget.read(context, restoredSecond))
             assertEquals(second, DocumentWidget.read(context, restoredFirst))
+        } finally {
+            clear()
+        }
+    }
+
+    @Test
+    fun providerUsesDistinctPendingIntentTokensAndKeepsIdentityWhenReconfigured() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = AppWidgetManager.getInstance(context)
+        // Separate synthetic IDs: no launcher allocation or activity launch.
+        val firstId = 1_900_000_011
+        val secondId = 1_900_000_012
+        val first = DocumentWidget(ReaderLaunchTarget(123L, null, "ABCD1234"),
+            WidgetSymbol.YEAR, WidgetLabel.AUTHOR, "First", "2023")
+        val second = DocumentWidget(ReaderLaunchTarget(123L, 45, "ABCD1234"),
+            WidgetSymbol.STAR, WidgetLabel.TITLE, "Second", "1998")
+        val edited = first.copy(target = ReaderLaunchTarget(123L, null, "WXYZ9876"),
+            label = "Edited")
+        fun existing(id: Int, target: ReaderLaunchTarget): PendingIntent? =
+            PendingIntent.getActivity(context, id, target.launchIntent(context),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+        fun clear() {
+            existing(firstId, first.target)?.cancel()
+            existing(secondId, second.target)?.cancel()
+            DocumentWidget.delete(context, firstId)
+            DocumentWidget.delete(context, secondId)
+        }
+
+        clear()
+        try {
+            // Intent extras do not distinguish PendingIntent identities. Both
+            // targets deliberately share action, component, data and categories.
+            assertTrue(first.target.launchIntent(context).filterEquals(second.target.launchIntent(context)))
+            assertNull(existing(firstId, first.target))
+            assertNull(existing(secondId, second.target))
+            assertTrue(first.save(context, firstId))
+            assertTrue(second.save(context, secondId))
+
+            // Exercise the production RemoteViews update and its actual
+            // framework PendingIntent creation, not a copy of its algorithm.
+            val provider = DocumentWidgetProvider()
+            provider.onUpdate(context, manager, intArrayOf(firstId, secondId))
+            val firstToken = requireNotNull(existing(firstId, first.target))
+            val secondToken = requireNotNull(existing(secondId, second.target))
+            assertNotEquals(firstToken, secondToken)
+
+            assertTrue(edited.save(context, firstId))
+            provider.onUpdate(context, manager, intArrayOf(firstId))
+            assertEquals(firstToken, existing(firstId, edited.target))
+            assertEquals(secondToken, existing(secondId, second.target))
+            assertNotEquals(existing(firstId, edited.target), existing(secondId, second.target))
+            assertEquals(edited, DocumentWidget.read(context, firstId))
+            assertEquals(second, DocumentWidget.read(context, secondId))
+
+            // Repeated refresh of either widget must not collapse the tokens.
+            provider.onUpdate(context, manager, intArrayOf(secondId, firstId))
+            assertEquals(firstToken, existing(firstId, edited.target))
+            assertEquals(secondToken, existing(secondId, second.target))
         } finally {
             clear()
         }
