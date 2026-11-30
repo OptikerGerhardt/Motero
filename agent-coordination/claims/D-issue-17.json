@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 2,
-  "token": "w2-d17-roman-review-2026-11-30T17:28:21.201Z",
-  "acquiredAt": "2026-11-30T17:28:21.201Z",
-  "expiresAt": "2026-11-30T17:43:21.201Z",
-  "action": "independent review and integrate tested Roman OCR fix",
-  "target": "D#17 / PR32",
-  "state": "released"
+  "token": "w2-d17-star-2026-11-30T17:30:31.193Z",
+  "acquiredAt": "2026-11-30T17:30:31.193Z",
+  "expiresAt": "2026-11-30T17:55:31.193Z",
+  "action": "port published Android no-space OCR margin-symbol regression and narrow fix",
+  "target": "D#17 follow-up after PR32",
+  "state": "active"
 }
