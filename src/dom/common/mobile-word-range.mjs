@@ -15,11 +15,11 @@ export function wordOffsets(text, offset, { interiorOnly = false, trailingPunctu
         while (start > 0 && word(text[start - 1])) start--;
         while (end < text.length && word(text[end])) end++;
     }
-    // Intl.Segmenter may group Alpha.Beta and Alpha:Beta as a word.
+    // Intl.Segmenter may group Alpha.Beta, Alpha:Beta and decimal numbers.
     // During endpoint adjustment do not snap over these punctuation
     // boundaries into adjacent text; keep initial selection unchanged.
     if (interiorOnly) {
-        const separator = /[.:．：]/u;
+        const separator = /[.,:．，：٫٬]/u;
         for (let i = offset - 1; i >= start; i--) {
             if (separator.test(text[i])) { start = i + 1; break; }
         }
