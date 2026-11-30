@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wordOffsets } from '../../src/dom/common/mobile-word-range.mjs';
+import { wordOffsets, wordRange } from '../../src/dom/common/mobile-word-range.mjs';
 
 test('mobile word selection retains accents and attached sentence punctuation', () => {
     const text = 'Die Urteilskraft.» Danach';
@@ -27,4 +27,71 @@ test('resize snaps the interior of a word without swallowing a following punctua
     assert.deepEqual(wordOffsets('Autonomie,', 4, options), [0, 9]);
     assert.equal(wordOffsets('Autonomie,', 9, options), null);
     assert.equal(wordOffsets('Autonomie,', 10, options), null);
+});
+
+test('resize keeps every caret at adjacent punctuation rather than snapping into either word', () => {
+    const options = { interiorOnly: true, trailingPunctuation: false };
+    for (const separator of [',', '.)', '…', '—', '?!', '»', '。']) {
+        const text = 'Alpha' + separator + 'Beta';
+        for (let i = 5; i <= 5 + separator.length; i++) {
+            assert.equal(wordOffsets(text, i, options), null, text + ' @ ' + i);
+        }
+        assert.deepEqual(wordOffsets(text, 2, options), [0, 5]);
+        assert.deepEqual(wordOffsets(text, 6 + separator.length, options),
+            [5 + separator.length, text.length]);
+    }
+});
+
+test('EPUB resize maps word interiors across inline emphasis but leaves punctuation carets untouched', () => {
+    // Minimal DOM Range/TreeWalker test double: separate text nodes model
+    // <p>Au<em>tono</em>mie<em>,”</em>Danach</p>.
+    const chunks = ['Au', 'tono', 'mie', ',”', 'Danach'];
+    const root = { nodeType: 1 };
+    const doc = {
+        createTreeWalker(element, whatToShow) {
+            assert.equal(element, root);
+            assert.equal(whatToShow, 4);
+            let index = -1;
+            return {
+                nextNode() { return nodes[++index] ?? null; },
+                get currentNode() { return nodes[index]; },
+            };
+        },
+        createRange() {
+            return {
+                setStart(node, offset) { this.startContainer = node; this.startOffset = offset; },
+                setEnd(node, offset) { this.endContainer = node; this.endOffset = offset; },
+            };
+        },
+    };
+    const nodes = chunks.map(text => ({
+        nodeType: 3, length: text.length, textContent: text,
+        ownerDocument: doc, parentElement: { closest: () => root },
+    }));
+    const options = { interiorOnly: true, trailingPunctuation: false };
+    const at = (index, offset, opts = options) =>
+        wordRange({ startContainer: nodes[index], startOffset: offset }, opts);
+    for (const [index, offset] of [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]]) {
+        const range = at(index, offset);
+        assert.equal(range.startContainer, nodes[0]);
+        assert.equal(range.startOffset, 0);
+        assert.equal(range.endContainer, nodes[2]);
+        assert.equal(range.endOffset, 3);
+    }
+    // Both DOM representations of an identical inter-node caret must
+    // retain the same unsnapped boundary, including between punctuation.
+    for (const [index, offset] of [[2, 3], [3, 0], [3, 1], [3, 2], [4, 0]]) {
+        assert.equal(at(index, offset), null, index + ':' + offset);
+    }
+    const next = at(4, 2);
+    // At a text-node seam, the end of the preceding node represents the
+    // same DOM text boundary as offset zero of the following node.
+    assert.equal(next.startContainer, nodes[3]);
+    assert.equal(next.startOffset, 2);
+    assert.equal(next.endContainer, nodes[4]);
+    assert.equal(next.endOffset, 6);
+    // Initial selection, unlike resize, retains the attached punctuation.
+    const initial = at(1, 2, {});
+    assert.equal(initial.endContainer, nodes[3]);
+    assert.equal(initial.endOffset, 2);
 });
