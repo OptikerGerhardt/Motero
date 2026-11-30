@@ -322,6 +322,49 @@ class ReaderPageScrubberInstrumentedTest {
     }
 
     @Test
+    fun cancelledRtlScrubEndsOnceAndNextTapUsesCurrentGeometry() {
+        val harness = mount(pageCount = 100, initialDensity = 1.25f,
+            layoutDirection = LayoutDirection.Rtl, trackSelection = true)
+        val track = compose.onNodeWithTag("reader-scrubber-track", useUnmergedTree = true)
+        for ((attempt, width) in listOf(319, 501).withIndex()) {
+            harness.setViewport(1.25f, width)
+            // Dispatch an actual ACTION_CANCEL after a recognized long press
+            // and drag. There must be no tap or duplicate completion.
+            track.performTouchInput {
+                down(percentOffset(0.1f, 0.5f))
+                advanceEventTime(500)
+                moveTo(percentOffset(0.999f, 0.5f))
+                cancel()
+            }
+            compose.runOnIdle {
+                assertEquals(attempt + 1, harness.scrubStarts.size)
+                assertEquals(attempt + 1, harness.scrubEnds.size)
+                assertEquals(99, harness.scrubPages.last())
+                assertEquals(List(attempt) { 0 }, harness.taps)
+            }
+            val row = bounds("reader-scrubber-row")
+            val cancelledPreview = bounds("reader-scrubber-selected-preview")
+            assertEquals("Preview remains aligned after cancellation", row.right,
+                cancelledPreview.right, 1f)
+            val pageCallbacks = compose.runOnIdle { harness.scrubPages.size }
+
+            // The next contact is an ordinary physical-left tap, not a
+            // continuation of the cancelled right-edge scrub.
+            track.performTouchInput { click(percentOffset(0.001f, 0.5f)) }
+            compose.runOnIdle {
+                assertEquals(List(attempt + 1) { 0 }, harness.taps)
+                assertEquals(attempt + 1, harness.scrubStarts.size)
+                assertEquals(attempt + 1, harness.scrubEnds.size)
+                assertEquals(pageCallbacks, harness.scrubPages.size)
+            }
+            val nextPreview = bounds("reader-scrubber-selected-preview")
+            assertEquals("Fresh tap returns the preview to the physical left edge",
+                row.left, nextPreview.left, 1f)
+            assertTrue(nextPreview.right <= row.right + 1f)
+        }
+    }
+
+    @Test
     @OptIn(ExperimentalTestApi::class)
     fun renderedPdfThumbnailsFillTheirExpectedWidthAndKeepOnlyAspectRatioGutters() {
         val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
