@@ -9,6 +9,7 @@ import io.realm.kotlin.createObject
 import io.realm.kotlin.where
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -198,7 +199,7 @@ class RealmTagPersistenceInstrumentedTest {
     }
 
     // Exercise the production validation and disk-backed edit request.
-    private fun savePdfTagPayloadAtRequestBoundary(rawTags: String) {
+    private fun savePdfTagPayloadAtRequestBoundary(rawTags: String?): Boolean {
         val payload = JsonParser.parseString("""
             {
                 "id":"$annotationKey","type":"highlight","pageLabel":"1",
@@ -206,14 +207,18 @@ class RealmTagPersistenceInstrumentedTest {
                 "sortIndex":"00000|000000|00100",
                 "dateCreated":"2026-10-31T10:30:00.000Z",
                 "dateModified":"2026-10-31T11:30:00.000Z",
-                "position":{"pageIndex":0,"rects":[[10,20,30,40]]},
-                "tags":$rawTags
+                "position":{"pageIndex":0,"rects":[[10,20,30,40]]}
             }
         """.trimIndent()).asJsonObject
-        val parsed = AnnotationConverterV2.annotation(payload, "Test", true)
-        if (parsed != null && AnnotationConverterV2.requestedTags(payload) != null) {
-            edit(key = parsed.key, tags = parsed.tags)
-        }
+        if (rawTags != null) payload.add("tags", JsonParser.parseString(rawTags))
+        // Fail if the annotation fixture itself is invalid: a no-op caused
+        // by a failed conversion must not be mistaken for tag protection.
+        val parsed = requireNotNull(AnnotationConverterV2.annotation(payload, "Test", true))
+        assertEquals(annotationKey, parsed.key)
+        val requested = AnnotationConverterV2.requestedTags(payload) ?: return false
+        assertEquals(requested, parsed.tags)
+        edit(key = parsed.key, tags = parsed.tags)
+        return true
     }
 
     @Test
@@ -221,7 +226,7 @@ class RealmTagPersistenceInstrumentedTest {
         edit(tags = listOf(Tag("keep", "#112233")))
         val before = syncState()
 
-        savePdfTagPayloadAtRequestBoundary("[null]")
+        assertFalse(savePdfTagPayloadAtRequestBoundary("[null]"))
 
         assertEquals(listOf("keep" to "#112233"), readTags())
         assertEquals(before, syncState())
@@ -232,18 +237,48 @@ class RealmTagPersistenceInstrumentedTest {
         edit(tags = listOf(Tag("keep", "#112233")))
         val before = syncState()
 
-        savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"},{}]""")
+        assertFalse(savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"},{}]"""))
 
         assertEquals(listOf("keep" to "#112233"), readTags())
         assertEquals(before, syncState())
     }
 
     @Test
+    fun omittedOrMalformedPdfTagFieldsPreserveAssignmentsAndSyncState() {
+        val original = listOf("keep" to "#112233", "ordinary" to "")
+        edit(tags = original.map { Tag(it.first, it.second) })
+        val before = syncState()
+        // The entire replacement must be rejected, even when valid entries
+        // precede the malformed entry. Null colors remain a valid separate case.
+        val invalid = listOf(
+            null, "null", "{}", "42", "true", "\"tag\"",
+            """[{"name":null}]""",
+            """[{"name":123}]""",
+            """[{"name":true}]""",
+            """[{"name":[]}]""",
+            """[{"name":" "}]""",
+            """[{"name":"replacement"},{"name":"bad","color":false}]""",
+            """[{"name":"replacement"},{"name":"bad","color":{}}]""",
+            """[{"name":"replacement"},{"name":"bad","color":42}]""",
+        )
+        for (raw in invalid) {
+            assertFalse("Unexpected replacement for $raw", savePdfTagPayloadAtRequestBoundary(raw))
+            assertEquals("Assignments changed for $raw", original, readTags())
+            assertEquals("Sync state changed for $raw", before, syncState())
+        }
+        // Positive control in the same reopened database: only an explicit
+        // valid empty array clears tags and marks the item for synchronization.
+        assertTrue(savePdfTagPayloadAtRequestBoundary("[]"))
+        assertTrue(readTags().isEmpty())
+        assertEquals(before.second + 1, syncState().second)
+    }
+
+    @Test
     fun validPdfTagPayloadCanReplaceAndExplicitlyClearTags() {
         edit(tags = listOf(Tag("keep", "#112233")))
-        savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"}]""")
-        assertEquals(listOf("replacement" to ""), readTags())
-        savePdfTagPayloadAtRequestBoundary("[]")
+        assertTrue(savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"},{"name":"null-color","color":null},{"name":"colored","color":"#556677"}]"""))
+        assertEquals(listOf("colored" to "#556677", "null-color" to "", "replacement" to ""), readTags())
+        assertTrue(savePdfTagPayloadAtRequestBoundary("[]"))
         assertTrue(readTags().isEmpty())
     }
 }
