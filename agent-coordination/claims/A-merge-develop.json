@@ -1,10 +1,1 @@
-{
-  "protocol": 1,
-  "worker": 1,
-  "token": "w1-a-merge-develop-20261129T1325Z-pr50",
-  "acquiredAt": "2026-11-29T13:25:00Z",
-  "expiresAt": "2026-11-29T13:40:00Z",
-  "action": "squash integration",
-  "target": "A PR#50 into develop",
-  "state": "released"
-}
+{"protocol":1,"worker":3,"token":"w3-a-merge-develop-20261130T164700Z-pr80","acquiredAt":"2026-11-30T16:47:00Z","expiresAt":"2026-11-30T17:02:00Z","action":"squash integration","target":"A PR80 into develop","state":"active"}
