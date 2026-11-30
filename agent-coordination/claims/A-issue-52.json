@@ -1,1 +1,1 @@
-{"protocol":1,"worker":4,"token":"w4-a52-settings-event-20261130T0928Z","acquiredAt":"2026-11-30T09:27:25.892Z","expiresAt":"2026-11-30T09:52:25.892Z","action":"exercise real settings ViewModel event against independent color defaults","target":"A#52 / PR81","state":"released"}
+{"protocol":1,"worker":4,"token":"w4-a52-ci-confirm-2026-11-30T12:45:53.026Z","acquiredAt":"2026-11-30T12:45:53.026Z","expiresAt":"2026-11-30T13:00:53.026Z","action":"publish completed exact-head CI evidence previously unavailable","target":"A#52 / PR81","state":"active"}
