@@ -7,8 +7,7 @@ const root = path.resolve(__dirname, '../build/android');
 const fixture = path.resolve(__dirname, '../test/fixtures/boox-pages.pdf');
 const problem = process.env.BOOX_PROBLEM_PDF;
 // Minimal synthetic PDF, no external text or binary fixture required.
-function punctuationPDF() {
- const stream = 'BT /F1 38 Tf 125 550 Td (Alpha\\(word\\),next.) Tj ET\n';
+function syntheticPDF(stream) {
  const objects = [
   '<< /Type /Catalog /Pages 2 0 R >>',
   '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
@@ -26,7 +25,8 @@ function punctuationPDF() {
   + 'trailer\n<< /Size ' + offsets.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
  return Buffer.from(pdf);
 }
-const punctuationFixture = punctuationPDF();
+const punctuationFixture = syntheticPDF('BT /F1 38 Tf 125 550 Td (Alpha\\(word\\),next.) Tj ET\n');
+const switchingFixture = syntheticPDF('BT /F1 28 Tf 125 590 Td (First selected highlight) Tj 0 -200 Td (Second separate highlight) Tj ET\n');
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
  '.css': 'text/css', '.pdf': 'application/pdf', '.wasm': 'application/wasm' };
@@ -36,6 +36,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   const name = new URL(req.url, 'http://localhost').pathname;
   if (name === '/punctuation.pdf') {
    res.setHeader('Content-Type', 'application/pdf'); res.end(punctuationFixture); return;
+  }
+  if (name === '/switching.pdf') {
+   res.setHeader('Content-Type', 'application/pdf'); res.end(switchingFixture); return;
   }
   const file = name === '/fixture.pdf' ? fixture : name === '/problem.pdf' ? problem : path.join(root, name);
   if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
@@ -357,6 +360,61 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   assert.deepEqual(await page.evaluate(() => window._view._view._selectedAnnotationIDs), [first[0].id]);
   assert.ok(await page.evaluate(() => window.testMessages.filter(x => x.message?.event === 'onSelectAnnotations').length) > beforeReopen);
   console.log('PASS annotation reopens after selection-clear bridge');
+
+  // #62: use two distinct saved highlights and real touch input. A successful
+  // single tap must switch both the selected ID and the native-popup bridge,
+  // without altering either annotation. Exercise both directions.
+  await open('/switching.pdf');
+  const pair = await page.evaluate(() => {
+   const reader=window._view,v=reader._view,chars=v._pdfPages[0].chars;
+   const text=chars.map(c=>c.c).join('');
+   function seed(word,color,order){
+    const start=text.indexOf(word);
+    if(start<0)throw Error('Synthetic switching text missing: '+text);
+    const selected=chars.slice(start,start+word.length);
+    const rect=[Math.min(...selected.map(c=>c.inlineRect[0])),
+     Math.min(...selected.map(c=>c.inlineRect[1])),Math.max(...selected.map(c=>c.inlineRect[2])),
+     Math.max(...selected.map(c=>c.inlineRect[3]))];
+    const a=reader.addAnnotation({type:'highlight',color,text:word,comment:'Keep '+word,
+     tags:[{name:'switch-fixture'}],sortIndex:'00000|'+String(order).padStart(6,'0')+'|00000',
+     pageLabel:'1',position:{pageIndex:0,rects:[rect]}});
+    if(!a)throw Error('Could not seed '+word);
+    return a.id;
+   }
+   return [seed('First selected highlight','#5fb236',1),seed('Second separate highlight','#ff6666',2)];
+  });
+  await page.waitForFunction(ids=>ids.every(id=>window._view._view._annotations.some(a=>a.id===id)),pair);
+  await page.waitForFunction(()=>!window._view._view._scrolling);
+  for(const [from,to] of [pair,[pair[1],pair[0]]]){
+   const before=await page.evaluate(({from,to})=>{
+    const reader=window._view,v=reader._view,f=v._iframe.getBoundingClientRect();
+    const pv=v._iframeWindow.PDFViewerApplication.pdfViewer.getPageView(0),pr=pv.div.getBoundingClientRect();
+    const a=v._annotations.find(a=>a.id===from),b=v._annotations.find(a=>a.id===to);
+    reader.selectAnnotations([from]);v._booxReader.showPalette([a]);
+    const rect=b.position.rects[0],q=pv.viewport.convertToViewportPoint((rect[0]+rect[2])/2,(rect[1]+rect[3])/2);
+    const x=pr.left+q[0],y=pr.top+q[1],target=v._iframeWindow.document.elementFromPoint(x,y);
+    const pos=v.pointerEventToPosition({clientX:x,clientY:y});
+    if(!target||target.closest('.boox-highlight-palette')||!pos
+     ||!v.getSelectableAnnotations(pos)?.some(a=>a.id===to)
+     ||v.getSelectableAnnotations(pos)?.some(a=>a.id===from)
+     ||v.getSelectedAnnotationAction(a,pos))throw Error('Target highlight must be visible and unambiguous');
+    return {point:{x:f.left+x,y:f.top+y},ids:reader.getSelectedAnnotationIDs(),
+     start:window.testMessages.length,annotations:JSON.parse(JSON.stringify(v._annotations))};
+   },{from,to});
+   assert.deepEqual(before.ids,[from]);
+   await tap(before.point);
+   await page.waitForFunction(({id,start})=>window.testMessages.slice(start).some(m=>
+    m.message?.event==='onSetAnnotationPopup'&&m.message.params?.annotation?.id===id),{id:to,start:before.start});
+   await page.waitForFunction(({id,start})=>window.testMessages.slice(start).some(m=>
+    m.message?.event==='onSelectAnnotations'&&JSON.stringify(m.message.params.ids)===JSON.stringify([id])),
+    {id:to,start:before.start});
+   assert.deepEqual(await page.evaluate(()=>window._view.getSelectedAnnotationIDs()),[to]);
+   assert.equal(await palette.count(),0);
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window._view._view._annotations))),before.annotations,
+    'switching preserves both annotations including color, tags, comment and position');
+  }
+  console.log('PASS PDF one-tap switching between two saved highlights in both directions');
+
 
   await open();
   await page.evaluate(()=>window._view._view._pageFitting.ensureModel());
