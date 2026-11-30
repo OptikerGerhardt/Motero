@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
@@ -125,7 +126,7 @@ internal fun ReaderBox(
                 } else WindowInsets(0, 0, 0, 0)
                 safeInsets
             }
-            val safeTop = with(density) { WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout).getTop(this) / this.density }
+            val safeTop = with(density) { WindowInsets.statusBars.union(WindowInsets.displayCutout).getTop(this) / this.density }
             val navigationInsets = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout)
             val safeRight = with(density) { navigationInsets.getRight(this, LocalLayoutDirection.current) / this.density }
             val safeBottom = with(density) { navigationInsets.getBottom(this) / this.density }

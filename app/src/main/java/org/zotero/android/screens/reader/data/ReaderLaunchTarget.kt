@@ -2,13 +2,24 @@ package org.zotero.android.screens.reader.data
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import org.zotero.android.R
+import org.zotero.android.architecture.Defaults
+import org.zotero.android.database.objects.Attachment
+import org.zotero.android.database.objects.RItem
 import org.zotero.android.database.objects.RCustomLibraryType
+import org.zotero.android.files.FileStore
 import org.zotero.android.screens.root.RootActivity
+import org.zotero.android.sync.AttachmentCreator
 import org.zotero.android.sync.LibraryIdentifier
+import java.io.File
 
 /** A launcher intent names an attachment in the current account. It never carries a file path. */
 data class ReaderLaunchTarget(val accountId: Long, val groupId: Int?, val key: String) {
@@ -18,17 +29,58 @@ data class ReaderLaunchTarget(val accountId: Long, val groupId: Int?, val key: S
 
     fun encode(): String = "$accountId:${groupId ?: 0}:$key"
 
-    fun requestShortcut(context: Context, title: String): Boolean {
-        val intent = Intent(context, RootActivity::class.java)
-            .setAction(ACTION).putExtra(EXTRA, encode())
+    fun launchIntent(context: Context): Intent = Intent(context, RootActivity::class.java)
+        .setAction(ACTION).putExtra(EXTRA, encode())
+
+    fun localDocument(item: RItem, fileStore: FileStore, defaults: Defaults): File? {
+        if (item.deleted || item.trash || item.parent?.deleted == true || item.parent?.trash == true) return null
+        val attachment = AttachmentCreator.attachment(
+            item = item, fileStorage = fileStore, isForceRemote = false,
+            urlDetector = null, defaults = defaults,
+        )?.type as? Attachment.Kind.file ?: return null
+        if (attachment.contentType != "application/pdf" && attachment.contentType != "application/epub+zip") return null
+        val filename = attachment.filename
+        if (filename.isBlank() || filename == "." || filename == ".." || filename.any { it == '/' || it == '\\' }) return null
+        val directory = fileStore.attachmentDirectory(libraryId, key).canonicalFile
+        return File(directory, filename).canonicalFile.takeIf { it.parentFile == directory && it.isFile }
+    }
+
+    fun requestShortcut(context: Context, title: String, author: String, year: String): Boolean {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
+        val label = author.ifBlank { title }.ifBlank { key }
+        val icon = widgetYearDigits(year)?.let { rows ->
+            val bitmap = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textSize = 36f
+                strokeWidth = 3f
+                strokeJoin = Paint.Join.ROUND
+            }
+            rows.split('\n').forEachIndexed { index, row ->
+                val baseline = 49f + index * 31f
+                ink.style = Paint.Style.STROKE
+                ink.color = Color.BLACK
+                canvas.drawText(row, 54f, baseline, ink)
+                ink.style = Paint.Style.FILL
+                ink.color = Color.WHITE
+                canvas.drawText(row, 54f, baseline, ink)
+            }
+            IconCompat.createWithBitmap(bitmap)
+        } ?: IconCompat.createWithResource(context, R.drawable.ic_reader_home)
         val shortcut = ShortcutInfoCompat.Builder(context, "document-${encode()}")
-            .setIntent(intent)
-            .setShortLabel(title.take(36).ifBlank { key })
-            .setLongLabel(title.take(128).ifBlank { key })
-            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_reader_bookmark))
+            .setIntent(launchIntent(context))
+            .setShortLabel(label.take(36))
+            .setLongLabel(label.take(128))
+            .setIcon(icon)
             .build()
-        return ShortcutManagerCompat.isRequestPinShortcutSupported(context)
-            && runCatching { ShortcutManagerCompat.requestPinShortcut(context, shortcut, null) }.getOrDefault(false)
+        return runCatching {
+            val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+                .any { it.id == shortcut.id }
+            if (pinned) ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut))
+            else ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+        }.getOrDefault(false)
     }
 
     companion object {

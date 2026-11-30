@@ -1,5 +1,23 @@
 # Änderungen
 
+## Nächste Beta
+
+- Das PDF-Fähnchen der gerade gelesenen Seite hängt am oberen Ansichtsrand. In der Zoomübersicht folgt jedes Fähnchen der zugehörigen PDF-Seitenkante. Im EPUB bleibt das Fähnchen unabhängig vom Textabstand am oberen Leserahmen. Der Langdruck öffnet die Farbpalette im Fähnchen.
+- Die zuletzt gespeicherte Fähnchenfarbe gilt für neue Lesezeichen. Die Farbauswahl der Annotationsleiste steuert im neutralen Modus die Textmarkierungen.
+- Die EPUB-Leiste springt zum Kapiteltext oder zum gespeicherten Lesezeichenanfang. Bei deckungsgleichen Einträgen öffnet sie eine Auswahl.
+- Die Stifttaste unterdrückt im neutralen Modus die WebView-Textauswahl und steuert die Direktmarkierung. Der automatisch gewählte PDF-Stift wechselt beim Drücken vorübergehend zum Radierer. BOOX-Geräteprüfung steht aus.
+- Neue Dokument-Widgets belegen 1×1 Felder. Sie zeigen gefüllte Symbole oder das Jahr als vier Ziffern im 2×2-Raster. Im Anhangsmenü kennzeichnet ein Haus die Startbildschirm-Verknüpfung. Diese zeigt das Jahresraster und den Autorennamen, sofern vorhanden.
+- Beim EPUB-Langdruck bleibt die Farbpalette im Fähnchen. Das Fähnchen liegt in PDF und EPUB deckend über Markierungen.
+- Ein Außentipp schließt die Annotationsleiste und hebt die Auswahl auf. PDF-Auswahlgriffe behalten Satzzeichen an Wortgrenzen bei. PDF-Vorschau, Lupe und gespeicherte Markierung verwenden dieselbe Farbe.
+- Der automatische PDF-Zuschnitt erkennt auch gestückelte Editionsmarker in wechselnden Randspalten. Einbeziehen und Ausschließen ändern die Randanzeige, während Fußnoten erhalten bleiben.
+
+## 1.1.11-beta.339 — Motero Beta
+
+- Schrift und Seite bleiben beim Stiftkontakt ohne aktives Werkzeug an Ort und Stelle. Beim Ziehen mit gedrückter Stifttaste markiert Motero in der gewählten Standardfarbe. Androids natives Signal ergänzt die Erkennung der Radierertaste (#10, #47, #52).
+- Breitere PDF- und EPUB-Lesezeichen folgen der sichtbaren Dokumentkante. Das Fähnchen rollt bei gleicher Breite aus. Mit `Bookmark` getaggte Notizen zeigen in der Seitenleiste ihre eigene Fähnchenfarbe (#53).
+- Für lange EPUBs zeigt die Fortschrittsleiste einen Kapitelausschnitt mit Sprüngen an beiden Rändern und einer flüssigeren Trefferauswahl (#54).
+- Das Anhangsmenü zeigt ein Symbol für die Startbildschirm-Verknüpfung. Im Launcher lassen sich Motero-Dokument-Widgets mit eigenem Symbol und Beschriftung für heruntergeladene PDFs und EPUBs konfigurieren (#55, #56).
+
 ## 1.1.11-beta.338 — Motero Beta
 
 - Erster separater Beta-Build mit den Reader-Änderungen aus Build 337, einschließlich der Farbauswahl direkt im PDF-Lesezeichen-Fähnchen. Motero Beta verwendet das eigene Paket `org.zotero.android.beta` und eigene lokale Daten.
