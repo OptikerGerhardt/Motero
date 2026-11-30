@@ -106,6 +106,41 @@ const root=path.resolve(__dirname,'../build/android');
      check(wordRange(c,options)===null,'adjacent text-node boundary must remain exact');
     }
    }
+   // Supplementary letters are one Unicode code point but two DOM units.
+   // Check both text-node seam representations and real rendered caret hits.
+   const astral=document.createElement('p');
+   astral.style.cssText='font-size:32px;line-height:1.5';
+   astral.innerHTML='𐐀<em>𐐁</em>,<em>𐐂</em>𐐃';
+   document.body.append(astral);
+   const an=nodes(astral);
+   for(const c of [caret(an[0],2),caret(an[1],0)]) {
+    const r=wordRange(c,options);
+    check(r?.toString()==='𐐀𐐁','supplementary first word seam');
+    check(r.getClientRects().length>0,'supplementary word geometry');
+   }
+   for(const c of [caret(an[3],2),caret(an[4],0)])
+    check(wordRange(c,options)?.toString()==='𐐂𐐃','supplementary second word seam');
+   for(const c of [caret(an[1],2),caret(an[2],0),caret(an[2],1),caret(an[3],0)])
+    check(wordRange(c,options)===null,'supplementary comma boundary');
+   check(wordRange(caret(an[0],0))?.toString()==='𐐀𐐁,','supplementary initial selection');
+   let interiorHits=0;
+   for(const node of [an[0],an[1],an[3],an[4]]) {
+    const range=document.createRange();range.setStart(node,0);range.setEnd(node,node.length);
+    const rect=range.getBoundingClientRect();
+    check(rect.width>0&&rect.height>0,'supplementary glyph geometry');
+    for(const fraction of [.2,.8]) {
+     const hit=document.caretRangeFromPoint(rect.left+rect.width*fraction,(rect.top+rect.bottom)/2);
+     check(hit&&astral.contains(hit.startContainer),'supplementary actual glyph hit');
+     const offset=offsetIn(astral,hit);
+     check([0,2,4,5,7,9].includes(offset),'valid UTF-16 glyph boundary '+offset);
+     if(offset===2||offset===7) {
+      check(wordRange(hit,options)?.toString()===(offset===2?'𐐀𐐁':'𐐂𐐃'),'supplementary actual word interior hit');
+      interiorHits++;
+     } else check(wordRange(hit,options)===null,'supplementary actual word edge hit');
+    }
+   }
+   check(interiorHits>=2,'supplementary interior caret hits');
+   astral.remove();
    return {paragraphs:document.querySelectorAll('p').length,glyphs};
   });
   assert.deepEqual(wordCases,{paragraphs:5,glyphs:14});
