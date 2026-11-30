@@ -2,18 +2,38 @@ const word = character => !!character && /[\p{L}\p{N}\p{M}_]/u.test(character);
 const punctuation = character => !!character && /[.,;:!?»”’"')\]]/u.test(character);
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
 
+// DOM Range and Intl.Segmenter offsets are UTF-16 code units, but word
+// classification must see the complete code point, including astral letters.
+const isHigh = unit => unit >= 0xd800 && unit <= 0xdbff;
+const isLow = unit => unit >= 0xdc00 && unit <= 0xdfff;
+const insideSurrogate = (text, offset) =>
+    isHigh(text.charCodeAt(offset - 1)) && isLow(text.charCodeAt(offset));
+const previousOffset = (text, offset) =>
+    offset - (insideSurrogate(text, offset - 1) ? 2 : 1);
+const characterAt = (text, offset) => {
+    const point = text.codePointAt(offset);
+    return point === undefined ? '' : String.fromCodePoint(point);
+};
+
 export function wordOffsets(text, offset, { interiorOnly = false, trailingPunctuation = true } = {}) {
-    if (interiorOnly && (!word(text[offset]) || !word(text[offset-1]))) return null;
-    offset = Math.min(offset, text.length - 1);
-    if (!word(text[offset]) && word(text[offset - 1])) offset--;
-    if (!word(text[offset])) return null;
-    let start = offset, end = offset + 1;
+    if (!Number.isInteger(offset) || offset < 0 || offset > text.length || insideSurrogate(text, offset)) return null;
+    if (interiorOnly && (!word(characterAt(text, offset))
+        || !word(characterAt(text, previousOffset(text, offset))))) return null;
+    if (offset === text.length) offset = previousOffset(text, offset);
+    const previous = previousOffset(text, offset);
+    if (!word(characterAt(text, offset)) && word(characterAt(text, previous))) offset = previous;
+    if (!word(characterAt(text, offset))) return null;
+    let start = offset, end = offset + characterAt(text, offset).length;
     if (segmenter) {
         const segment = segmenter.segment(text).containing(offset);
         if (segment) { start = segment.index; end = segment.index + segment.segment.length; }
     } else {
-        while (start > 0 && word(text[start - 1])) start--;
-        while (end < text.length && word(text[end])) end++;
+        while (start > 0 && word(characterAt(text, previousOffset(text, start)))) {
+            start = previousOffset(text, start);
+        }
+        while (end < text.length && word(characterAt(text, end))) {
+            end += characterAt(text, end).length;
+        }
     }
     // Intl.Segmenter may group Alpha.Beta, Alpha:Beta and decimal numbers.
     // During endpoint adjustment do not snap over these punctuation
