@@ -1,1 +1,10 @@
-{"protocol":1,"worker":4,"token":"w4-a70-merged-ocr-20261130T0854Z","acquiredAt":"2026-11-30T08:53:42.956Z","expiresAt":"2026-11-30T09:18:42.956Z","action":"port verified merged OCR Academy reference regression and suffix correction","target":"A#70 / PR76","state":"released"}
+{
+  "protocol": 1,
+  "worker": 1,
+  "token": "w1-a70-20261130T085545Z-plate",
+  "acquiredAt": "2026-11-30T08:55:45Z",
+  "expiresAt": "2026-11-30T09:20:45Z",
+  "action": "port tested plate-heading negative crop regression",
+  "target": "A#70 / PR76 crop preservation",
+  "state": "active"
+}
