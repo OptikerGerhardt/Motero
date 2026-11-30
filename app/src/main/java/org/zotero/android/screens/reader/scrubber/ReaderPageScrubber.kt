@@ -46,6 +46,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.ViewConfiguration
@@ -195,7 +197,13 @@ internal fun ReaderPageScrubberContent(
                 .width(maxAllowedWidth),
         ) {
             val fastLongPressViewConfiguration = rememberFastLongPressViewConfiguration()
-            CompositionLocalProvider(LocalViewConfiguration provides fastLongPressViewConfiguration) {
+            // The PDF page track maps physical x=0 to page zero, independent
+            // of the surrounding UI locale. Keep thumbnails and the selected
+            // preview in that same coordinate system (including offset/alignment).
+            CompositionLocalProvider(
+                LocalViewConfiguration provides fastLongPressViewConfiguration,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+            ) {
                 Box(
                     modifier = Modifier
                         .padding(horizontal = horizontalPillPadding, vertical = 8.dp)
