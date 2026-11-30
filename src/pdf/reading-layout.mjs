@@ -433,6 +433,16 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
 		if (!marginalReference(line.text) && !marginalSymbol(line.text)) continue;
 		let [x0, y0, x1, y1] = line.rect;
 		if (x1 - x0 > 0.10) continue;
+        const edition = editionReference(line.text);
+        // Mixed-font extraction can split inline citations from short prose.
+        // Do not mistake another short reference or folio for prose.
+        const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
+            && (other.text.length > 10 || /\p{L}/u.test(other.text)
+                && !marginalReference(other.text) && !pageNumber(other.text))
+            && other.rect[1] < y1 && other.rect[3] > y0
+            && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
+        // Also preserve inline citations on sparse pages, before either classifier.
+        if (touchesText) continue;
         // Use the robust body column of the page, even beside a short chapter
         // heading or a blank baseline. A centered “I.” remains a heading.
         let body = lines.filter(other => !other.sideCandidate && !other.vertical && other.text.length > 30
@@ -447,15 +457,7 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
                 && Math.abs((other.rect[1]+other.rect[3]-y0-y1)/2) < bodyHeight
                 && other.rect[0] > x1 && other.rect[0]-x1 < .065)) continue;
             const right = -quantile(body.map(l=>-l.rect[2]));
-            const edition = editionReference(line.text);
-            // Mixed-font extraction can split inline citations from short prose.
-            // Do not mistake another short reference or folio for prose.
-            const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
-                && (other.text.length > 10 || /\p{L}/u.test(other.text)
-                    && !marginalReference(other.text) && !pageNumber(other.text))
-                && other.rect[1] < y1 && other.rect[3] > y0
-                && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
-            if (!touchesText && (x1 < left-.003 && x1 < (edition ? .30 : .24)
+            if ((x1 < left-.003 && x1 < (edition ? .30 : .24)
                 || x0 > right+.003 && x0 > (edition ? .70 : .76))
                 || marginalSymbol(line.text) && (x0 >= right-.002 && x0>.82 || x1 <= left+.002 && x1<.18)) excluded.add(line);
         }
