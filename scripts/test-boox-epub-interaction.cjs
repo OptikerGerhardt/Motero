@@ -133,6 +133,71 @@ const root=path.resolve(__dirname,'../build/android');
     &&m.message.params?.annotation?.id===id),original.id);
    await page.evaluate(()=>{const v=window._view._view;v._directHighlight.host.showPalette([window._view._annotationManager._annotations[0]]);});
    console.log('PASS '+flow+': long-press exposes EPUB endpoints; touch resize preserves ID and Undo restores its CFI');
+   // #62: one real tap on B must switch the selection and open its popup.
+   const second=await page.evaluate(id=>{
+    const reader=window._view,v=reader._view,d=v._directHighlight;
+    const frame=v._iframe.getBoundingClientRect(),a=v._annotationsByID.get(id);
+    const oldRects=[...v.toDisplayedRange(a.position).getClientRects()];
+    const overlaps=(r,s)=>r.left<s.right&&r.right>s.left&&r.top<s.bottom&&r.bottom>s.top;
+    reader.selectAnnotations([id]);d.host.showPalette([a]);
+    const palette=d.host.palette.getBoundingClientRect();
+    // Resolve a real visible word away from A, its palette and its handles.
+    for(let y=100;y<Math.min(frame.height-90,700);y+=8){
+     for(let x=60;x<frame.width-60;x+=8){
+      if(v._getAnnotationsAtPoint(x,y).length)continue;
+      if(x>=palette.left-12&&x<=palette.right+12&&y>=palette.top-12&&y<=palette.bottom+12)continue;
+      if(v._annotationShadowRoot.elementsFromPoint(x,y).some(el=>el.closest('.resizer')))continue;
+      const range=d.wordAt({clientX:x,clientY:y});
+      if(!range||!range.toString().trim())continue;
+      const rects=[...range.getClientRects()];
+      if(rects.some(r=>oldRects.some(s=>overlaps(r,s))))continue;
+      if(!rects.some(r=>x>r.left&&x<r.right&&y>r.top&&y<r.bottom))continue;
+      const annotation=v._finalizeAnnotation(v.getAnnotationFromRange(range,'highlight','#ff6666'));
+      if(!annotation)continue;
+      const saved=reader.addAnnotation(annotation);
+      if(!saved)throw Error('Could not seed second highlight');
+      return {id:saved.id,x:frame.left+x,y:frame.top+y};
+     }
+    }
+    throw Error('No visible nonoverlapping second word');
+   },original.id);
+   await page.waitForFunction(({id,x,y})=>{
+    const v=window._view._view,f=v._iframe.getBoundingClientRect();
+    return v._directHighlight.annotationAt({clientX:x-f.left,clientY:y-f.top})?.id===id;
+   },second);
+   const switchBefore=await page.evaluate(({first,second})=>{
+    const reader=window._view,v=reader._view,d=v._directHighlight,f=v._iframe.getBoundingClientRect();
+    reader.selectAnnotations([first]);d.host.showPalette([v._annotationsByID.get(first)]);
+    const x=second.x-f.left,y=second.y-f.top,target=v._iframeDocument.elementFromPoint(x,y);
+    if(!target||target.closest('.boox-highlight-palette')
+      ||v._annotationShadowRoot.elementsFromPoint(x,y).some(el=>el.closest('.resizer')))
+     throw Error('Second highlight is occluded by first palette or handle');
+    if(d.annotationAt({clientX:x,clientY:y})?.id!==second.id)
+     throw Error('Second highlight hit test did not identify intended annotation');
+    return {ids:reader.getSelectedAnnotationIDs(),start:window.messages.length,
+     annotations:JSON.parse(JSON.stringify(reader._annotationManager._annotations))};
+   },{first:original.id,second});
+   assert.deepEqual(switchBefore.ids,[original.id]);
+   await tap({x:second.x,y:second.y});
+   await page.waitForFunction(({id,start})=>window.messages.slice(start).some(m=>
+    m.message?.event==='onSetAnnotationPopup'&&m.message.params?.annotation?.id===id),{id:second.id,start:switchBefore.start});
+   await page.waitForFunction(({id,start})=>window.messages.slice(start).some(m=>
+    m.message?.event==='onSelectAnnotations'&&JSON.stringify(m.message.params.ids)===JSON.stringify([id])),
+    {id:second.id,start:switchBefore.start});
+   assert.deepEqual(await page.evaluate(()=>window._view.getSelectedAnnotationIDs()),[second.id]);
+   assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),false);
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window._view._annotationManager._annotations))),switchBefore.annotations,
+    'switching annotations must not edit, recolor, delete or duplicate either highlight');
+   // Restore the original one-annotation fixture for the existing delete case.
+   await page.evaluate(({first,second})=>{
+    const reader=window._view,v=reader._view;
+    reader.selectAnnotations([]);reader.deleteAnnotations([second]);
+    v._options.onSetAnnotationPopup(null);
+    reader.selectAnnotations([first]);v._directHighlight.host.showPalette([v._annotationsByID.get(first)]);
+   },{first:original.id,second:second.id});
+   assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations.map(a=>a.id)),[original.id]);
+   console.log('PASS '+flow+': one tap switches between two existing highlights without changing either');
+
 
    const deletePoint=await page.evaluate(()=>{const v=window._view._view,r=v._directHighlight.host.palette.querySelector('[data-type="delete"]').getBoundingClientRect(),f=v._iframe.getBoundingClientRect();return{x:f.left+r.left+r.width/2,y:f.top+r.top+r.height/2};}); await tap(deletePoint);
    await page.waitForFunction(()=>!window._view._annotationManager._annotations.length);
