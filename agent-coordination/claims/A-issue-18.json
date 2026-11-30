@@ -6,5 +6,5 @@
   "expiresAt": "2026-11-30T09:45:38Z",
   "action": "test RTL scrub cancellation and next touch",
   "target": "A#18 / PR80 (related #21)",
-  "state": "active"
+  "state": "released"
 }
