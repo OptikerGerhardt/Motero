@@ -26,6 +26,20 @@ import org.zotero.android.sync.Tag
 import org.zotero.android.uicomponents.Strings
 import org.zotero.android.uicomponents.foundation.safeStringResource
 import org.zotero.android.uicomponents.themem3.AppThemeM3
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import kotlinx.coroutines.Dispatchers
+import org.greenrobot.eventbus.EventBus
+import org.greenrobot.eventbus.Subscribe
+import org.greenrobot.eventbus.ThreadMode
+import org.zotero.android.architecture.coroutines.ApplicationScope
+import org.zotero.android.pdf.data.PdfReaderCurrentThemeEventStream
+import org.zotero.android.pdf.data.PdfReaderThemeDecider
+import org.zotero.android.screens.reader.annotationmore.ReaderAnnotationMoreScreen
+import org.zotero.android.screens.reader.annotationmore.ReaderAnnotationMoreViewModel
+import org.zotero.android.screens.reader.annotationmore.data.ReaderAnnotationMoreArgs
+import org.zotero.android.screens.reader.annotationmore.data.ReaderAnnotationMoreDeleteResult
+import org.zotero.android.sync.LibraryIdentifier
 import java.util.Date
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -198,6 +212,121 @@ class ReaderEditorDialogInstrumentedTest {
                 assertEquals(List(attempt + 1) { fixture.key }, deleted)
                 assertEquals(0, readerBackCount)
             }
+        }
+    }
+
+    // Real More editor ViewModel + screen. No reader/database subscriber is
+    // installed: capture the actual deletion request and Back effect only.
+    class MoreDeleteRecorder {
+        val keys = mutableListOf<String>()
+
+        @Subscribe(threadMode = ThreadMode.MAIN)
+        fun onDelete(result: ReaderAnnotationMoreDeleteResult) {
+            keys.add(result.key)
+        }
+    }
+
+    @Test
+    fun moreEditorDeleteEmitsCorrectKeyAndClosesOwningDialog() {
+        lateinit var controller: NavHostController
+        lateinit var deleteLabel: String
+        lateinit var model: ReaderAnnotationMoreViewModel
+        var fixtureKey = "TEST0001"
+        var readerBackCount = 0
+        val recorder = MoreDeleteRecorder()
+        val bus = EventBus.getDefault()
+        val library = Library(LibraryIdentifier.group(1), "Fixture", true, true)
+        compose.setContent {
+            AppThemeM3 {
+                val label = safeStringResource(Strings.pdf_annotation_popover_delete)
+                SideEffect { deleteLabel = label }
+                controller = rememberNavController()
+                NavHost(controller, startDestination = "reader") {
+                    composable("reader") {
+                        BackHandler { readerBackCount++ }
+                        Text("Reader fixture")
+                    }
+                    dialogFixedDimens(
+                        modifier = Modifier.height(500.dp).width(420.dp),
+                        route = "more",
+                    ) {
+                        val entry = remember { controller.getBackStackEntry("more") }
+                        val args = remember(entry) {
+                            val annotation = object : ReaderAnnotation {
+                                override val key = fixtureKey
+                                override val type = AnnotationType.note
+                                override val pageLabel = "1"
+                                override val lineWidth: Float? = 1f
+                                override val comment = ""
+                                override val color = "#ffd400"
+                                override val text: String? = null
+                                override val fontSize: Float? = 12f
+                                override val sortIndex = "00000|000000|00000"
+                                override val dateAdded = Date(0)
+                                override val dateModified = Date(0)
+                                override val tags: List<Tag> = emptyList()
+                                override fun author(displayName: String, username: String) = "Test"
+                                override fun isAuthor(currentUserId: Long) = true
+                                override fun editability(currentUserId: Long, library: Library) = AnnotationEditability.editable
+                            }
+                            ReaderAnnotationMoreArgs(annotation, library)
+                        }
+                        val nested = rememberNavController()
+                        // Tie the real ViewModel to the outer entry so its EventBus
+                        // subscription and observation are cleared on dismissal.
+                        val editorModel = remember(entry) {
+                            val factory = object : ViewModelProvider.Factory {
+                                @Suppress("UNCHECKED_CAST")
+                                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                                    val stream = PdfReaderCurrentThemeEventStream(ApplicationScope(Dispatchers.Main))
+                                    return ReaderAnnotationMoreViewModel(stream, PdfReaderThemeDecider(stream)) as T
+                                }
+                            }
+                            ViewModelProvider(entry, factory)[ReaderAnnotationMoreViewModel::class.java]
+                        }
+                        SideEffect { model = editorModel }
+                        ZoteroNavHost(navController = nested, startDestination = "more-content") {
+                            composable("more-content") {
+                                ReaderAnnotationMoreScreen(
+                                    args = args,
+                                    viewModel = editorModel,
+                                    navigateToPageEdit = { error("Unexpected page edit") },
+                                    onBack = { closeReaderEditorDialog(controller, entry) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { bus.register(recorder) }
+        try {
+            lateinit var reader: NavBackStackEntry
+            val expected = listOf("TEST0001", "TEST0002")
+            expected.forEachIndexed { index, key ->
+                compose.runOnIdle {
+                    if (index == 0) reader = requireNotNull(controller.currentBackStackEntry)
+                    assertSame(reader, controller.currentBackStackEntry)
+                    fixtureKey = key
+                    controller.navigate("more")
+                }
+                compose.onNode(hasScrollToIndexAction()).assertExists()
+                compose.runOnIdle {
+                    assertEquals(key, model.viewState.key)
+                    assertEquals(expected.take(index), recorder.keys)
+                }
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(deleteLabel))
+                compose.onNodeWithText(deleteLabel).performClick()
+                compose.onNodeWithText(deleteLabel).assertDoesNotExist()
+                compose.onNodeWithText("Reader fixture").assertExists()
+                compose.runOnIdle {
+                    assertSame(reader, controller.currentBackStackEntry)
+                    assertEquals(expected.take(index + 1), recorder.keys)
+                    assertEquals(0, readerBackCount)
+                }
+            }
+        } finally {
+            compose.runOnIdle { bus.unregister(recorder) }
         }
     }
 }
