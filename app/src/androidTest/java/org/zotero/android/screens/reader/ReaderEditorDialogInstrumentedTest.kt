@@ -40,6 +40,10 @@ import org.zotero.android.screens.reader.annotationmore.ReaderAnnotationMoreView
 import org.zotero.android.screens.reader.annotationmore.data.ReaderAnnotationMoreArgs
 import org.zotero.android.screens.reader.annotationmore.data.ReaderAnnotationMoreDeleteResult
 import org.zotero.android.sync.LibraryIdentifier
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import org.zotero.android.screens.reader.data.NewReaderAnnotation
+import org.zotero.android.sync.AnnotationConverterV2
 import java.util.Date
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -231,7 +235,7 @@ class ReaderEditorDialogInstrumentedTest {
         lateinit var controller: NavHostController
         lateinit var deleteLabel: String
         lateinit var model: ReaderAnnotationMoreViewModel
-        var fixtureKey = "TEST0001"
+        lateinit var fixture: ReaderAnnotation
         var readerBackCount = 0
         val recorder = MoreDeleteRecorder()
         val bus = EventBus.getDefault()
@@ -252,24 +256,7 @@ class ReaderEditorDialogInstrumentedTest {
                     ) {
                         val entry = remember { controller.getBackStackEntry("more") }
                         val args = remember(entry) {
-                            val annotation = object : ReaderAnnotation {
-                                override val key = fixtureKey
-                                override val type = AnnotationType.note
-                                override val pageLabel = "1"
-                                override val lineWidth: Float? = 1f
-                                override val comment = ""
-                                override val color = "#ffd400"
-                                override val text: String? = null
-                                override val fontSize: Float? = 12f
-                                override val sortIndex = "00000|000000|00000"
-                                override val dateAdded = Date(0)
-                                override val dateModified = Date(0)
-                                override val tags: List<Tag> = emptyList()
-                                override fun author(displayName: String, username: String) = "Test"
-                                override fun isAuthor(currentUserId: Long) = true
-                                override fun editability(currentUserId: Long, library: Library) = AnnotationEditability.editable
-                            }
-                            ReaderAnnotationMoreArgs(annotation, library)
+                            ReaderAnnotationMoreArgs(fixture, library)
                         }
                         val nested = rememberNavController()
                         // Tie the real ViewModel to the outer entry so its EventBus
@@ -302,17 +289,45 @@ class ReaderEditorDialogInstrumentedTest {
         compose.runOnIdle { bus.register(recorder) }
         try {
             lateinit var reader: NavBackStackEntry
-            val expected = listOf("TEST0001", "TEST0002")
-            expected.forEachIndexed { index, key ->
+            // A real PDF converter leaves dimensions unset when they are
+            // irrelevant to the annotation type (notably highlights).
+            fun pdf(key: String, type: String, position: String): ReaderAnnotation =
+                requireNotNull(AnnotationConverterV2.annotation(JsonParser.parseString("""
+                    {
+                        "id":"$key","type":"$type","pageLabel":"1",
+                        "text":"Synthetic quotation","comment":"","color":"#ffd400",
+                        "sortIndex":"00000|000000|00100",
+                        "dateCreated":"2026-10-31T10:30:00.000Z",
+                        "dateModified":"2026-10-31T11:30:00.000Z",
+                        "position":$position
+                    }
+                """.trimIndent()).asJsonObject, "Test", true))
+            val highlight = pdf("TEST0001", "highlight", """{"pageIndex":0,"rects":[[10,20,30,40]]}""")
+            assertEquals(null, highlight.lineWidth)
+            assertEquals(null, highlight.fontSize)
+            val epub = NewReaderAnnotation(
+                "TEST0002", AnnotationType.note, "1",
+                JsonObject().apply { addProperty("value", "epubcfi(/6/2!/4/2/1:0)") },
+                "Test", true, "#ffd400", "", null,
+                "00000|000000|00100", Date(0), Date(0), emptyList(),
+            )
+            val ink = pdf("TEST0003", "ink", """{"pageIndex":0,"width":2.5,"paths":[[10,20,30,40]]}""")
+            val annotations = listOf(highlight, epub, ink)
+            val expected = annotations.map { it.key }
+            annotations.forEachIndexed { index, annotation ->
+                val key = annotation.key
                 compose.runOnIdle {
                     if (index == 0) reader = requireNotNull(controller.currentBackStackEntry)
                     assertSame(reader, controller.currentBackStackEntry)
-                    fixtureKey = key
+                    fixture = annotation
                     controller.navigate("more")
                 }
                 compose.onNode(hasScrollToIndexAction()).assertExists()
                 compose.runOnIdle {
                     assertEquals(key, model.viewState.key)
+                    assertEquals(annotation.type, model.viewState.type)
+                    assertEquals(annotation.lineWidth ?: 1f, model.viewState.lineWidth, 0f)
+                    assertEquals(annotation.fontSize ?: 12f, model.viewState.fontSize, 0f)
                     assertEquals(expected.take(index), recorder.keys)
                 }
                 compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(deleteLabel))
