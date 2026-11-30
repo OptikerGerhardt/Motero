@@ -2,6 +2,7 @@ package org.zotero.android.screens.reader
 
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithText
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -105,6 +106,72 @@ class ReaderLaunchNavigationInstrumentedTest {
         compose.runOnIdle {
             navigation.closeReader()
             assertSame(collection, controller.currentBackStackEntry)
+        }
+    }
+
+    @Test
+    fun restoredReaderSessionIsReusedAndExplicitCloseRemainsClosedAfterRestoration() {
+        val restoration = StateRestorationTester(compose)
+        lateinit var controller: NavHostController
+        lateinit var navigation: ZoteroNavigation
+        val route = "readerScreen/{$ARG_READER_SCREEN}?uri={$ARG_READER_SCREEN_ENCODED_FILE_PATH_ARG}"
+        restoration.setContent {
+            controller = rememberNavController()
+            navigation = ZoteroNavigation(controller, null)
+            NavHost(controller, startDestination = "collection") {
+                composable("collection") { Text("Restorable collection") }
+                composable(
+                    route = route,
+                    arguments = listOf(
+                        navArgument(ARG_READER_SCREEN) { type = NavType.StringType },
+                        navArgument(ARG_READER_SCREEN_ENCODED_FILE_PATH_ARG) { type = NavType.StringType },
+                    ),
+                ) { entry ->
+                    Text("Restored reader " + entry.arguments?.getString(ARG_READER_SCREEN))
+                }
+            }
+        }
+        compose.runOnIdle {
+            navigation.toReaderScreen("documentA", "fixture-a.pdf")
+            // An entry-owned saved-state sentinel stands in for reader UI state.
+            // This does not test persisted document reading positions.
+            controller.currentBackStackEntry!!.savedStateHandle["fixture-page"] = 17
+        }
+        compose.onNodeWithText("Restored reader documentA").assertExists()
+
+        // Recreate the saved-state registry and composition, rather than just
+        // calling the same navigation function twice on the original graph.
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Restored reader documentA").assertExists()
+        compose.runOnIdle {
+            val restored = requireNotNull(controller.currentBackStackEntry)
+            assertEquals("documentA", restored.arguments?.getString(ARG_READER_SCREEN))
+            assertEquals("fixture-a.pdf", restored.arguments?.getString(ARG_READER_SCREEN_ENCODED_FILE_PATH_ARG))
+            assertEquals(17, restored.savedStateHandle.get<Int>("fixture-page"))
+            navigation.toReaderScreen("documentB", "fixture-b.epub")
+            assertSame(restored, controller.currentBackStackEntry)
+            navigation.toReaderScreen("documentA", "fixture-a.pdf", replaceExisting = true)
+            assertSame(restored, controller.currentBackStackEntry)
+            navigation.closeReader()
+            assertEquals("collection", controller.currentDestination?.route)
+        }
+        compose.onNodeWithText("Restorable collection").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Restorable collection").assertExists()
+        compose.runOnIdle {
+            assertEquals("collection", controller.currentDestination?.route)
+            assertEquals(false, runCatching { controller.getBackStackEntry(route) }.isSuccess)
+            navigation.toReaderScreen("documentB", "fixture-b.epub")
+            val fresh = requireNotNull(controller.currentBackStackEntry)
+            assertEquals("documentB", fresh.arguments?.getString(ARG_READER_SCREEN))
+            assertEquals("fixture-b.epub", fresh.arguments?.getString(ARG_READER_SCREEN_ENCODED_FILE_PATH_ARG))
+            assertEquals(false, fresh.savedStateHandle.contains("fixture-page"))
+        }
+        compose.onNodeWithText("Restored reader documentB").assertExists()
+        compose.runOnIdle {
+            navigation.closeReader()
+            assertEquals("collection", controller.currentDestination?.route)
         }
     }
 }
