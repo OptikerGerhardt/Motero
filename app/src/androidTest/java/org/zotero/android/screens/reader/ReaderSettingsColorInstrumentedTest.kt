@@ -1,5 +1,7 @@
 package org.zotero.android.screens.reader
 
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,8 +16,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.zotero.android.architecture.Defaults
 import org.zotero.android.architecture.coroutines.ApplicationScope
 import org.zotero.android.architecture.navigation.NavigationParamsMarshaller
+import org.zotero.android.files.DataMarshaller
 import org.zotero.android.pdf.data.PdfReaderCurrentThemeEventStream
 import org.zotero.android.pdf.data.PdfReaderThemeDecider
 import org.zotero.android.screens.reader.data.ReaderFileType
@@ -23,6 +27,7 @@ import org.zotero.android.screens.reader.settings.ReaderSettingsViewModel
 import org.zotero.android.screens.reader.settings.data.ReaderSettings
 import org.zotero.android.screens.reader.settings.data.ReaderSettingsArgs
 import org.zotero.android.screens.reader.settings.data.ReaderSettingsChangeResult
+import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -49,15 +54,27 @@ class ReaderSettingsColorInstrumentedTest {
         val opened = ReaderSettings.default().copy(
             bookmarkColor = "#2ea8e5", neutralHighlightColor = "#ff6666",
         )
+        // Use the real Defaults serializer and Android SharedPreferences,
+        // but never read or write the app's account/global preference file.
+        val context = instrumentation.targetContext
+        val preferenceName = "reader-color-fixture-" + UUID.randomUUID()
+        val isolatedContext = object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences =
+                context.getSharedPreferences(preferenceName, mode)
+        }
+        fun freshDefaults() = Defaults(isolatedContext, DataMarshaller(Gson()))
+        val defaults = freshDefaults()
         bus.register(recorder)
         try {
+            defaults.setReaderSettings(opened)
+            assertEquals(opened, freshDefaults().getReaderSettings())
             instrumentation.runOnMainSync {
                 val theme = PdfReaderCurrentThemeEventStream(ApplicationScope(Dispatchers.Main))
                 model = ReaderSettingsViewModel(
                     theme, PdfReaderThemeDecider(theme),
                     NavigationParamsMarshaller(Gson(), Dispatchers.IO), SavedStateHandle(),
                 ).also {
-                    it.init(ReaderSettingsArgs(opened, ReaderFileType.EPUB))
+                    it.init(ReaderSettingsArgs(defaults.getReaderSettings(), ReaderFileType.EPUB))
                     it.onLineHeightChanged(1.5f)
                     it.applyChangesImmediately()
                 }
@@ -66,8 +83,13 @@ class ReaderSettingsColorInstrumentedTest {
             // A newer bookmark choice has arrived since the dialog opened.
             // Use the same merge as the reader's consumer, without its
             // account/database/WebView dependencies.
-            val latestBookmark = opened.copy(bookmarkColor = "#000000")
-            val first = immediate.withCurrentAnnotationColors(latestBookmark)
+            defaults.setReaderSettings(defaults.getReaderSettings().copy(bookmarkColor = "#000000"))
+            val first = immediate.withCurrentAnnotationColors(defaults.getReaderSettings())
+            defaults.setReaderSettings(first)
+            val firstReloaded = freshDefaults().getReaderSettings()
+            assertEquals(first, firstReloaded)
+            assertEquals("#000000", firstReloaded.effectiveBookmarkColor())
+            assertEquals("#ff6666", firstReloaded.neutralHighlightColor)
             assertEquals("#2ea8e5", immediate.readerSettings.bookmarkColor)
             assertEquals("#000000", first.effectiveBookmarkColor())
             assertEquals("#ff6666", first.neutralHighlightColor)
@@ -78,8 +100,14 @@ class ReaderSettingsColorInstrumentedTest {
                 requireNotNull(model).onPageWidthChanged(12f)
             }
             val debounced = recorder.next()
-            val latest = first.copy(neutralHighlightColor = "#5fb236")
-            val second = debounced.withCurrentAnnotationColors(latest)
+            defaults.setReaderSettings(defaults.getReaderSettings().copy(neutralHighlightColor = "#5fb236"))
+            val second = debounced.withCurrentAnnotationColors(defaults.getReaderSettings())
+            defaults.setReaderSettings(second)
+            val secondReloaded = freshDefaults().getReaderSettings()
+            assertEquals(second, secondReloaded)
+            assertEquals("#000000", secondReloaded.effectiveBookmarkColor())
+            assertEquals("#5fb236", secondReloaded.neutralHighlightColor)
+            assertEquals(12f, secondReloaded.effectiveMargins(), 0f)
             assertEquals("#ff6666", debounced.readerSettings.neutralHighlightColor)
             assertEquals("#000000", second.effectiveBookmarkColor())
             assertEquals("#5fb236", second.neutralHighlightColor)
@@ -88,7 +116,8 @@ class ReaderSettingsColorInstrumentedTest {
             assertEquals(8f, immediate.readerSettings.effectiveMargins(), 0f)
             // Reopening the editor must use the new snapshot, not its old
             // document's settings. A legacy null preference remains unset.
-            val reopened = second.copy(bookmarkColor = null, neutralHighlightColor = null)
+            defaults.setReaderSettings(secondReloaded.copy(bookmarkColor = null, neutralHighlightColor = null))
+            val reopened = freshDefaults().getReaderSettings()
             instrumentation.runOnMainSync {
                 requireNotNull(model).init(ReaderSettingsArgs(reopened, ReaderFileType.PDF))
                 requireNotNull(model).applyChangesImmediately()
@@ -96,14 +125,18 @@ class ReaderSettingsColorInstrumentedTest {
             val third = recorder.next()
             assertNull(third.readerSettings.bookmarkColor)
             assertNull(third.readerSettings.neutralHighlightColor)
-            assertNull(third.withCurrentAnnotationColors(reopened).bookmarkColor)
-            assertEquals("#ffd400", third.withCurrentAnnotationColors(reopened).effectiveBookmarkColor())
+            defaults.setReaderSettings(third.withCurrentAnnotationColors(defaults.getReaderSettings()))
+            val legacyReloaded = freshDefaults().getReaderSettings()
+            assertNull(legacyReloaded.bookmarkColor)
+            assertNull(legacyReloaded.neutralHighlightColor)
+            assertEquals("#ffd400", legacyReloaded.effectiveBookmarkColor())
             assertEquals("#2ea8e5", opened.bookmarkColor)
             assertEquals("#ff6666", opened.neutralHighlightColor)
             assertNull(recorder.events.poll(650, TimeUnit.MILLISECONDS))
         } finally {
             instrumentation.runOnMainSync { model?.viewModelScope?.cancel() }
             bus.unregister(recorder)
+            context.deleteSharedPreferences(preferenceName)
         }
     }
 }
