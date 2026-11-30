@@ -452,10 +452,13 @@ const root=path.resolve(__dirname,'../build/android');
   // rendered paragraph fragment rather than the enclosing multicolumn frame.
   // A change in the starting CFI after repagination is legitimate only if
   // the previously visible anchor remains in the readable viewport.
-  const rotationGeometry = locator => {
+  const rotationGeometry = ({locator,id}) => {
    const v=window._view._view,d=v._iframeDocument,w=v._iframeWindow;
    const saved=v.getRange(locator);
    if(!saved)return null;
+   const marker=v._getProgressMarkers()?.find(m=>m.kind==='bookmark'&&m.id===id);
+   const annotation=window._view._annotationManager._annotations.find(a=>a.id===id);
+   if(!marker||!annotation)return null;
    const anchor=saved.toRange(), node=anchor.startContainer;
    const paragraph=(node.nodeType===1?node:node.parentElement)?.closest('p');
    if(!paragraph?.isConnected)return null;
@@ -471,7 +474,10 @@ const root=path.resolve(__dirname,'../build/android');
    const rect=[...paragraph.getClientRects()].find(r=>visible(r)&&r.left<=g.left+1&&r.right>=g.right-1&&r.top<=g.top+1&&r.bottom>=g.bottom-1);
    if(!rect)return null;
    return {width:w.innerWidth,height:w.innerHeight,left:rect.left,right:w.innerWidth-rect.right,
-    columnWidth:rect.width,margin:parseFloat(d.documentElement.style.getPropertyValue('--reader-side-margin'))};
+    columnWidth:rect.width,margin:parseFloat(d.documentElement.style.getPropertyValue('--reader-side-margin')),
+    glyph:{left:g.left,right:g.right,top:g.top,bottom:g.bottom},
+    transform:v._iframe.style.transform,masked:v._iframe.classList.contains('mask-resizing'),
+    markerLocator:marker.locator,annotation:JSON.stringify(annotation),text:anchor.toString()};
   };
   for(const flow of ['paginated','scrolled']){
    for(const margins of [0,8,20]){
@@ -490,7 +496,11 @@ const root=path.resolve(__dirname,'../build/android');
     await assertOffscreen(destination);
     await jumpToMarker(destination);
     const bookmark=await saveVisibleBookmark();
-    const locator=bookmark.locator;
+    const locator=bookmark.locator, target={locator,id:bookmark.id};
+    await page.waitForFunction(rotationGeometry,target,{timeout:8000});
+    const original=await page.evaluate(rotationGeometry,target);
+    assert.ok(original?.text,'bookmark must resolve to nonempty actual text');
+    assert.equal(original.markerLocator,locator);
     for(const viewport of [{width:393,height:900},{width:900,height:393},{width:393,height:900}]){
      await page.setViewportSize(viewport);
      await page.waitForFunction(({width,height})=>{
@@ -499,16 +509,29 @@ const root=path.resolve(__dirname,'../build/android');
      },viewport);
      // Wait for the actual anchor and rendered paragraph, not a fixed delay
      // or merely the frame's width. No navigation call is allowed after rotation.
-     await page.waitForFunction(rotationGeometry,locator,{timeout:8000});
-     const geometry=await page.evaluate(rotationGeometry,locator);
-     assert.ok(geometry,flow+' lost the saved reading anchor');
-     assert.equal(geometry.margin,margins);
-     assert.ok(Math.abs(geometry.left-geometry.right)<3,flow+' asymmetric text column '+JSON.stringify(geometry));
-     assert.ok(Math.abs(geometry.columnWidth-geometry.width*(1-2*margins/100))<3,
-      flow+' incorrect configured margin '+JSON.stringify(geometry));
-     assert.ok(geometry.left>=-1&&geometry.right>=-1,flow+' clipped paragraph');
-     const current=(await markerStat()).find(m=>m.kind==='bookmark'&&m.id===bookmark.id);
-     assert.equal(current?.locator,locator,'rotation must not rewrite saved bookmark location');
+     await page.waitForFunction(rotationGeometry,target,{timeout:8000});
+     // Sample after actual rendering, including a later frame after the resize
+     // debounce. Do not accept a transient correct layout followed by drift.
+     for(let sample=0;sample<4;sample++){
+      if(sample===3)await page.waitForTimeout(300);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      const geometry=await page.evaluate(rotationGeometry,target);
+      assert.ok(geometry,flow+' lost the saved reading anchor at sample '+sample);
+      assert.ok(Math.abs(geometry.width-viewport.width)<3&&Math.abs(geometry.height-viewport.height)<3,
+       'geometry must belong to the current viewport');
+      assert.equal(geometry.margin,margins);
+      assert.ok(Math.abs(geometry.left-geometry.right)<3,flow+' asymmetric text column '+JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.columnWidth-geometry.width*(1-2*margins/100))<3,
+       flow+' incorrect configured margin '+JSON.stringify(geometry));
+      assert.ok(geometry.left>=-1&&geometry.right>=-1,flow+' clipped paragraph');
+      assert.ok(geometry.glyph.left>=-1&&geometry.glyph.right<=geometry.width+1,
+       'saved glyph must not be horizontally clipped');
+      assert.equal(geometry.transform,'','rotation must not leave temporary iframe scaling');
+      assert.equal(geometry.masked,false,'rotation must not leave the resize mask');
+      assert.equal(geometry.markerLocator,locator,'live marker must retain its locator');
+      assert.equal(geometry.text,original.text,'saved text must still resolve at the same locator');
+      assert.equal(geometry.annotation,original.annotation,'rotation must not modify the saved bookmark');
+     }
     }
     console.log('PASS '+flow+' rotation round trip with '+margins+'% margins retains visible reading anchor and symmetric text');
    }
