@@ -833,3 +833,47 @@ test('sparse pages also preserve Academy citations touching short prose', () => 
             .includes(marker.rect), side);
     }
 });
+
+test('fragmented Academy citations on sparse pages survive extraction and text crop beside short prose', () => {
+    const viewport = { width: 1000, height: 1000, scale: 1, transform: [1,0,0,-1,0,1000] };
+    const model = buildReadingModel([]);
+    const item = (str, x, y, width, fontName = 'body') =>
+        ({ str, width, fontName, transform: [10,0,0,10,x,y] });
+    for (const side of ['left', 'right']) {
+        const left = side === 'left';
+        const x = left ? 190 : 730;
+        const prose = [600,400].map(y => item(
+            'A complete line of ordinary prose on a sparse page.',
+            left ? 310 : 120, y, left ? 570 : 545));
+        const fragments = [['AA',0,12],['V',16,8],[':',26,3],['235',32,13],[',',46,3],['12',52,8]]
+            .map(([str, offset, width]) => item(str, x + offset, 600, width, 'reference'));
+        const adjacent = item('Kant', left ? 251 : 701, 600, 28, 'emphasis');
+        // The same fragmented citation and geometry can be inline or detached.
+        // Exercise actual extraction/combination, not preclassified line doubles.
+        for (const inline of [true, false]) {
+            const lines = getReadingTextLines({items: [...prose, ...fragments, ...(inline ? [adjacent] : [])]}, viewport);
+            const reference = lines.find(l => l.text === 'AA V : 235 , 12');
+            assert.ok(reference?.sideCandidate, side + ': fragments must form one reference');
+            assert.equal(lines.length, inline ? 4 : 3);
+            const excluded = getReadingMarginalia(lines, model, left ? 0 : 1);
+            assert.equal(excluded.includes(reference.rect), !inline, side);
+            const normal = getReadingTextBounds(lines, model, left ? 0 : 1);
+            const included = getReadingTextBounds(lines, model, left ? 0 : 1, {includeMarginalia:true});
+            assert.ok(normal && included);
+            const edge = left ? 0 : 2;
+            if (inline) {
+                assert.deepEqual(normal, included, side + ': a real inline reference is not optional marginalia');
+            }
+            else {
+                assert.ok(Math.abs(normal[edge] - included[edge]) > .09, side + ': detached marker changes crop width');
+                assert.equal(normal[1], included[1]);
+                assert.equal(normal[3], included[3]);
+            }
+            assert.ok(left ? included[0] <= reference.rect[0] : included[2] >= reference.rect[2]);
+            for (const bodyLine of lines.filter(l => l.text.startsWith('A complete'))) {
+                assert.ok(normal[0] <= bodyLine.rect[0] && normal[2] >= bodyLine.rect[2]);
+                assert.ok(normal[1] <= bodyLine.rect[1] && normal[3] >= bodyLine.rect[3]);
+            }
+        }
+    }
+});
