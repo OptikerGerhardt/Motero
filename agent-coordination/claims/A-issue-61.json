@@ -1,1 +1,10 @@
-{"protocol":1,"worker":3,"token":"w3-a61-20261130T000529Z-epub","acquiredAt":"2026-11-30T00:05:29Z","expiresAt":"2026-11-30T00:30:29Z","action":"post-beta EPUB punctuation regression","target":"A#61 isolated test PR against published beta Reader","state":"released"}
+{
+  "protocol": 1,
+  "worker": 1,
+  "token": "w1-a61-20261130T000955Z-browser-dom",
+  "acquiredAt": "2026-11-30T00:09:55Z",
+  "expiresAt": "2026-11-30T00:34:55Z",
+  "action": "add real Chromium DOM-range punctuation regression",
+  "target": "A#61 / PR#75",
+  "state": "active"
+}
