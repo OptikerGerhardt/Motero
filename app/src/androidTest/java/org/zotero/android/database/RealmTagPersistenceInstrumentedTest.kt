@@ -2,12 +2,14 @@ package org.zotero.android.database
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.gson.JsonParser
 import io.realm.Realm
 import io.realm.RealmConfiguration
 import io.realm.kotlin.createObject
 import io.realm.kotlin.where
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -19,6 +21,7 @@ import org.zotero.android.database.objects.RItemChanges
 import org.zotero.android.database.objects.UpdatableChangeType
 import org.zotero.android.database.requests.EditTagsForItemDbRequest
 import org.zotero.android.database.requests.key
+import org.zotero.android.sync.AnnotationConverterV2
 import org.zotero.android.sync.LibraryIdentifier
 import org.zotero.android.sync.Tag
 import java.util.Date
@@ -193,5 +196,89 @@ class RealmTagPersistenceInstrumentedTest {
         edit(tags = emptyList())
         assertEquals(emptyList<Pair<String, String>>(), readTags())
         assertEquals(before.second + 1, syncState().second)
+    }
+
+    // Exercise the production validation and disk-backed edit request.
+    private fun savePdfTagPayloadAtRequestBoundary(rawTags: String?): Boolean {
+        val payload = JsonParser.parseString("""
+            {
+                "id":"$annotationKey","type":"highlight","pageLabel":"1",
+                "text":"Synthetic selection","comment":"","color":"#ffd400",
+                "sortIndex":"00000|000000|00100",
+                "dateCreated":"2026-10-31T10:30:00.000Z",
+                "dateModified":"2026-10-31T11:30:00.000Z",
+                "position":{"pageIndex":0,"rects":[[10,20,30,40]]}
+            }
+        """.trimIndent()).asJsonObject
+        if (rawTags != null) payload.add("tags", JsonParser.parseString(rawTags))
+        // Fail if the annotation fixture itself is invalid: a no-op caused
+        // by a failed conversion must not be mistaken for tag protection.
+        val parsed = requireNotNull(AnnotationConverterV2.annotation(payload, "Test", true))
+        assertEquals(annotationKey, parsed.key)
+        val requested = AnnotationConverterV2.requestedTags(payload) ?: return false
+        assertEquals(requested, parsed.tags)
+        edit(key = parsed.key, tags = parsed.tags)
+        return true
+    }
+
+    @Test
+    fun malformedOnlyPdfTagArrayMustNotBecomeAnExplicitClear() {
+        edit(tags = listOf(Tag("keep", "#112233")))
+        val before = syncState()
+
+        assertFalse(savePdfTagPayloadAtRequestBoundary("[null]"))
+
+        assertEquals(listOf("keep" to "#112233"), readTags())
+        assertEquals(before, syncState())
+    }
+
+    @Test
+    fun partiallyMalformedPdfTagArrayMustNotReplaceExistingAssignments() {
+        edit(tags = listOf(Tag("keep", "#112233")))
+        val before = syncState()
+
+        assertFalse(savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"},{}]"""))
+
+        assertEquals(listOf("keep" to "#112233"), readTags())
+        assertEquals(before, syncState())
+    }
+
+    @Test
+    fun omittedOrMalformedPdfTagFieldsPreserveAssignmentsAndSyncState() {
+        val original = listOf("keep" to "#112233", "ordinary" to "")
+        edit(tags = original.map { Tag(it.first, it.second) })
+        val before = syncState()
+        // The entire replacement must be rejected, even when valid entries
+        // precede the malformed entry. Null colors remain a valid separate case.
+        val invalid = listOf(
+            null, "null", "{}", "42", "true", "\"tag\"",
+            """[{"name":null}]""",
+            """[{"name":123}]""",
+            """[{"name":true}]""",
+            """[{"name":[]}]""",
+            """[{"name":" "}]""",
+            """[{"name":"replacement"},{"name":"bad","color":false}]""",
+            """[{"name":"replacement"},{"name":"bad","color":{}}]""",
+            """[{"name":"replacement"},{"name":"bad","color":42}]""",
+        )
+        for (raw in invalid) {
+            assertFalse("Unexpected replacement for $raw", savePdfTagPayloadAtRequestBoundary(raw))
+            assertEquals("Assignments changed for $raw", original, readTags())
+            assertEquals("Sync state changed for $raw", before, syncState())
+        }
+        // Positive control in the same reopened database: only an explicit
+        // valid empty array clears tags and marks the item for synchronization.
+        assertTrue(savePdfTagPayloadAtRequestBoundary("[]"))
+        assertTrue(readTags().isEmpty())
+        assertEquals(before.second + 1, syncState().second)
+    }
+
+    @Test
+    fun validPdfTagPayloadCanReplaceAndExplicitlyClearTags() {
+        edit(tags = listOf(Tag("keep", "#112233")))
+        assertTrue(savePdfTagPayloadAtRequestBoundary("""[{"name":"replacement"},{"name":"null-color","color":null},{"name":"colored","color":"#556677"}]"""))
+        assertEquals(listOf("colored" to "#556677", "null-color" to "", "replacement" to ""), readTags())
+        assertTrue(savePdfTagPayloadAtRequestBoundary("[]"))
+        assertTrue(readTags().isEmpty())
     }
 }
