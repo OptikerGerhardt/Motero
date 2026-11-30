@@ -1,8 +1,12 @@
 package org.zotero.android.screens.reader
 
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.material3.Button
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -10,6 +14,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import org.zotero.android.architecture.navigation.ZoteroNavigation
+import org.zotero.android.architecture.navigation.dialogFixedDimens
+import org.zotero.android.uicomponents.navigation.ZoteroNavHost
 import org.zotero.android.database.objects.AnnotationType
 import org.zotero.android.pdf.data.AnnotationEditability
 import org.zotero.android.screens.reader.annotation.ReaderAnnotationPart
@@ -93,6 +100,8 @@ class ReaderEditorDialogInstrumentedTest {
     fun actualDeleteControlClosesEditorWithoutLeavingReaderAndCanBeReopened() {
         lateinit var controller: NavHostController
         lateinit var deleteLabel: String
+        lateinit var childController: NavHostController
+        var readerBackCount = 0
         val deleted = mutableListOf<String>()
         val fixture = object : ReaderAnnotation {
             override val key = "TEST0001"
@@ -117,26 +126,42 @@ class ReaderEditorDialogInstrumentedTest {
                 SideEffect { deleteLabel = label }
                 controller = rememberNavController()
                 NavHost(controller, startDestination = "reader") {
-                    composable("reader") { Text("Reader fixture") }
-                    dialog("editor") { entry ->
-                        Box(Modifier.size(420.dp, 500.dp)) {
-                            // Real editor content and delete control. The simulated
-                            // completion callback substitutes for the Hilt/Realm effect.
-                            ReaderAnnotationPart(
-                                stateAnnotation = fixture,
-                                onDone = { closeReaderEditorDialog(controller, entry) },
-                                onDeleteAnnotation = {
-                                    deleted.add(fixture.key)
-                                    closeReaderEditorDialog(controller, entry)
-                                },
-                                onColorSelected = {}, colors = listOf(fixture.color),
-                                selectedColor = fixture.color, tags = emptyList(),
+                    composable("reader") {
+                        BackHandler { readerBackCount++ }
+                        Text("Reader fixture")
+                    }
+                    dialogFixedDimens(
+                        modifier = Modifier.height(500.dp).width(420.dp),
+                        route = "editor",
+                    ) {
+                        val entry = remember { controller.getBackStackEntry("editor") }
+                        val nested = rememberNavController()
+                        SideEffect { childController = nested }
+                        val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                        val navigation = remember(nested, dispatcher) { ZoteroNavigation(nested, dispatcher) }
+                        // Same dialog wrapper and nested navigation host as the
+                        // tablet editor. Synthetic data/effect, real editor UI.
+                        ZoteroNavHost(navController = nested, startDestination = "annotation") {
+                            composable("annotation") {
+                                ReaderAnnotationPart(
+                                    stateAnnotation = fixture,
+                                    onDone = { closeReaderEditorDialog(controller, entry) },
+                                    onDeleteAnnotation = {
+                                        deleted.add(fixture.key)
+                                        closeReaderEditorDialog(controller, entry)
+                                    },
+                                    onColorSelected = {}, colors = listOf(fixture.color),
+                                    selectedColor = fixture.color, tags = emptyList(),
                                 coloredTags = emptyList(), canEdit = true,
-                                onColoredTagClicked = {}, onTagsClicked = {},
-                                commentFocusText = "", onCommentTextChange = {},
-                                size = 1f, onSizeChanged = {}, fontSize = 12f,
-                                onFontSizeDecrease = {}, onFontSizeIncrease = {},
-                            )
+                                    onColoredTagClicked = {}, onTagsClicked = { nested.navigate("tags") },
+                                    commentFocusText = "", onCommentTextChange = {},
+                                    size = 1f, onSizeChanged = {}, fontSize = 12f,
+                                    onFontSizeDecrease = {}, onFontSizeIncrease = {},
+                                )
+                            }
+                            composable("tags") {
+                                Button(onClick = navigation::onBack) { Text("Return from tag fixture") }
+                            }
                         }
                     }
                 }
@@ -149,6 +174,21 @@ class ReaderEditorDialogInstrumentedTest {
                 assertSame(reader, controller.currentBackStackEntry)
                 controller.navigate("editor")
             }
+            compose.onNode(hasScrollToIndexAction()).assertExists()
+            lateinit var editor: NavBackStackEntry
+            compose.runOnIdle {
+                editor = requireNotNull(controller.currentBackStackEntry)
+                assertEquals("annotation", childController.currentDestination?.route)
+                childController.navigate("tags")
+            }
+            compose.onNodeWithText("Return from tag fixture").performClick()
+            compose.onNode(hasScrollToIndexAction()).assertExists()
+            compose.runOnIdle {
+                assertSame(editor, controller.currentBackStackEntry)
+                assertEquals("annotation", childController.currentDestination?.route)
+                assertEquals(0, readerBackCount)
+                assertEquals(attempt, deleted.size)
+            }
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(deleteLabel))
             compose.onNodeWithText(deleteLabel).performClick()
             compose.onNodeWithText(deleteLabel).assertDoesNotExist()
@@ -156,6 +196,7 @@ class ReaderEditorDialogInstrumentedTest {
             compose.runOnIdle {
                 assertSame(reader, controller.currentBackStackEntry)
                 assertEquals(List(attempt + 1) { fixture.key }, deleted)
+                assertEquals(0, readerBackCount)
             }
         }
     }
