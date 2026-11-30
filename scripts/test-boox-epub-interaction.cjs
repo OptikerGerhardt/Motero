@@ -3,7 +3,15 @@ const fs=require('fs'),http=require('http'),path=require('path'),assert=require(
 const root=path.resolve(__dirname,'../build/android');
 (async()=>{
  const server=http.createServer((req,res)=>{
-  const u=new URL(req.url,'http://localhost').pathname,file=u==='/navigation.epub'?process.env.BOOX_NAVIGATION_EPUB:path.join(root,u);
+  const u=new URL(req.url,'http://localhost').pathname;
+  // Exercise the exact production word-range helper in a real browser DOM.
+  // A separate page avoids mutating the EPUB fixture or its CFI structure.
+  if(u==='/word-range-fixture.html'){
+   res.setHeader('Content-Type','text/html; charset=utf-8');
+   return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>p{font:20px serif;white-space:nowrap;margin:20px 8px}</style><p id="inline">Au<em>tono</em>mie<em>,”</em>Danach</p><p>Alpha<em>…</em>Beta</p><p>Alpha<em>—</em>Beta</p><p>Alpha<em>?!</em>Beta</p><p>Alpha<em>。</em>Beta</p>');
+  }
+  const file=u==='/test-mobile-word-range.mjs'?path.resolve(__dirname,'../src/dom/common/mobile-word-range.mjs')
+   :u==='/navigation.epub'?process.env.BOOX_NAVIGATION_EPUB:path.join(root,u);
   if(!file||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
   res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.epub':'application/epub+zip','.wasm':'application/wasm'})[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);
  });await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
@@ -27,6 +35,59 @@ const root=path.resolve(__dirname,'../build/android');
    const range=d.createRange();range.setStart(p.firstChild,0);range.setEnd(p.firstChild,7);const r=range.getBoundingClientRect();
    return{x:f.left+r.left+15,y:f.top+(r.top+r.bottom)/2};
   });
+
+  // Actual Chromium Range, TreeWalker, rendered glyphs and caret hit-testing;
+  // unlike the Node test double these preserve real DOM boundary semantics.
+  await page.goto(origin+'/word-range-fixture.html');
+  const wordCases=await page.evaluate(async()=>{
+   const {wordRange}=await import('/test-mobile-word-range.mjs');
+   const options={interiorOnly:true,trailingPunctuation:false};
+   function check(condition,message){if(!condition)throw Error(message);}
+   function caret(node,offset){const r=document.createRange();r.setStart(node,offset);r.collapse(true);return r;}
+   function nodes(p){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),out=[];while(w.nextNode())out.push(w.currentNode);return out;}
+   function offsetIn(p,r){const prefix=document.createRange();prefix.selectNodeContents(p);prefix.setEnd(r.startContainer,r.startOffset);return prefix.toString().length;}
+   const p=document.querySelector('#inline'),n=nodes(p);
+   for(const [i,j] of [[0,1],[0,2],[1,0],[1,2],[2,0],[2,1]]){
+    const r=wordRange(caret(n[i],j),options);
+    check(r?.toString()==='Autonomie','word split by inline emphasis '+i+':'+j);
+    check([...r.getClientRects()].some(b=>b.width>0&&b.height>0),'rendered word has geometry');
+   }
+   for(const [i,j] of [[2,3],[3,0],[3,1],[3,2],[4,0]]){
+    const c=caret(n[i],j);
+    check(wordRange(c,options)===null,'punctuation seam must remain unsnapped '+i+':'+j);
+    const r=document.createRange();r.setStart(n[0],0);r.setEnd(c.startContainer,c.startOffset);
+    check(r.toString()===p.textContent.slice(0,offsetIn(p,c)),'real DOM range preserves the precise end');
+   }
+   check(wordRange(caret(n[1],2))?.toString()==='Autonomie,”','initial word selection includes trailing punctuation');
+   check(wordRange(caret(n[4],2),options)?.toString()==='Danach','neighboring word remains selectable');
+   let glyphs=0;
+   for(const paragraph of document.querySelectorAll('p')){
+    const chunks=nodes(paragraph),punct=paragraph.querySelector('em:last-of-type').firstChild;
+    const start=offsetIn(paragraph,caret(punct,0)),end=start+punct.length;
+    for(let i=0;i<punct.length;i++){
+     const r=document.createRange();r.setStart(punct,i);r.setEnd(punct,i+1);
+     const b=r.getBoundingClientRect();
+     check(b.width>0&&b.height>0,'visible punctuation glyph '+punct.data[i]);
+     for(const fraction of [.25,.75]){
+      const hit=document.caretRangeFromPoint(b.left+b.width*fraction,(b.top+b.bottom)/2);
+      check(hit&&paragraph.contains(hit.startContainer),'caret hits the rendered paragraph');
+      const offset=offsetIn(paragraph,hit);
+      check(offset>=start&&offset<=end,'hit remains at punctuation boundary: '+paragraph.textContent+' @ '+offset);
+      check(wordRange(hit,options)===null,'rendered punctuation hit must not absorb adjacent word: '+paragraph.textContent+' @ '+offset);
+      glyphs++;
+     }
+    }
+    // Both representations of a text-node seam give the same unsnapped caret.
+    const index=chunks.indexOf(punct);
+    for(const c of [caret(chunks[index-1],chunks[index-1].length),caret(punct,0),
+      caret(punct,punct.length),caret(chunks[index+1],0)]){
+     check(wordRange(c,options)===null,'adjacent text-node boundary must remain exact');
+    }
+   }
+   return {paragraphs:document.querySelectorAll('p').length,glyphs};
+  });
+  assert.deepEqual(wordCases,{paragraphs:5,glyphs:14});
+  console.log('PASS Chromium DOM punctuation carets and inline word ranges');
   for(const flow of ['paginated','scrolled']){
    await open(flow);
    await page.evaluate(()=>window.setReaderHighlightColor('#c44eff'));
