@@ -59,6 +59,38 @@ class ReaderBookmarkAndTextSizeTest {
         assertEquals("#ffd400", settings.effectiveBookmarkColor())
     }
 
+    @Test fun `stale appearance settings cannot restore obsolete annotation colors`() {
+        val current = ReaderSettings.default().copy(bookmarkColor = "#2ea8e5", neutralHighlightColor = "#ff6666")
+        val dialogSnapshot = current.copy()
+        // A delayed successful bookmark save or neutral toolbar choice can
+        // arrive after the appearance editor captured its initial settings.
+        val latest = current.copy(bookmarkColor = "#000000", neutralHighlightColor = "#5fb236")
+        val submission = dialogSnapshot.copy(lineHeight = 1.5f, epubMargins = 12f)
+        val result = org.zotero.android.screens.reader.settings.data.ReaderSettingsChangeResult(submission)
+        val merged = result.withCurrentAnnotationColors(latest)
+        assertEquals(latest.bookmarkColor, merged.bookmarkColor)
+        assertEquals(latest.neutralHighlightColor, merged.neutralHighlightColor)
+        assertEquals(1.5f, merged.lineHeight, 0f)
+        assertEquals(12f, merged.effectiveMargins(), 0f)
+        assertEquals("#2ea8e5", submission.bookmarkColor)
+        assertEquals("#ff6666", submission.neutralHighlightColor)
+        assertEquals(1.2f, latest.lineHeight, 0f)
+        val restored = Gson().fromJson(Gson().toJson(merged), ReaderSettings::class.java)
+        assertEquals("#000000", restored.effectiveBookmarkColor())
+        assertEquals("#5fb236", restored.neutralHighlightColor)
+    }
+
+    @Test fun `appearance submissions preserve unset color preferences for legacy fallback`() {
+        val latest = ReaderSettings.default()
+        val stale = latest.copy(bookmarkColor = "#ff6666", neutralHighlightColor = "#2ea8e5", lineHeight = 1.6f)
+        val merged = org.zotero.android.screens.reader.settings.data.ReaderSettingsChangeResult(stale)
+            .withCurrentAnnotationColors(latest)
+        assertNull(merged.bookmarkColor)
+        assertNull(merged.neutralHighlightColor)
+        assertEquals("#ffd400", merged.effectiveBookmarkColor())
+        assertEquals(1.6f, merged.lineHeight, 0f)
+    }
+
     @Test fun `old saved typography migrates to one hundred percent without changing other settings`() {
         val old = Gson().fromJson("""{"lineHeight":1.5,"fitToContent":true}""", ReaderSettings::class.java)
         assertEquals(1f, old.effectiveTextScale(), 0f)

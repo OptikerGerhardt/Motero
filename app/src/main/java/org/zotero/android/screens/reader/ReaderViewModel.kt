@@ -3063,7 +3063,7 @@ class ReaderViewModel @Inject constructor(
                 defaults.setManualCrops(library.identifier, key, crop)
                 readerWebCallChainExecutor.documentCrops = crop
             }
-            val appearance = update(result.readerSettings, result.reapplyFitting || cropChanged)
+            val appearance = update(result, result.reapplyFitting || cropChanged)
             if (result.startManualCrop && viewState.fileType == ReaderFileType.PDF) {
                 appearance.join()
                 setReaderChromeVisible(false)
@@ -3073,8 +3073,9 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private fun update(readerSettings: ReaderSettings, reapplyFitting: Boolean = false): kotlinx.coroutines.Job {
+    private fun update(result: ReaderSettingsChangeResult, reapplyFitting: Boolean = false): kotlinx.coroutines.Job {
         val previousSettings = defaults.getReaderSettings()
+        val readerSettings = result.withCurrentAnnotationColors(previousSettings)
         updatePdfPageAppearanceMode(readerSettings)
         val applyFit = reapplyFitting || previousSettings.pageFitMode() != readerSettings.pageFitMode()
             || previousSettings.fitReference() != readerSettings.fitReference()
