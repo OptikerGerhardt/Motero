@@ -2,8 +2,30 @@ const {chromium}=require('playwright');
 const fs=require('fs'),http=require('http'),path=require('path'),assert=require('assert/strict');
 const root=path.resolve(__dirname,'../build/android');
 (async()=>{
+
+ // Stored ZIP EPUB, generated from readable synthetic sources so the CFIs
+ // refer to an unmodified publication, including the inline emphasis nodes.
+ const fixtureFiles=[
+  ['mimetype','application/epub+zip'],
+  ['META-INF/container.xml','<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'],
+  ['book.opf','<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">motero-punctuation-test</dc:identifier><dc:title>Punctuation fixture</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine><itemref idref="chapter"/></spine></package>'],
+  ['nav.xhtml','<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">Chapter</a></li></ol></nav></body></html>'],
+  ['chapter.xhtml','<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter</title></head><body><p>Fixture heading</p><p id="punctuation">(Au<em>tono</em>mie<em>,&quot;</em>Danach</p><p>Further text for reading.</p></body></html>']
+ ];
+ const crc32=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
+ const entries=[],directory=[];let offset=0;
+ for(const [filename,contents] of fixtureFiles){
+  const name=Buffer.from(filename),data=Buffer.from(contents),crc=crc32(data);
+  const local=Buffer.alloc(30);local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt32LE(crc,14);local.writeUInt32LE(data.length,18);local.writeUInt32LE(data.length,22);local.writeUInt16LE(name.length,26);
+  const central=Buffer.alloc(46);central.writeUInt32LE(0x02014b50,0);central.writeUInt16LE(20,4);central.writeUInt16LE(20,6);central.writeUInt32LE(crc,16);central.writeUInt32LE(data.length,20);central.writeUInt32LE(data.length,24);central.writeUInt16LE(name.length,28);central.writeUInt32LE(offset,42);
+  entries.push(local,name,data);directory.push(central,name);offset+=local.length+name.length+data.length;
+ }
+ const centralDirectory=Buffer.concat(directory),end=Buffer.alloc(22);
+ end.writeUInt32LE(0x06054b50,0);end.writeUInt16LE(fixtureFiles.length,8);end.writeUInt16LE(fixtureFiles.length,10);end.writeUInt32LE(centralDirectory.length,12);end.writeUInt32LE(offset,16);
+ const punctuationEpub=Buffer.concat([...entries,centralDirectory,end]);
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://localhost').pathname;
+  if(u==='/punctuation.epub'){res.setHeader('Content-Type','application/epub+zip');return res.end(punctuationEpub);}
   // Exercise the exact production word-range helper in a real browser DOM.
   // A separate page avoids mutating the EPUB fixture or its CFI structure.
   if(u==='/word-range-fixture.html'){
@@ -23,10 +45,10 @@ const root=path.resolve(__dirname,'../build/android');
   const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((p,i)=>({...p,id:i+1,radiusX:2,radiusY:2}))});
   const tap=async p=>{await touch('touchStart',[p]);await touch('touchEnd',[]);await page.waitForTimeout(100);};
   const hold=async(p,end=p)=>{await touch('touchStart',[p]);await page.waitForTimeout(560);if(end!==p){for(let i=1;i<=5;i++){await touch('touchMove',[{x:p.x+(end.x-p.x)*i/5,y:p.y+(end.y-p.y)*i/5}]);await page.waitForTimeout(25);}}await touch('touchEnd',[]);await page.waitForTimeout(100);};
-  async function open(flow){
+  async function open(flow, book='/navigation.epub', annotations=[]){
    await page.goto(origin+'/view.html');await page.evaluate(()=>{window.messages=[];const c=new MessageChannel();c.port1.onmessage=e=>window.messages.push(JSON.parse(e.data));window.postMessage('initPort','*',[c.port2]);});
    await page.waitForFunction(()=>window.messages.some(x=>x.message?.event==='onInitialized'));
-   await page.evaluate(o=>window.createView(btoa(JSON.stringify(o))),{type:'epub',url:origin+'/navigation.epub',annotations:[],directHighlight:true,viewState:{flowMode:flow,spreadMode:0,appearance:{lineHeight:1.2,wordSpacing:0,letterSpacing:0,pageWidth:0,margins:8,fontFamily:'serif'}}});
+   await page.evaluate(o=>window.createView(btoa(JSON.stringify(o))),{type:'epub',url:origin+book,annotations,directHighlight:true,viewState:{flowMode:flow,spreadMode:0,appearance:{lineHeight:1.2,wordSpacing:0,letterSpacing:0,pageWidth:0,margins:8,fontFamily:'serif'}}});
    await page.waitForFunction(()=>window._view?._view?.initialized&&window._view._view.flow?.startRange);
   }
   const point=()=>page.evaluate(()=>{
@@ -88,6 +110,74 @@ const root=path.resolve(__dirname,'../build/android');
   });
   assert.deepEqual(wordCases,{paragraphs:5,glyphs:14});
   console.log('PASS Chromium DOM punctuation carets and inline word ranges');
+  // Exercise bundled selection handles and saved CFIs, not wordRange directly.
+  for(const flow of ['paginated','scrolled']){
+   await open(flow,'/punctuation.epub');
+   const seed=await page.evaluate(()=>{
+    const reader=window._view,v=reader._view,d=v._iframeDocument,p=d.querySelector('#punctuation');
+    if(!p||p.textContent!=='(Autonomie,"Danach')throw Error('Unexpected EPUB fixture');
+    const walker=d.createTreeWalker(p,4),nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+    const range=d.createRange();range.setStart(nodes[0],1);range.setEnd(nodes[2],3);
+    if(range.toString()!=='Autonomie')throw Error('Incorrect initial range');
+    const a=v._options.onAddAnnotation(v._finalizeAnnotation(v.getAnnotationFromRange(range,'highlight','#5fb236')));
+    reader.selectAnnotations([a.id]);v._directHighlight.host.showPalette([a]);
+    return {id:a.id,color:a.color,position:JSON.stringify(a.position)};
+   });
+   async function resize(side,expected,startOffset,endOffset){
+    await page.waitForFunction(()=>window._view._view._annotationShadowRoot.querySelectorAll('.resizer').length===2);
+    const points=await page.evaluate(({side,startOffset,endOffset})=>{
+     const v=window._view._view,d=v._iframeDocument,f=v._iframe.getBoundingClientRect(),p=d.querySelector('#punctuation');
+     const h=v._annotationShadowRoot.querySelectorAll('.resizer')[side==='start'?0:1],r=h.getBoundingClientRect();
+     const wanted=side==='start'?startOffset:endOffset;
+     const walker=d.createTreeWalker(p,4),nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+     let target=null,base=0;
+     // Find a real caret hit at the exact requested flattened DOM offset.
+     // Probe glyph interiors rather than assuming font metrics or rounding.
+     for(const node of nodes){
+      for(let i=0;i<node.length;i++){
+       if(Math.abs(base+i-wanted)>1)continue;
+       const q=d.createRange();q.setStart(node,i);q.setEnd(node,i+1);
+       const b=q.getBoundingClientRect();
+       for(const k of [.15,.3,.7,.85]){
+        const x=b.left+b.width*k,y=(b.top+b.bottom)/2,hit=d.caretRangeFromPoint(x,y);
+        if(!hit||!p.contains(hit.startContainer))continue;
+        const prefix=d.createRange();prefix.selectNodeContents(p);prefix.setEnd(hit.startContainer,hit.startOffset);
+        if(prefix.toString().length===wanted)target={x:f.left+x,y:f.top+y};
+       }
+      }
+      base+=node.length;
+     }
+     if(!target)throw Error('No rendered caret for offset '+wanted);
+     return {from:{x:f.left+r.left+r.width/2,y:f.top+r.top+r.height/2},target,start:window.messages.length};
+    },{side,startOffset,endOffset});
+    await touch('touchStart',[points.from]);
+    // Repeat the final target to accommodate asynchronous pointer capture.
+    for(let i=0;i<3;i++){await touch('touchMove',[points.target]);await page.waitForTimeout(40);}
+    await page.waitForFunction(()=>!!window._view._view._iframeDocument.querySelector('.boox-selection-magnifier'));
+    await touch('touchEnd',[]);
+    await page.waitForFunction(({id,expected,start})=>window.messages.slice(start).some(m=>
+     m.message?.event==='onSaveAnnotations'&&m.message.params.annotations.some(a=>a.id===id&&a.text===expected)),{id:seed.id,expected,start:points.start});
+    const a=await page.evaluate(id=>{
+     const reader=window._view,v=reader._view,a=reader._annotationManager._annotations.find(a=>a.id===id);
+     return {annotation:JSON.parse(JSON.stringify(a)),text:v.toDisplayedRange(a.position).toString(),count:reader._annotationManager._annotations.length};
+    },seed.id);
+    assert.equal(a.count,1);assert.equal(a.annotation.id,seed.id);assert.equal(a.annotation.color,seed.color);
+    assert.equal(a.annotation.text,expected);assert.equal(a.text,expected);
+    await page.evaluate(id=>{const reader=window._view,v=reader._view;reader.selectAnnotations([id]);v._directHighlight.host.showPalette([v._annotationsByID.get(id)]);},seed.id);
+    return a.annotation;
+   }
+   await resize('end','Autonomie,',1,11);
+   await resize('end','Autonomie,"',1,12);
+   await resize('end','Autonomie,',1,11);
+   const saved=await resize('start','(Autonomie,',0,11);
+   assert.notEqual(JSON.stringify(saved.position),seed.position);
+   await open(flow,'/punctuation.epub',[saved]);
+   const restored=await page.evaluate(id=>{const reader=window._view,v=reader._view,a=reader._annotationManager._annotations.find(a=>a.id===id);
+    return {position:a.position,text:v.toDisplayedRange(a.position).toString(),color:a.color};},seed.id);
+   assert.deepEqual(restored,{position:saved.position,text:'(Autonomie,',color:seed.color});
+   console.log('PASS '+flow+': real EPUB endpoint punctuation inclusion, shortening and CFI reopen');
+  }
+
   for(const flow of ['paginated','scrolled']){
    await open(flow);
    await page.evaluate(()=>window.setReaderHighlightColor('#c44eff'));
