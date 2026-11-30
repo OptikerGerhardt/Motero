@@ -6,5 +6,5 @@
   "expiresAt": "2026-11-30T09:37:25Z",
   "action": "verify widget PendingIntent identity using Android runtime",
   "target": "A#56 isolated Android test PR",
-  "state": "active"
+  "state": "released"
 }
