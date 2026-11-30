@@ -1,1 +1,10 @@
-{"protocol": 1, "worker": 1, "token": "66999a03-806b-42e1-b92b-55351a518de3", "acquiredAt": "2026-11-29T22:16:30.915933+00:00", "expiresAt": "2026-11-29T22:46:30.915933+00:00", "action": "implement", "target": "feature/beta-338-device-feedback", "state": "released"}
+{
+  "protocol": 1,
+  "worker": 2,
+  "token": "w2-a22-payload-2026-11-30T16:45:39.469Z",
+  "acquiredAt": "2026-11-30T16:45:39.469Z",
+  "expiresAt": "2026-11-30T17:10:39.469Z",
+  "action": "test malformed and omitted PDF tag fields on disk Realm",
+  "target": "A#22 / PR63 test-only extension",
+  "state": "active"
+}
