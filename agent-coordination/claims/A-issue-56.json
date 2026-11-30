@@ -1,1 +1,10 @@
-{"protocol": 1, "worker": 1, "token": "e9909641-dc32-49ca-add6-4a87a80c6669", "acquiredAt": "2026-11-29T15:11:05.312781+00:00", "expiresAt": "2026-11-29T15:41:05.312781+00:00", "action": "implement", "target": "feature/beta-338-device-feedback", "state": "released"}
+{
+  "protocol": 1,
+  "worker": 1,
+  "token": "w1-a56-20261130T091225Z-pendingintent",
+  "acquiredAt": "2026-11-30T09:12:25Z",
+  "expiresAt": "2026-11-30T09:37:25Z",
+  "action": "verify widget PendingIntent identity using Android runtime",
+  "target": "A#56 isolated Android test PR",
+  "state": "active"
+}
