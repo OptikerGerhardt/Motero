@@ -1,10 +1,1 @@
-{
-  "protocol": 1,
-  "worker": 2,
-  "token": "w2-d32-merge-2026-11-30T17:28:58.708Z",
-  "acquiredAt": "2026-11-30T17:28:58.708Z",
-  "expiresAt": "2026-11-30T17:36:58.708Z",
-  "action": "squash reviewed Roman OCR fix",
-  "target": "D develop",
-  "state": "released"
-}
+{"protocol":1,"worker":3,"token":"w3-dmerge-20261130T2303Z-pr33","acquiredAt":"2026-11-30T23:03:00Z","expiresAt":"2026-11-30T23:18:00Z","action":"squash integration","target":"D PR33 into develop","state":"active"}
