@@ -1,10 +1,10 @@
 {
   "protocol": 1,
-  "worker": 1,
-  "token": "w1-a61-20261130T000955Z-browser-dom",
-  "acquiredAt": "2026-11-30T00:09:55Z",
-  "expiresAt": "2026-11-30T00:34:55Z",
-  "action": "add real Chromium DOM-range punctuation regression",
-  "target": "A#61 / PR#75",
-  "state": "released"
+  "worker": 2,
+  "token": "w2-a61-handle-2026-11-30T09:06:55.763Z",
+  "acquiredAt": "2026-11-30T09:06:55.763Z",
+  "expiresAt": "2026-11-30T09:31:55.763Z",
+  "action": "test actual EPUB punctuation resize handle and CFI persistence",
+  "target": "A#61 / PR75",
+  "state": "active"
 }
