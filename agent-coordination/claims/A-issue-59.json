@@ -3,8 +3,8 @@
   "worker": 1,
   "token": "aad40bd5-8a65-45a0-9578-9f003b096b12",
   "acquiredAt": "2026-12-02T16:47:20Z",
-  "expiresAt": "2026-12-02T17:17:20Z",
+  "expiresAt": "2026-12-02T16:48:32Z",
   "action": "verify Beta 342 browser checks",
   "target": "PR #92 and PR #93",
-  "state": "active"
+  "state": "released"
 }
