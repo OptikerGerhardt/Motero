@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 2,
+  "token": "w2-a89-epub-history-2026-12-02T15:17:09.280Z",
+  "acquiredAt": "2026-12-02T15:17:09.280Z",
+  "expiresAt": "2026-12-02T15:42:09.280Z",
+  "action": "restore EPUB native history controls and test rendered controls",
+  "target": "A#89 Android scoped follow-up, Reader history verification separate",
+  "state": "active"
+}
