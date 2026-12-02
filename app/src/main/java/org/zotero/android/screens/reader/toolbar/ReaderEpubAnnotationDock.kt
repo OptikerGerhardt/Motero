@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -155,8 +157,7 @@ internal fun EpubProgressTrack(
                     }
                     val flagSize = 14.dp.toPx()
                     for (marker in track.markers.filter { it.kind == "bookmark" }) {
-                        val tint = marker.color?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)
-                            ?.let { Color((0xFF000000L or it).toInt()) } ?: color
+                        val tint = marker.bookmarkTint() ?: color
                         translate(x(marker.fraction) - flagSize / 2, centerY - flagSize / 2) {
                             with(bookmark) { draw(Size(flagSize, flagSize), colorFilter = ColorFilter.tint(tint)) }
                         }
@@ -223,7 +224,10 @@ private fun EpubMarkerMenu(
     label: (EpubProgressMarker) -> String,
     onSelect: (EpubProgressMarker) -> Unit,
 ) {
-    val instant by DeviceProfileStore.state.collectAsState()
+    val profile by DeviceProfileStore.state.collectAsState()
+    val menuShape = RoundedCornerShape(16.dp)
+    val menuColor = MaterialTheme.colorScheme.surfaceContainer
+    val menuWidth = Modifier.widthIn(min = 160.dp, max = 320.dp)
     val entries: @Composable () -> Unit = {
         val totals = choices.groupingBy(label).eachCount()
         val occurrences = mutableMapOf<String, Int>()
@@ -232,23 +236,54 @@ private fun EpubMarkerMenu(
             val repeated = totals.getValue(text) > 1
             val occurrence = occurrences.getOrDefault(text, 0) + 1
             occurrences[text] = occurrence
-            DropdownMenuItem(text = {
-                Text(if (repeated) "$text ($occurrence)" else text,
-                    Modifier.padding(start = (marker.depth.coerceAtMost(6) * 12).dp))
-            }, onClick = { onSelect(marker) })
+            DropdownMenuItem(
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (marker.kind == "bookmark") {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_reader_bookmark),
+                                contentDescription = stringResource(R.string.reader_epub_bookmark),
+                                modifier = Modifier.size(18.dp),
+                                tint = marker.bookmarkTint() ?: MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        Text(
+                            text = if (repeated) "$text ($occurrence)" else text,
+                            modifier = Modifier.padding(start = (marker.depth.coerceIn(0, 6) * 12).dp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                onClick = { onSelect(marker) },
+            )
         }
     }
-    if (!instant.eReader) {
-        DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) { entries() }
+    if (!profile.eReader) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            modifier = menuWidth,
+            shape = menuShape,
+            containerColor = menuColor,
+            tonalElevation = 0.dp,
+        ) { entries() }
     } else if (expanded) {
         Popup(epubInstantMenuPosition, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-            Surface(shape = RoundedCornerShape(8.dp), tonalElevation = 3.dp) {
-                Column(Modifier.widthIn(min = 112.dp, max = 280.dp).heightIn(max = 360.dp)
+            Surface(shape = menuShape, color = menuColor, shadowElevation = 4.dp) {
+                Column(menuWidth.heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) { entries() }
             }
         }
     }
 }
+
+private fun EpubProgressMarker.bookmarkTint(): Color? =
+    color?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)
+        ?.let { Color((0xFF000000L or it).toInt()) }
 
 private val epubInstantMenuPosition = object : PopupPositionProvider {
     override fun calculatePosition(
