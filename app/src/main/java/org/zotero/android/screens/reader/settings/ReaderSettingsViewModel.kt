@@ -88,7 +88,8 @@ internal class ReaderSettingsViewModel @Inject constructor(
                 wordSpacing = readerSettings.wordSpacing,
                 letterSpacing = readerSettings.letterSpacing,
                 pageWidth = readerSettings.effectiveMargins(),
-                verticalMargins = readerSettings.effectiveVerticalMargins().coerceAtLeast(loadedArgs.minimumVerticalMargin),
+                topMargin = readerSettings.effectiveTopMargin().coerceAtLeast(loadedArgs.minimumVerticalMargin),
+                bottomMargin = readerSettings.effectiveBottomMargin().coerceAtLeast(loadedArgs.minimumVerticalMargin),
                 minimumVerticalMargin = loadedArgs.minimumVerticalMargin,
                 fontFamily = readerSettings.effectiveFontFamily(),
                 textAlignment = readerSettings.effectiveTextAlignment(),
@@ -328,10 +329,17 @@ internal class ReaderSettingsViewModel @Inject constructor(
         scheduleDebouncedApply()
     }
 
-    fun onVerticalMarginsChanged(value: Float) {
+    fun onTopMarginChanged(value: Float) {
         val rounded = value.coerceIn(viewState.minimumVerticalMargin, 15f).roundToInt().toFloat()
-        readerSettings.epubVerticalMargins = rounded
-        updateState { copy(verticalMargins = rounded) }
+        readerSettings.epubTopMargin = rounded
+        updateState { copy(topMargin = rounded) }
+        scheduleDebouncedApply()
+    }
+
+    fun onBottomMarginChanged(value: Float) {
+        val rounded = value.coerceIn(viewState.minimumVerticalMargin, 15f).roundToInt().toFloat()
+        readerSettings.epubBottomMargin = rounded
+        updateState { copy(bottomMargin = rounded) }
         scheduleDebouncedApply()
     }
 
@@ -463,7 +471,8 @@ internal data class ReaderSettingsViewState(
     val wordSpacing: Float = 0f,
     val letterSpacing: Float = 0f,
     val pageWidth: Float = 8f,
-    val verticalMargins: Float = 3f,
+    val topMargin: Float = 3f,
+    val bottomMargin: Float = 3f,
     val minimumVerticalMargin: Float = -7f,
     val fontFamily: String = "serif",
     val textAlignment: String = "original",

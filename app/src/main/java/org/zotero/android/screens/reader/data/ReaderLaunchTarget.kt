@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -54,12 +55,14 @@ data class ReaderLaunchTarget(val accountId: Long, val groupId: Int?, val key: S
             val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                textSize = 36f
+                textSize = 46f
                 strokeWidth = 3f
                 strokeJoin = Paint.Join.ROUND
             }
+            val digitBounds = Rect().also { ink.getTextBounds("0123456789", 0, 10, it) }
+            val centerCorrection = -(digitBounds.top + digitBounds.bottom) / 2f
             rows.split('\n').forEachIndexed { index, row ->
-                val baseline = 49f + index * 31f
+                val baseline = 36f + index * 36f + centerCorrection
                 ink.style = Paint.Style.STROKE
                 ink.color = Color.BLACK
                 canvas.drawText(row, 54f, baseline, ink)

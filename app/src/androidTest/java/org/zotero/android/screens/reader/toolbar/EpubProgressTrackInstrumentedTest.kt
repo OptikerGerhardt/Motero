@@ -57,4 +57,35 @@ class EpubProgressTrackInstrumentedTest {
             assertTrue(opens[3].first > .98f)
         }
     }
+    @Test
+    fun holdingAndDraggingAcrossAChapterCommitsOnlyTheLastScreenPage() {
+        val chapter = EpubProgressMarker("chapter", "chapter.xhtml", "Chapter two", .5f, null)
+        val pages = mutableListOf<Int>()
+        val markerTaps = mutableListOf<EpubProgressMarker?>()
+        compose.setContent {
+            MaterialTheme {
+                EpubProgressTrack(
+                    state = ReaderViewState(epubScreenPageIndex = 50, epubScreenPageCount = 101,
+                        epubProgressMarkers = listOf(chapter)),
+                    enabled = true,
+                    modifier = Modifier.size(300.dp, 60.dp).testTag("epub-screen-pages"),
+                    onNavigateScreenPage = { pages.add(it) },
+                    onNavigate = { _, marker -> markerTaps.add(marker) },
+                )
+            }
+        }
+        compose.onNodeWithTag("epub-screen-pages").performTouchInput {
+            down(Offset(width * .12f, center.y))
+            advanceEventTime(600)
+            moveTo(Offset(width * .48f, center.y))
+            moveTo(Offset(width * .79f, center.y))
+            up()
+        }
+        compose.runOnIdle {
+            assertTrue(markerTaps.isEmpty())
+            assertEquals(1, pages.size)
+            assertTrue(pages.single() in 70..85)
+        }
+    }
+
 }

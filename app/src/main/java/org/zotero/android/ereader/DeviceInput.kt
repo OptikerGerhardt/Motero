@@ -45,10 +45,10 @@ object DeviceInput {
             val profile = DeviceProfileStore.state.value
             val button = if (profile.buttonMask == 4) MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_TERTIARY
                 else MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY
-            val ended = event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_HOVER_EXIT
+            val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
             // Some Android WebViews omit the stylus barrel bit in PointerEvent.buttons.
             val held = when {
-                ended -> false
+                cancelled -> false
                 event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && event.actionButton and button != 0 -> true
                 event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && event.actionButton and button != 0 -> false
                 else -> event.buttonState and button != 0

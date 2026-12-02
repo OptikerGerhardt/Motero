@@ -175,14 +175,24 @@ internal fun ReaderSettingsTable(
                 valueLabel = "${(viewState.letterSpacing * 1000).roundToInt()}%",
                 onValueChange = viewModel::onLetterSpacingChanged,
             )
-            if (viewState.fileType == ReaderFileType.EPUB) readerSettingsSliderRow(
-                titleResId = R.string.reader_vertical_margins,
-                value = viewState.verticalMargins,
-                valueRange = viewState.minimumVerticalMargin..15f,
-                steps = (15 - viewState.minimumVerticalMargin.toInt() - 1).coerceAtLeast(0),
-                valueLabel = "${viewState.verticalMargins.roundToInt()}%",
-                onValueChange = viewModel::onVerticalMarginsChanged,
-            )
+            if (viewState.fileType == ReaderFileType.EPUB) {
+                readerSettingsSliderRow(
+                    titleResId = R.string.reader_top_margin,
+                    value = viewState.topMargin,
+                    valueRange = viewState.minimumVerticalMargin..15f,
+                    steps = (15 - viewState.minimumVerticalMargin.toInt() - 1).coerceAtLeast(0),
+                    valueLabel = "${viewState.topMargin.roundToInt()}%",
+                    onValueChange = viewModel::onTopMarginChanged,
+                )
+                readerSettingsSliderRow(
+                    titleResId = R.string.reader_bottom_margin,
+                    value = viewState.bottomMargin,
+                    valueRange = viewState.minimumVerticalMargin..15f,
+                    steps = (15 - viewState.minimumVerticalMargin.toInt() - 1).coerceAtLeast(0),
+                    valueLabel = "${viewState.bottomMargin.roundToInt()}%",
+                    onValueChange = viewModel::onBottomMarginChanged,
+                )
+            }
             readerSettingsSliderRow(
                 titleResId = R.string.reader_margins,
                 value = viewState.pageWidth,

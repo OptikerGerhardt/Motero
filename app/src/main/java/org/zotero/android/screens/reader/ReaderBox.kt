@@ -137,17 +137,18 @@ internal fun ReaderBox(
                 .union(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
             val epubTop = with(density) { WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout).getTop(this).toDp().value }
             val epubBottom = with(density) { maxOf(WindowInsets.navigationBarsIgnoringVisibility.getBottom(this), WindowInsets.displayCutout.getBottom(this)).toDp().value + 40f }
-            androidx.compose.runtime.LaunchedEffect(epubTop, epubBottom, viewportHeight, viewState.fileType) {
-                if (viewState.fileType == ReaderFileType.EPUB) viewModel.setReaderViewportInsets(epubTop, epubBottom, viewportHeight)
-            }
             val horizontalInsets = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout)
             val direction = LocalLayoutDirection.current
-            // Landscape can place the navigation bar or cutout on just one side.
-            // Inset both sides equally so the EPUB column stays centered on the screen.
-            val epubSide = maxOf(horizontalInsets.getLeft(density, direction), horizontalInsets.getRight(density, direction))
+            val epubSide = with(density) {
+                maxOf(horizontalInsets.getLeft(this, direction), horizontalInsets.getRight(this, direction)).toDp().value
+            }
+            androidx.compose.runtime.LaunchedEffect(epubTop, epubBottom, epubSide, viewportHeight, viewState.fileType) {
+                if (viewState.fileType == ReaderFileType.EPUB) {
+                    viewModel.setReaderViewportInsets(epubTop, epubBottom, epubSide, viewportHeight)
+                }
+            }
             val readingModifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
                 .then(when (viewState.fileType) {
-                    ReaderFileType.EPUB -> Modifier.windowInsetsPadding(WindowInsets(epubSide, 0, epubSide, 0))
                     ReaderFileType.HTML -> Modifier.windowInsetsPadding(readingInsets)
                     else -> Modifier
                 })
@@ -191,6 +192,15 @@ internal fun ReaderBox(
                 ) {
                     org.zotero.android.screens.reader.toolbar.ReaderEpubAnnotationDock(viewModel, viewState)
                 }
+            }
+            if (viewState.fileType == ReaderFileType.EPUB && !viewState.showSideBar) {
+                ReaderPageHistoryBackArrow(
+                    visible = viewState.canNavigateBack,
+                    onClick = viewModel::navigatePageHistoryBack,
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                        .padding(start = 16.dp, bottom = ScrubberBottomClearance),
+                )
             }
             if (viewState.manualCropOpen) Box(Modifier.fillMaxSize().windowInsetsPadding(cropInsets)) { ReaderCropControls(viewModel, viewState,
                 topInset = cropInsets.getTop(density).toDouble() / density.density,

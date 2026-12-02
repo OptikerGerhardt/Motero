@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.view.View
 import android.widget.RemoteViews
 import org.zotero.android.R
@@ -30,10 +32,13 @@ internal data class DocumentWidget(
     val labelStyle: WidgetLabel,
     val label: String,
     val year: String,
+    val pdfPage: Int? = null,
+    val pdfPreview: String? = null,
 ) {
     fun save(context: Context, id: Int): Boolean = preferences(context, id).edit()
         .putString("target", target.encode()).putString("symbol", symbol.name).putString("labelStyle", labelStyle.name)
-        .putString("label", label).putString("year", year).commit()
+        .putString("label", label).putString("year", year)
+        .putInt("pdfPage", pdfPage ?: 0).putString("pdfPreview", pdfPreview).commit()
 
     companion object {
         private fun preferences(context: Context, id: Int) =
@@ -45,7 +50,8 @@ internal data class DocumentWidget(
             val symbol = WidgetSymbol.entries.find { it.name == saved.getString("symbol", null) } ?: WidgetSymbol.FLAG
             val style = WidgetLabel.entries.find { it.name == saved.getString("labelStyle", null) } ?: WidgetLabel.TITLE
             return DocumentWidget(target, symbol, style, saved.getString("label", null) ?: target.key,
-                saved.getString("year", null).orEmpty())
+                saved.getString("year", null).orEmpty(), saved.getInt("pdfPage", 0).takeIf { it in 1..2 },
+                saved.getString("pdfPreview", null))
         }
 
         fun delete(context: Context, id: Int) {
@@ -74,6 +80,16 @@ class DocumentWidgetProvider : AppWidgetProvider() {
             val widget = DocumentWidget.read(context, id)
             val views = RemoteViews(context.packageName, R.layout.reader_document_widget)
             if (widget != null) {
+                val preview = widget.pdfPreview?.let {
+                    val bytes = runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull()
+                    bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                }
+                views.setViewVisibility(R.id.reader_widget_content, if (preview == null) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.reader_widget_preview, if (preview == null) View.GONE else View.VISIBLE)
+                if (preview != null) {
+                    views.setImageViewBitmap(R.id.reader_widget_preview, preview)
+                    views.setContentDescription(R.id.reader_widget_preview, widget.label)
+                }
                 val year = if (widget.symbol == WidgetSymbol.YEAR) widgetYearDigits(widget.year) else null
                 views.setTextViewText(R.id.reader_widget_text, widget.label)
                 views.setImageViewResource(R.id.reader_widget_symbol, widget.symbol.icon)

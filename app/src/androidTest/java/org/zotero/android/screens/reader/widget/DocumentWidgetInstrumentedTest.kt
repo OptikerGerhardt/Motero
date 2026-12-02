@@ -2,6 +2,10 @@ package org.zotero.android.screens.reader.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfDocument
+import android.util.Base64
+import java.io.File
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -14,6 +18,39 @@ import org.zotero.android.screens.reader.data.ReaderLaunchTarget
 
 @RunWith(AndroidJUnit4::class)
 class DocumentWidgetInstrumentedTest {
+    @Test
+    fun pdfPreviewOptionsMatchTheAvailablePagesAndPreserveTheirAspectRatios() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("widget-preview", ".pdf", context.cacheDir)
+        try {
+            for (count in 1..2) {
+                val document = PdfDocument()
+                try {
+                    repeat(count) { index ->
+                        val width = if (index == 0) 300 else 500
+                        val height = if (index == 0) 500 else 300
+                        val page = document.startPage(PdfDocument.PageInfo.Builder(width, height, index + 1).create())
+                        document.finishPage(page)
+                    }
+                    file.outputStream().use(document::writeTo)
+                } finally {
+                    document.close()
+                }
+                val previews = widgetPdfPreviews(file)
+                assertEquals(count, previews.size)
+                val dimensions = previews.map {
+                    val bytes = Base64.decode(it, Base64.NO_WRAP)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    bounds.outWidth to bounds.outHeight
+                }
+                assertEquals(listOf(130 to 216, 216 to 130).take(count), dimensions)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test
     fun widgetConfigurationsRemainIndependentAcrossEditRestoreAndDelete() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -30,7 +67,7 @@ class DocumentWidgetInstrumentedTest {
             val first = DocumentWidget(ReaderLaunchTarget(123L, null, "ABCD1234"),
                 WidgetSymbol.YEAR, WidgetLabel.AUTHOR, "First author", "2023")
             val second = DocumentWidget(ReaderLaunchTarget(123L, 45, "ABCD1234"),
-                WidgetSymbol.STAR, WidgetLabel.TITLE, "Second title", "1998")
+                WidgetSymbol.STAR, WidgetLabel.TITLE, "Second title", "1998", pdfPage = 2, pdfPreview = "cGFnZQ==")
             assertTrue(first.save(context, firstId))
             assertTrue(second.save(context, secondId))
             assertEquals(first, DocumentWidget.read(context, firstId))

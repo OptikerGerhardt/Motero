@@ -58,6 +58,8 @@ data class ReaderSettings(
     var pageNavigation: String? = null,
     var epubMargins: Float? = null,
     var epubVerticalMargins: Float? = null,
+    var epubTopMargin: Float? = null,
+    var epubBottomMargin: Float? = null,
     var epubFontFamily: String? = null,
     var epubTextAlignment: String? = null,
     var epubFontBoldness: Float? = null,
@@ -98,7 +100,12 @@ data class ReaderSettings(
         appearanceMode = effectiveAppearanceMode()
         pageBackground = if (choice in setOf("light", "automatic")) null else choice
     }
-    fun effectiveVerticalMargins(): Float = epubVerticalMargins?.takeIf { it.isFinite() }?.coerceIn(-20f, 15f) ?: 3f
+    fun effectiveTopMargin(): Float = effectiveVerticalMargin(epubTopMargin)
+    fun effectiveBottomMargin(): Float = effectiveVerticalMargin(epubBottomMargin)
+
+    private fun effectiveVerticalMargin(value: Float?): Float =
+        (value?.takeIf { it.isFinite() } ?: epubVerticalMargins?.takeIf { it.isFinite() } ?: 3f)
+            .coerceIn(-20f, 15f)
     fun effectiveMargins(): Float = epubMargins?.takeIf { it.isFinite() }?.coerceIn(0f, 20f)
         ?: when (pageWidth) { -1 -> 12f; 1 -> 2f; else -> 8f }
     fun effectiveTextAlignment(): String = epubTextAlignment?.takeIf { it in setOf("original", "start", "justify", "center", "end") } ?: "original"

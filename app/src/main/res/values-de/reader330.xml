@@ -5,4 +5,6 @@
     <string name="reader_align_center">Zentriert</string>
     <string name="reader_align_end">Rechts</string>
     <string name="reader_font_boldness">Schriftdicke</string>
+    <string name="reader_top_margin">Oberer Rand</string>
+    <string name="reader_bottom_margin">Unterer Rand</string>
 </resources>

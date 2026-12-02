@@ -94,7 +94,7 @@ fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
         onRelease = { it.stopLoading(); it.destroy() },
         update = {
             it.setReaderBackground(background)
-            it.neutralStylus = toolbarOpen && !readerLoading && activeTool == null
+            it.readerPointerMode = !readerLoading && activeTool == null
         }
     )
     }

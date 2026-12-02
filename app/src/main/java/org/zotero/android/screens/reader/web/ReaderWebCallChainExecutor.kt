@@ -57,8 +57,8 @@ class ReaderWebCallChainExecutor @Inject constructor(
         readerWebViewHandler.evaluateJavascript("window.trimReaderMemory?.();") {}
     }
     private var viewportInsets: Map<String, Float> = emptyMap()
-    fun setReaderViewportInsets(top: Float, bottom: Float) {
-        val value = mapOf("top" to top, "bottom" to bottom)
+    fun setReaderViewportInsets(top: Float, bottom: Float, side: Float) {
+        val value = mapOf("top" to top, "bottom" to bottom, "side" to side)
         if (viewportInsets == value) return
         viewportInsets = value
         readerWebViewHandler.evaluateJavascript("window.setReaderViewportInsets?.(${gson.toJson(value)});") {}
@@ -626,7 +626,8 @@ class ReaderWebCallChainExecutor @Inject constructor(
                     settings.letterSpacing.toDouble(), settings.pageWidth,
                     textScale = data.savedEpubViewState?.scale ?: settings.effectiveTextScale().toDouble(),
                     margins = settings.effectiveMargins().toDouble(), fontFamily = settings.effectiveFontFamily(),
-                    verticalMargins = settings.effectiveVerticalMargins().toDouble(),
+                    topMargin = settings.effectiveTopMargin().toDouble(),
+                    bottomMargin = settings.effectiveBottomMargin().toDouble(),
                     textAlignment = settings.effectiveTextAlignment(), fontBoldness = settings.effectiveFontBoldness().toDouble(),
                 )
             }
@@ -770,6 +771,10 @@ class ReaderWebCallChainExecutor @Inject constructor(
         val json = gson.toJson(mapOf("action" to action, "scope" to scope, "top" to top, "bottom" to bottom, "left" to left, "right" to right))
         readerWebViewHandler.evaluateJavascript("window.cropEditorAction?.($json);") {}
     }
+    fun navigateEpubScreenPage(page: Int) {
+        readerWebViewHandler.evaluateJavascript("javascript:navigateEpubScreenPage($page);") {}
+    }
+
     fun navigateEpubMarker(marker: org.zotero.android.screens.reader.data.EpubProgressMarker) {
         val target = gson.toJson(mapOf("kind" to marker.kind, "id" to marker.id, "locator" to marker.locator))
         readerWebViewHandler.evaluateJavascript("window.navigateEpubProgressMarker?.($target);") {}
@@ -854,11 +859,12 @@ class ReaderWebCallChainExecutor @Inject constructor(
         pageWidth: Int,
         margins: Double = defaults.getReaderSettings().effectiveMargins().toDouble(),
         fontFamily: String = defaults.getReaderSettings().effectiveFontFamily(),
-        verticalMargins: Double = defaults.getReaderSettings().effectiveVerticalMargins().toDouble(),
+        topMargin: Double = defaults.getReaderSettings().effectiveTopMargin().toDouble(),
+        bottomMargin: Double = defaults.getReaderSettings().effectiveBottomMargin().toDouble(),
     ) {
         return suspendCancellableCoroutine { cont ->
             val javascript =
-                "javascript:setAppearance({ lineHeight: $lineHeight, wordSpacing: $wordSpacing, letterSpacing: $letterSpacing, pageWidth: $pageWidth, margins: $margins, verticalMargins: $verticalMargins, textAlignment: ${org.json.JSONObject.quote(defaults.getReaderSettings().effectiveTextAlignment())}, fontBoldness: ${defaults.getReaderSettings().effectiveFontBoldness()}, fontFamily: ${org.json.JSONObject.quote(fontFamily)}, useOriginalFont: ${fontFamily == "original"}, textScale: ${defaults.getReaderSettings().effectiveTextScale()} });"
+                "javascript:setAppearance({ lineHeight: $lineHeight, wordSpacing: $wordSpacing, letterSpacing: $letterSpacing, pageWidth: $pageWidth, margins: $margins, topMargin: $topMargin, bottomMargin: $bottomMargin, textAlignment: ${org.json.JSONObject.quote(defaults.getReaderSettings().effectiveTextAlignment())}, fontBoldness: ${defaults.getReaderSettings().effectiveFontBoldness()}, fontFamily: ${org.json.JSONObject.quote(fontFamily)}, useOriginalFont: ${fontFamily == "original"}, textScale: ${defaults.getReaderSettings().effectiveTextScale()} });"
             readerWebViewHandler.evaluateJavascript(javascript) {
                 cont.resume(Unit)
             }
