@@ -319,6 +319,13 @@ const root=path.resolve(__dirname,'../build/android');
   await penTap(savedFlag.x,savedFlag.y);
   const penSwatch = page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon button[data-color="#5fb236"]');
   await penSwatch.waitFor({state:'visible'});
+  await page.waitForFunction(() => {
+    const doc = window._view._view._iframeWindow.document;
+    const button = doc.querySelector('.motero-bookmark-ribbon button[data-color="#5fb236"]');
+    if (!button) return false;
+    const rect = button.getBoundingClientRect();
+    return button.contains(doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  });
   await page.evaluate(() => window.setPenEraser(false,'native',false));
   const swatchBox = await penSwatch.boundingBox();
   await penTap(swatchBox.x+swatchBox.width/2,swatchBox.y+swatchBox.height/2);

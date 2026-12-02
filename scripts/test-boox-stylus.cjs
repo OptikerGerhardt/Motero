@@ -183,6 +183,13 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await pen('mouseReleased',bounds.x+bounds.width/2,bounds.y+8,0);
   const swatch = page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon button[data-color="#5fb236"]');
   await swatch.waitFor({state:'visible'});
+  await page.waitForFunction(() => {
+    const doc = window._view._view._iframeWindow.document;
+    const button = doc.querySelector('.motero-bookmark-ribbon button[data-color="#5fb236"]');
+    if (!button) return false;
+    const rect = button.getBoundingClientRect();
+    return button.contains(doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  });
   await page.evaluate(()=>window.setPenEraser(false,'native',false));
   const colorBox = await swatch.boundingBox();
   await pen('mousePressed',colorBox.x+colorBox.width/2,colorBox.y+colorBox.height/2);

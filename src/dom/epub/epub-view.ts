@@ -1141,8 +1141,10 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		if (!href) {
 			return;
 		}
-		const target = this._getHrefTarget(href, true);
-		if (!target) return;
+		if (this._options.platform !== 'android' || !this._getHrefTarget(href, true)) {
+			this.navigate({ href });
+			return;
+		}
 		const from = this._getHistoryLocation();
 		this._onManualNavigation();
 		const to = { href };
