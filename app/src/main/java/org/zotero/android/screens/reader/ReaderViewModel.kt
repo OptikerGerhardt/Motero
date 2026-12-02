@@ -2055,13 +2055,17 @@ class ReaderViewModel @Inject constructor(
             org.zotero.android.screens.reader.data.EpubProgressMarker(kind, locator, marker.stringOrNull("title").orEmpty(), fraction, marker.stringOrNull("color"),
                 id, marker.stringOrNull("parentId"), marker.stringOrNull("rootId"), marker.get("depth")?.asInt?.coerceAtLeast(0) ?: 0)
         }
+        val screenPageIndex = stats?.get("epubScreenPageIndex")?.asInt
+        val screenPageCount = stats?.get("epubScreenPageCount")?.asInt
         val epubPageChanged = viewState.fileType == ReaderFileType.EPUB &&
-            (pageIndex != viewState.epubPageIndex || pagesCount != viewState.epubPageCount)
+            (pageIndex != viewState.epubPageIndex || pagesCount != viewState.epubPageCount ||
+                screenPageIndex != viewState.epubScreenPageIndex || screenPageCount != viewState.epubScreenPageCount)
         if (viewState.pageProgress != pageProgress || viewState.progressMode != progressMode ||
             epubPageChanged || epubMarkers != null) {
             updateState { copy(pageProgress = pageProgress, progressPosition = position, progressPercent = percent,
                 progressMode = progressMode, epubPageIndex = pageIndex, epubPageCount = pagesCount,
-                epubProgressMarkers = epubMarkers ?: epubProgressMarkers) }
+                epubProgressMarkers = epubMarkers ?: epubProgressMarkers,
+                epubScreenPageIndex = screenPageIndex, epubScreenPageCount = screenPageCount) }
         }
     }
 
@@ -3107,6 +3111,12 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    fun navigateEpubScreenPage(page: Int) {
+        if (viewState.fileType != ReaderFileType.EPUB || viewState.isReaderLoading ||
+            page < 0 || page >= (viewState.epubScreenPageCount ?: 0)) return
+        readerWebCallChainExecutor.navigateEpubScreenPage(page)
+    }
+
     fun setReaderProgress(bottomInset: Float) {
         val state = viewState
         readerWebCallChainExecutor.setReaderProgress(mapOf(
@@ -3126,9 +3136,9 @@ class ReaderViewModel @Inject constructor(
         readerWebCallChainExecutor.setReaderIndicatorInsets(top, right, bottom)
     }
 
-    fun setReaderViewportInsets(top: Float, bottom: Float, viewportHeight: Float) {
+    fun setReaderViewportInsets(top: Float, bottom: Float, side: Float, viewportHeight: Float) {
         minimumVerticalMargin = ReaderSettings.minimumVerticalMargin(maxOf(top, bottom), viewportHeight)
-        readerWebCallChainExecutor.setReaderViewportInsets(top, bottom)
+        readerWebCallChainExecutor.setReaderViewportInsets(top, bottom, side)
     }
 
     private fun updateAppearanceAccordingToSettings(isSettingsUpdate: Boolean, applyFit: Boolean = false): kotlinx.coroutines.Job {
@@ -3344,6 +3354,8 @@ data class ReaderViewState(
     val progressPercent: String? = null,
     val epubPageIndex: Int? = null,
     val epubPageCount: Int? = null,
+    val epubScreenPageIndex: Int? = null,
+    val epubScreenPageCount: Int? = null,
     val epubProgressMarkers: List<org.zotero.android.screens.reader.data.EpubProgressMarker> = emptyList(),
     val progressMode: String = "both",
     val canNavigateBack: Boolean = false,

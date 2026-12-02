@@ -1,6 +1,14 @@
 # Änderungen
 
-## Nächste Beta
+## Nächste Beta nach Build 341
+
+- Bei grauem Stiftsymbol navigiert der Stift. Bei blauem Symbol ohne ausgewähltes Werkzeug bleibt der Dokumentkontakt passiv. Die gedrückte Taste markiert in beiden Modi in der Standardfarbe. Ein kurzer Tastentipp öffnet die vorhandene Markierung oder die Fähnchenpalette. Expliziter Stift und Radierer tauschen bei gehaltener Taste ab dem ersten Kontakt (#11, #47, #82).
+- Lesezeichen hängen am oberen Ansichtsrand mit 32 dp Abstand zur rechten Kante. In der PDF-Übersicht folgen sie der Größe und Kante ihrer Seite. Die kompaktere Palette färbt das Fähnchen beim Tippen vor dem Einrollen um (#53).
+- Die EPUB-Fortschrittsleiste verwendet Bildschirmseiten des aktuellen Layouts. Beim Öffnen liegt die aktuelle Position möglichst bei einem Drittel. Langdruck und Ziehen wählen eine Seite mit dezenter Haptik. Kapitel und Lesezeichen behalten ihre Textziele und öffnen die Menüs im Reader-Stil (#41, #86, #88).
+- EPUB speichert unabhängige obere und untere Ränder. Ein Rücksprung nach internen Links stellt die vorherige Textstelle wieder her (#87, #89).
+- Das Anhangsmenü zeigt ein konturiertes Haus. Dokument-Widgets können PDF-Seite eins oder zwei darstellen. Die Jahresziffern auf Verknüpfungen sind größer (#83, #84, #85).
+
+## 1.1.11-beta.341 — Motero Beta
 
 - Das PDF-Fähnchen der gerade gelesenen Seite hängt am oberen Ansichtsrand. In der Zoomübersicht folgt jedes Fähnchen der zugehörigen PDF-Seitenkante. Im EPUB bleibt das Fähnchen unabhängig vom Textabstand am oberen Leserahmen. Der Langdruck öffnet die Farbpalette im Fähnchen.
 - Die zuletzt gespeicherte Fähnchenfarbe gilt für neue Lesezeichen. Die Farbauswahl der Annotationsleiste steuert im neutralen Modus die Textmarkierungen.

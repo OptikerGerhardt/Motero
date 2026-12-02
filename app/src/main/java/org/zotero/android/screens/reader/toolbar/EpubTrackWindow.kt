@@ -21,7 +21,25 @@ internal data class EpubTrackWindow(
     }
 }
 
-internal fun epubTrackWindow(markers: List<EpubProgressMarker>, current: Float, markerBudget: Int = 7): EpubTrackWindow {
+internal fun epubTrackWindow(
+    markers: List<EpubProgressMarker>,
+    current: Float,
+    markerBudget: Int = 7,
+    visibleRange: ClosedFloatingPointRange<Float>? = null,
+): EpubTrackWindow {
+    if (visibleRange != null) {
+        val chapters = markers.filter { it.kind == "chapter" }
+        val roots = chapters.groupBy { it.rootId ?: it.id }
+        val activeRoot = chapters.lastOrNull { it.fraction <= current }?.let { it.rootId ?: it.id }
+        fun edgeEntry(marker: EpubProgressMarker): Boolean {
+            val root = marker.rootId ?: marker.id
+            return root == activeRoot || marker.depth == roots.getValue(root).minOf { it.depth }
+        }
+        return EpubTrackWindow(visibleRange.start, visibleRange.endInclusive,
+            markers.filter { it.fraction in visibleRange },
+            chapters.filter { it.fraction < visibleRange.start && edgeEntry(it) },
+            chapters.filter { it.fraction > visibleRange.endInclusive && edgeEntry(it) })
+    }
     val chapters = markers.filter { it.kind == "chapter" }
     if (chapters.size <= markerBudget) return EpubTrackWindow(0f, 1f, markers)
 

@@ -1,6 +1,6 @@
 # Motero: offener Featureplan
 
-Stand: **26. November 2026**. [Changelog](CHANGELOG.md) · [Build-Nachweise](BUILD_STATUS.md) · [Plan-Historie](docs/FEATUREPLAN_HISTORY.md)
+Stand: **2. Dezember 2026**. [Changelog](CHANGELOG.md) · [Build-Nachweise](BUILD_STATUS.md) · [Plan-Historie](docs/FEATUREPLAN_HISTORY.md)
 
 ## Weitere optionale Erweiterungen
 
@@ -16,7 +16,7 @@ PDF-Gliederungen werden am Desktop erstellt, nicht als Android-Feature verfolgt.
 
 ## Ausstehende Prüfungen, keine fehlenden Grundfunktionen
 
-- **Echte Geräte:** Auf BOOX Go Color 7 Gen II/InkSense und einem EMR-Gerät die Radierertaste, Direktmarkierung und den Handballenschutz prüfen. Auf Pixel und Tablet Displayabstände, Sidebar und Rotation prüfen. Im Android-Launcher 1×1-Widgets mit unterschiedlichen Einstellungen und die Verknüpfung mit Autor und Jahresraster anlegen und öffnen.
+- **Echte Geräte:** Auf BOOX Go Color 7 Gen II/InkSense und einem EMR-Gerät Stiftspitze, Direktmarkierung, Tastentipps und Werkzeugwechsel vor und während des Kontakts prüfen (#11, #47, #82). Auf Geräten mit Displayausschnitt die Fähnchenposition prüfen (#53). Im Launcher PDF-Bildwidgets mit ein- und mehrseitigen Anhängen sowie das vergrößerte Jahresraster mit verschiedenen Iconformen prüfen (#84, #85). Auf Pixel und Tablet Sidebar, Rotation und EPUB-Haptik prüfen (#86, #87).
 - **Originaldateien:** Descartes (658 Seiten) und der Hobbes-Auszug (21 Seiten) sind in Chromium geprüft. Vollständige Leviathan-/Kant-Prüfung bleibt offen, insbesondere anhand der betroffenen Seiten außerhalb des Hobbes-Auszugs. Born wurde in Build 329 am Original geprüft und in Build 334 an drei Problemseiten gegengeprüft. Neue Fehler als Regression erfassen.
 - **EPUB-Sonderfälle:** Kundera-Überschriften mit einer zweiten Datei gegenprüfen; CJK-/vertikale Layouts und spezielle CFI/Pagebreak-Dateien nur anhand reproduzierbarer Originalfälle ändern. Kein pauschaler Formatierungsfehler behauptet.
 - **Echter Kontosync / externe Übergabe:** Live-Synchronisation und tatsächliches Öffnen geteilter Dateien in einer zweiten App separat bestätigen. Automatische Emulator-/Browserprüfungen ersetzen diese Nachweise nicht.
