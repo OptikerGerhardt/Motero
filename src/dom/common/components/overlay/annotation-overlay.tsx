@@ -1,5 +1,5 @@
 import { wordRange } from '../../mobile-word-range.mjs';
-import { isReaderBookmark, epubBookmarkAnchor, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_PATH } from '../../../../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkFrameAnchor, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_PATH } from '../../../../common/reader-bookmark.mjs';
 import React, {
 	memo,
 	useCallback,
@@ -208,7 +208,6 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 		</svg>
 		{bookmarks.length > 0 && <svg className={cx('annotation-container', { 'disable-pointer-events': pointerEventsSuppressed })}>
 			<StaggeredNotes
-				indicatorInsets={props.indicatorInsets}
 				annotations={bookmarks}
 				selectedAnnotationIDs={selectedAnnotationIDs}
 				onPointerDown={handlePointerDown}
@@ -222,7 +221,6 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 AnnotationOverlay.displayName = 'AnnotationOverlay';
 
 type AnnotationOverlayProps = {
-    indicatorInsets?: {top?:number,right?:number};
 	iframe: HTMLIFrameElement;
 	annotations: DisplayedAnnotation[];
 	selectedAnnotationIDs: string[];
@@ -521,11 +519,8 @@ const Note: React.FC<NoteProps> = (props) => {
     if (bookmark) {
         const win = doc.defaultView;
         const viewport = { top: 0, left: 0, right: win.innerWidth, bottom: win.innerHeight };
-        const node = annotation.range.startContainer;
-        const section = (node.parentElement ?? doc.body).closest('.section-container');
-        const frame = section?.getBoundingClientRect() ?? viewport;
         if (rect.bottom > 0 && rect.top < viewport.bottom && rect.right > 0 && rect.left < viewport.right) {
-            const anchor = epubBookmarkAnchor(viewport, frame, props.indicatorInsets);
+            const anchor = bookmarkFrameAnchor(viewport);
             x = win.scrollX + anchor.left + BOOKMARK_FLAG_WIDTH / 2 - staggerOffset;
             y = win.scrollY + anchor.top + BOOKMARK_FLAG_HEIGHT / 2;
         }
@@ -550,7 +545,6 @@ const Note: React.FC<NoteProps> = (props) => {
 };
 Note.displayName = 'Note';
 type NoteProps = {
-    indicatorInsets?: {top?:number,right?:number};
 	annotation: DisplayedAnnotation,
 	staggerIndex?: number,
 	selected: boolean;
@@ -591,7 +585,6 @@ const StaggeredNotes: React.FC<StaggeredNotesProps> = (props) => {
 			if (annotation.id) {
 				return (
 					<Note
-                        indicatorInsets={props.indicatorInsets}
 						annotation={annotation}
 						staggerIndex={stagger}
 						key={annotation.key}
@@ -607,7 +600,6 @@ const StaggeredNotes: React.FC<StaggeredNotesProps> = (props) => {
 				return (
 					<div className="disable-pointer-events" key={annotation.key}>
 						<Note
-                        indicatorInsets={props.indicatorInsets}
 							annotation={annotation}
 							staggerIndex={stagger}
 							key={annotation.key}
@@ -621,7 +613,6 @@ const StaggeredNotes: React.FC<StaggeredNotesProps> = (props) => {
 };
 StaggeredNotes.displayName = 'StaggeredNotes';
 type StaggeredNotesProps = {
-    indicatorInsets?: {top?:number,right?:number};
 	annotations: DisplayedAnnotation[];
 	selectedAnnotationIDs: string[];
 	onPointerDown: (annotation: DisplayedAnnotation, event: React.PointerEvent) => void;

@@ -153,9 +153,10 @@ class View {
 			penExclusive: this._options.deviceProfile?.penOnly ?? this._options.penExclusive ?? false,
             deviceProfile: this._options.deviceProfile,
             onPenEraser: (active, physical, held) => this.setPenEraser(active, 'pointer', physical, held),
-            onPenDetected: () => this._useDetectedPen(),
             isReadingPen: () => this._isReadingPen(),
-            isPenHighlighting: () => this._isReadingPen() && !this._options.readOnly && this._penButtonHeldSources.size > 0,
+            isPointerPen: () => this._baseTool.type === 'pointer',
+            isDrawingPen: () => this._baseTool.type !== 'pointer',
+            isPenHighlighting: () => this._baseTool.type === 'pointer' && !this._options.readOnly && this._penButtonHeldSources.size > 0,
 			fontFamily: this._options.fontFamily,
             directHighlight: this._options.directHighlight,
             mobileAnnotations: this._type === 'epub',
@@ -467,7 +468,6 @@ class View {
 		if (!tool) {
 			tool = { type: 'pointer' };
 		}
-        this._explicitAnnotationTool = true;
         this._baseTool = tool;
         if (tool.type === 'ink') this._lastInkTool = tool;
         this._syncPenTool();
@@ -485,8 +485,7 @@ class View {
     }
 
     _isReadingPen() {
-        return this._annotationToolbarOpen && this._baseTool.type === 'pointer'
-            && (this._type !== 'pdf' || !this._penEraserSources.has('physical'));
+        return this._annotationToolbarOpen && this._baseTool.type === 'pointer';
     }
 
     _inkTool() {
@@ -497,21 +496,13 @@ class View {
         };
     }
 
-    _useDetectedPen() {
-        if (this._type === 'pdf' && this._deviceProfile?.penOnly && !this._options.readOnly
-            && !this._annotationToolbarOpen && !this._explicitAnnotationTool && this._baseTool.type === 'pointer') {
-            this._baseTool = this._inkTool();
-            this._syncPenTool();
-        }
-    }
-
     _syncPenTool() {
         const base = this._baseTool;
         let tool = base;
         const physical = this._penEraserSources.has('physical');
         const button = this._penButtonActive();
         if (this._type === 'pdf' && !this._options.readOnly) {
-            if (physical || (button && (base.type === 'ink' || (base.type === 'pointer' && !this._annotationToolbarOpen)))) {
+            if ((physical && ['ink', 'eraser'].includes(base.type)) || (button && base.type === 'ink')) {
                 tool = {
                     type: 'eraser',
                     size: this._deviceProfile?.eraserSize || 12,
@@ -764,7 +755,10 @@ class View {
 			wordSpacing: appearance.wordSpacing,
 			letterSpacing: appearance.letterSpacing,
 			pageWidth: appearance.pageWidth,
-            margins: appearance.margins, verticalMargins: appearance.verticalMargins, fontFamily: appearance.fontFamily,
+            margins: appearance.margins,
+            topMargin: appearance.topMargin ?? appearance.verticalMargins ?? this._appearance?.topMargin,
+            bottomMargin: appearance.bottomMargin ?? appearance.verticalMargins ?? this._appearance?.bottomMargin,
+            fontFamily: appearance.fontFamily,
             textAlignment: appearance.textAlignment ?? this._appearance?.textAlignment,
             fontBoldness: appearance.fontBoldness ?? this._appearance?.fontBoldness,
             useOriginalFont: appearance.useOriginalFont ?? this._appearance?.useOriginalFont,

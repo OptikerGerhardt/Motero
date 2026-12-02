@@ -839,7 +839,6 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 		let doRender = () => this._annotationRenderRoot.render(
 			<AnnotationOverlay
-                indicatorInsets={this._options.indicatorInsets}
 				iframe={this._iframe}
 				annotations={displayedAnnotations}
 				selectedAnnotationIDs={this._selectedAnnotationIDs}
@@ -1688,6 +1687,15 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._lastKeyboardFocusedAnnotationID = null;
 	};
 
+    protected _handleBarrelTap(event: PointerEvent) {
+        const annotation = this._getAnnotationsAtPoint(event.clientX, event.clientY)
+            .map(id => this._annotationsByID.get(id))
+            .find(annotation => annotation?.type === 'highlight' || annotation?.type === 'underline');
+        if (!annotation) return;
+        this._options.onSelectAnnotations([annotation.id], event);
+        this._openAnnotationPopup(annotation);
+    }
+
 	private _getAnnotationsAtPoint(clientX: number, clientY: number): string[] {
 		return this._annotationShadowRoot.elementsFromPoint(clientX, clientY)
 			.map(target => target.getAttribute('data-annotation-id'))
@@ -2438,15 +2446,27 @@ abstract class DOMView<State extends DOMViewState, Data> {
         const boldness = Number.isFinite(appearance.fontBoldness) ? Math.max(0, Math.min(1, appearance.fontBoldness!)) : 0;
         root.style.setProperty('--reader-text-stroke', (boldness * .025) + 'em');
         root.style.setProperty('--reader-safe-inset', Math.max(0, this._options.viewportInset || 0) + 'px');
+        root.style.setProperty('--reader-safe-side', Math.max(0, this._options.viewportInsets?.side ?? 0) + 'px');
         root.style.setProperty('--reader-safe-top', Math.max(0,this._options.viewportInsets?.top ?? this._options.viewportInset ?? 0)+'px');
         root.style.setProperty('--reader-safe-bottom', Math.max(0,this._options.viewportInsets?.bottom ?? this._options.viewportInset ?? 0)+'px');
-        if (Number.isFinite(appearance.verticalMargins)) {
+        const topMargin = appearance.topMargin ?? appearance.verticalMargins;
+        const bottomMargin = appearance.bottomMargin ?? appearance.verticalMargins;
+        if (Number.isFinite(topMargin) || Number.isFinite(bottomMargin)) {
             root.dataset.verticalMargins = 'custom';
-            root.style.setProperty('--reader-block-margin', Math.max(-20, Math.min(15, appearance.verticalMargins!)) + 'vh');
+            for (const [side, value] of [['top', topMargin], ['bottom', bottomMargin]] as const) {
+                const margin = Number.isFinite(value) ? value! : 3;
+                root.style.setProperty(`--reader-block-${side}`, Math.max(-20, Math.min(15, margin)) + 'vh');
+            }
+        }
+        else {
+            delete root.dataset.verticalMargins;
         }
         if (Number.isFinite(appearance.margins)) {
             root.dataset.margins = 'custom';
-            root.style.setProperty('--reader-side-margin', Math.max(0, Math.min(20, appearance.margins!)) + 'vw');
+            const percent = Math.max(0, Math.min(20, appearance.margins!));
+            root.style.setProperty('--reader-side-margin', percent + 'vw');
+            root.style.setProperty('--reader-side-margin-resolved',
+                `calc(var(--reader-side-margin) + var(--reader-safe-side) * ${1 - percent / 50})`);
         }
         if (['serif', 'sans-serif', 'original'].includes(appearance.fontFamily || '')) {
             appearance.useOriginalFont = appearance.fontFamily === 'original';
@@ -2621,7 +2641,7 @@ export type DOMViewOptions<State extends DOMViewState, Data> = {
 	primary?: boolean;
 	mobile?: boolean;
     viewportInset?: number;
-    viewportInsets?: {top:number,bottom:number};
+    viewportInsets?: {top:number,bottom:number,side?:number};
     indicatorInsets?: {top?:number,right?:number};
 	preview?: boolean;
 	readOnly?: boolean;

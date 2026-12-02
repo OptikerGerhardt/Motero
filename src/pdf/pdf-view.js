@@ -471,10 +471,7 @@ class PDFView {
                 if (this._pageNavigation) this._pageNavigation.gesture = null;
                 this._pageFitting?.resetInput();
             },
-            onSignal: event => {
-                if (event.type === 'pointerdown') this._options.onPenDetected?.();
-                this._handlePenSignal(event);
-            },
+            onSignal: event => this._handlePenSignal(event),
             onEraser: (active, physical, held) => this._options.onPenEraser?.(active, physical, held),
             onRoute: event => {
                 if (routeReadingPen(this, event)) return true;
@@ -491,6 +488,7 @@ class PDFView {
                 return false;
             },
             isReadingPen: () => this._options.isReadingPen?.(),
+            isDrawingPen: () => this._options.isDrawingPen?.(),
             isPenHighlighting: () => this._options.isPenHighlighting?.(),
         });
 		// this._iframeWindow.document.body.draggable = true;
@@ -4647,6 +4645,17 @@ class PDFView {
 		}
 		return annotation;
 	}
+
+    _handleBarrelTap(event) {
+        const reader = this._booxReader;
+        const pageIndex = reader?.indicators.pageAtFlag(event.clientX, event.clientY);
+        if (pageIndex != null && reader.bookmarkColors.openFlag(event, pageIndex)) return;
+        const position = this.pointerEventToPosition(event);
+        const annotation = position && this.getSelectableAnnotations(position)?.find(a => a.type === 'highlight' || a.type === 'underline');
+        if (!annotation) return;
+        this._onSelectAnnotations([annotation.id], event);
+        this._openAnnotationPopup();
+    }
 
     _tryPriorityReaderTap(event) {
         const down=this._readerPriorityDown;

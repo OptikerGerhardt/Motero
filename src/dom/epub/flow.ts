@@ -10,7 +10,18 @@ import { isPageRectVisible, rectContainsPoint } from "../common/lib/rect";
 import Section from "epubjs/types/section";
 import SectionRenderer from "./section-renderer";
 
+type ScreenPageTarget = { id: string; range: PersistentRange };
+
+export interface ScreenPageLayout {
+    count: number;
+    current(): number;
+    navigate(page: number): void;
+    markers: Map<string, number>;
+}
+
 export interface Flow {
+    measureScreenPages(targets: ScreenPageTarget[]): Generator<void, ScreenPageLayout>;
+
 	readonly startSection: Section | null;
 
 	readonly startRange: Range | null;
@@ -245,6 +256,8 @@ abstract class AbstractFlow implements Flow {
 		return null;
 	}
 
+    abstract measureScreenPages(targets: ScreenPageTarget[]): Generator<void, ScreenPageLayout>;
+
 	abstract scrollIntoView(target: Range | PersistentRange | HTMLElement, options?: NavigateOptions): void;
 
 	abstract canNavigateToNextPage(): boolean;
@@ -456,6 +469,35 @@ export class ScrolledFlow extends AbstractFlow {
 			this._refreshUserAnchor();
 		}
 	}
+
+    *measureScreenPages(targets: ScreenPageTarget[]): Generator<void, ScreenPageLayout> {
+        const root = this._iframeDocument.documentElement;
+        const vertical = this._isVertical;
+        const extent = vertical ? this._iframe.clientWidth : this._iframe.clientHeight;
+        const step = Math.max(1, vertical ? extent + this.scrollPadding : extent - this.scrollPadding);
+        const limit = Math.max(0, (vertical ? root.scrollWidth : root.scrollHeight) - extent);
+        const count = 1 + Math.ceil(limit / step);
+        const offset = () => vertical ? Math.abs(this._iframeWindow.scrollX) : this._iframeWindow.scrollY;
+        const pageOf = (position: number) => Math.min(count - 1, Math.max(0, Math.round(position / step)));
+        const markers = new Map(targets.map(({ id, range }) => {
+            const rect = getVisibleRect(range.toRange());
+            return [id, pageOf(offset() + (vertical ? this._iframe.clientWidth - rect.right : rect.top))];
+        }));
+        return {
+            count,
+            current: () => (offset() >= limit - 1 ? count - 1 : pageOf(offset())),
+            navigate: page => {
+                const position = Math.min(page * step, limit);
+                this._onManualNavigation();
+                this._nextHistoryPushIsFromNavigation = true;
+                this._iframeWindow.scrollTo(vertical ? { left: -position, behavior: 'instant' }
+                    : { top: position, behavior: 'instant' });
+                this._settleAnchorAfterProgrammaticScroll();
+                this.invalidate();
+            },
+            markers,
+        };
+    }
 
 	get scrollPadding() {
 		return ScrolledFlow.SCROLL_PADDING_UNSCALED * this._scale;
@@ -696,6 +738,73 @@ export class PaginatedFlow extends AbstractFlow {
 			);
 		}
 	}
+
+    *measureScreenPages(targets: ScreenPageTarget[]): Generator<void, ScreenPageLayout> {
+        const vertical = this._isVertical;
+        const stride = Math.max(1, vertical ? this._spreadHeight : this._spreadWidth);
+        const grouped = new Map<number, ScreenPageTarget[]>();
+        for (const target of targets) {
+            const index = EPUBView.getContainingSectionIndex(target.range);
+            if (index == null) continue;
+            const sectionTargets = grouped.get(index) ?? [];
+            sectionTargets.push(target);
+            grouped.set(index, sectionTargets);
+        }
+        const sections: { index: number; start: number }[] = [];
+        const markers = new Map<string, number>();
+        let count = 0;
+        for (const renderer of this._view.renderers) {
+            const index = renderer.section.index;
+            const mounted = renderer.mounted;
+            const probe = mounted ? this._sectionsContainer : this._sectionsContainer.cloneNode(false) as HTMLElement;
+            if (!mounted) {
+                probe.style.cssText = 'visibility:hidden;pointer-events:none;position:absolute;inset-inline:0;top:0;';
+                // Use the reader's actual styled section, then restore its detached
+                // state before yielding. CFIs and the visible document stay intact.
+                probe.append(renderer.container);
+                this._iframeDocument.body.append(probe);
+            }
+            try {
+                const overflow = vertical ? probe.scrollHeight - probe.offsetHeight : probe.scrollWidth - probe.offsetWidth;
+                const pages = Math.max(1, Math.round(overflow / stride) + 1);
+                const frame = probe.getBoundingClientRect();
+                sections.push({ index, start: count });
+                for (const { id, range } of grouped.get(index) ?? []) {
+                    const rect = getVisibleRect(range.toRange());
+                    const offset = vertical ? rect.top - frame.top : rect.left - frame.left;
+                    const page = Math.min(pages - 1, Math.max(0, Math.floor(offset / stride)));
+                    markers.set(id, count + page);
+                }
+                count += pages;
+            }
+            finally {
+                if (!mounted) {
+                    renderer.container.remove();
+                    probe.remove();
+                }
+            }
+            yield;
+        }
+        return {
+            count,
+            current: () => {
+                const start = sections[this.currentSectionIndex]?.start ?? 0;
+                return Math.min(count - 1, start + Math.round((vertical ? this._offsetTop : this._offsetLeft) / stride));
+            },
+            navigate: page => {
+                const section = sections.findLast(section => section.start <= page);
+                if (!section) return;
+                this._onManualNavigation();
+                this._nextHistoryPushIsFromNavigation = true;
+                this.currentSectionIndex = section.index;
+                this._setOffset(vertical ? 0 : (page - section.start) * stride,
+                    vertical ? (page - section.start) * stride : 0);
+                this._refreshUserAnchor();
+                this._onViewUpdate();
+            },
+            markers,
+        };
+    }
 
 	get currentSectionIndex(): number {
 		return this._currentSectionIndex;

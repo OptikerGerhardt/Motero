@@ -58,22 +58,21 @@ export const BOOKMARK_FLAG_WIDTH = 44;
 export const BOOKMARK_FLAG_HEIGHT = 34;
 export const BOOKMARK_FLAG_PATH = 'M0 0h24v16l-12-4.4L0 16z';
 
-// Follow the visible frame while it covers the viewport, then its exposed edge.
-export function bookmarkFrameAnchor(viewport, frame, insets = {}) {
-    const right = Math.min(viewport.right - Math.max(16, (Number(insets.right) || 0) + 8), frame.right - 8);
+// Reading flags use the screen edge. A spread can also limit a flag to its page.
+export function bookmarkFrameAnchor(viewport, frame = viewport) {
     return {
-        left: Math.max(viewport.left, frame.left, right - BOOKMARK_FLAG_WIDTH),
-        top: Math.max(viewport.top + Math.max(0, Number(insets.top) || 0), frame.top),
+        left: Math.max(viewport.left, Math.min(viewport.right - 32, frame.right) - BOOKMARK_FLAG_WIDTH),
+        top: viewport.top,
     };
 }
 
-export function epubBookmarkAnchor(viewport, frame, insets) {
-    return bookmarkFrameAnchor(viewport, { left: frame.left, right: frame.right, top: viewport.top }, insets);
-}
-
 export function bookmarkFlagContains(anchor, x, y) {
-    return !!anchor && x >= anchor.left - 6 && x <= anchor.left + BOOKMARK_FLAG_WIDTH + 6
-        && y >= anchor.top - 6 && y <= anchor.top + BOOKMARK_FLAG_HEIGHT + 6;
+    if (!anchor) return false;
+    const width = anchor.width ?? BOOKMARK_FLAG_WIDTH;
+    const height = anchor.height ?? BOOKMARK_FLAG_HEIGHT;
+    const slop = Math.min(6, width / 4);
+    return x >= anchor.left - slop && x <= anchor.left + width + slop
+        && y >= anchor.top - slop && y <= anchor.top + height + slop;
 }
 
 // Stable PDF-page corner in viewport coordinates, independent of saved note rects.

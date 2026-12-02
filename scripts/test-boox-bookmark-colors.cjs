@@ -217,7 +217,7 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
         assert.equal(layout.width, 44);
         assert.match(layout.innerClip, /^polygon\(/);
         assert.match(layout.clip, /^polygon\(/);
-        assert.equal(layout.button, 44);
+        assert.equal(layout.button, 34);
         assert.equal(layout.swatch, 24);
         assert.equal(layout.scrollable, true);
         if (process.env.MOTERO_BOOKMARK_SCREENSHOT) await page.screenshot({path:process.env.MOTERO_BOOKMARK_SCREENSHOT});
@@ -269,6 +269,42 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
         await page.waitForTimeout(490);
         assert.equal(await ribbon.count(), 0);
         assert.equal((await annotations()).length, 0);
+        await page.setViewportSize({width:800,height:900});
+        await open({viewState:{pageIndex:0,scale:'page-width',scrollMode:2,spreadMode:0}});
+        const reading = await page.evaluate(async () => {
+            const view = window._view._view, reader = view._booxReader, viewer = reader.viewer;
+            for (let index = 0; index < 5; index++) await reader.addBookmark(index, {color:'#5fb236'});
+            reader.indicators.update();
+            const flag = reader.indicators.flags.get(0)?.getBoundingClientRect();
+            const boundary = viewer.container.getBoundingClientRect();
+            return { scale: viewer.currentScale, width: flag?.width, right: boundary.right - flag?.right, top: flag?.top };
+        });
+        assert.ok(reading.width > 40);
+        assert.ok(Math.abs(reading.right - 32) < 1);
+        assert.ok(Math.abs(reading.top) < 1);
+        const zoom = scale => page.evaluate(scale => {
+            const reader = window._view._view._booxReader;
+            reader.viewer.currentScale = scale;
+            reader.viewer.container.scrollTo(0,0);
+        }, scale);
+        await zoom(reading.scale * .16);
+        await page.waitForFunction(() => {
+            const reader = window._view._view._booxReader;
+            return reader.indicators.isOverview() && reader.indicators.flags.size >= 5;
+        });
+        const overview = await page.evaluate(() => {
+            const reader = window._view._view._booxReader;
+            return Array.from(reader.indicators.flags).map(([index, flag]) => {
+                const f = flag.getBoundingClientRect();
+                const page = reader.viewer.getPageView(index).div.getBoundingClientRect();
+                return {width:f.width, right:f.right, top:f.top, pageRight:page.right, pageTop:page.top};
+            });
+        });
+        assert.ok(overview.every(flag => Math.abs(flag.width - reading.width * .16) < 1));
+        assert.ok(overview.every(flag => Math.abs(flag.right - flag.pageRight) < 1 && Math.abs(flag.top - flag.pageTop) < 1));
+        assert.equal(new Set(overview.map(flag => Math.round(flag.top))).size, 1, 'five flags share a wrapped overview row');
+        console.log('PASS five PDF overview flags follow their page corners and inherit the reading-scale ratio');
+
         assert.deepEqual(errors, []);
         console.log('PASS read-only and cancelled gestures remain side-effect free');
     }

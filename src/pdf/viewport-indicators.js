@@ -44,15 +44,26 @@ export class PDFViewportIndicators {
         const frame = (crop?.isConnected && crop.style.visibility !== 'hidden' ? crop : page.div).getBoundingClientRect();
         if (frame.width <= 0 || frame.height <= 0 || frame.right <= bounds.left || frame.left >= bounds.right
                 || frame.top >= bounds.bottom || frame.bottom <= bounds.top) return;
-        return bookmarkFrameAnchor(bounds, { left: frame.left, right: frame.right,
-            top: overview ? frame.top : bounds.top }, this.view._options.indicatorInsets);
+        const reader = this.view._booxReader;
+        const fitting = this.view._pageFitting;
+        const zooming = fitting?.zooming || fitting?.presentation === 'peek';
+        if (overview || zooming) {
+            const reference = fitting?.gestureOrigin?.presentation === 'reading' ? fitting.gestureOrigin.scale
+                : reader?.zoomOrigin?.scale || reader?.readingScale || this.viewer.currentScale;
+            const ratio = reference > 0 ? this.viewer.currentScale / reference : 1;
+            const width = Math.min(frame.width, BOOKMARK_FLAG_WIDTH * ratio);
+            const height = BOOKMARK_FLAG_HEIGHT * width / BOOKMARK_FLAG_WIDTH;
+            return { left: frame.right - width, top: frame.top, width, height };
+        }
+        const readingFrame = this.viewer.spreadMode ? frame : bounds;
+        return { ...bookmarkFrameAnchor(bounds, readingFrame), width: BOOKMARK_FLAG_WIDTH, height: BOOKMARK_FLAG_HEIGHT };
     }
 
     pageAtFlag(x,y) {
         let nearest, distance = Infinity;
         for (const [index, anchor] of this.visibleAnchors) {
             if (!bookmarkFlagContains(anchor, x, y)) continue;
-            const d = Math.hypot(x - anchor.left - BOOKMARK_FLAG_WIDTH / 2, y - anchor.top - BOOKMARK_FLAG_HEIGHT / 2);
+            const d = Math.hypot(x - anchor.left - anchor.width / 2, y - anchor.top - anchor.height / 2);
             if (d < distance) { nearest = index; distance = d; }
         }
         return nearest;
@@ -91,12 +102,14 @@ export class PDFViewportIndicators {
             // A sliver of another page at the edge must never cover the
             // more visible page's flag or steal its hit target.
             if ([...positioned.values()].some(other =>
-                Math.abs(anchor.left - other.left) < BOOKMARK_FLAG_WIDTH
-                && Math.abs(anchor.top - other.top) < BOOKMARK_FLAG_HEIGHT)) continue;
+                anchor.left < other.left + other.width && other.left < anchor.left + anchor.width
+                && anchor.top < other.top + other.height && other.top < anchor.top + anchor.height)) continue;
             positioned.set(i, anchor);
             const flag = this.flags.get(i) || this.create(i);
             flag.style.left = anchor.left + 'px';
             flag.style.top = anchor.top + 'px';
+            flag.style.width = anchor.width + 'px';
+            flag.style.height = anchor.height + 'px';
             flag.style.display = 'block';
             flag.style.visibility = i === this.palettePage ? 'hidden' : '';
             const color = bookmarkColor(this.bookmarked.get(i));

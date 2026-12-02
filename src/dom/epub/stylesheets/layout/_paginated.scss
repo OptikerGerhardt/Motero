@@ -161,24 +161,24 @@
 }
 
 :root[data-margins="custom"] &:not(.fixed-layout) {
-    margin-inline: var(--reader-side-margin) !important;
+    margin-inline: var(--reader-side-margin-resolved) !important;
     > .sections {
-        max-width: calc(100vw - 2 * var(--reader-side-margin));
+        max-width: calc(100vw - 2 * var(--reader-side-margin-resolved));
         &.spread-mode-none {
-            max-inline-size: calc(100vw - 2 * var(--reader-side-margin));
-            column-width: calc(100vw - 2 * var(--reader-side-margin));
-            --media-max-width: calc(100vw - 2 * var(--reader-side-margin));
+            max-inline-size: calc(100vw - 2 * var(--reader-side-margin-resolved));
+            column-width: calc(100vw - 2 * var(--reader-side-margin-resolved));
+            --media-max-width: calc(100vw - 2 * var(--reader-side-margin-resolved));
         }
         &.spread-mode-odd {
-            column-width: calc((100vw - 2 * var(--reader-side-margin) - 60px) / 2);
-            --media-max-width: calc((100vw - 2 * var(--reader-side-margin) - 60px) / 2);
+            column-width: calc((100vw - 2 * var(--reader-side-margin-resolved) - 60px) / 2);
+            --media-max-width: calc((100vw - 2 * var(--reader-side-margin-resolved) - 60px) / 2);
         }
     }
 }
 
 :root[data-vertical-margins="custom"] &:not(.fixed-layout) {
-    --reader-top-margin: max(0px, calc(var(--reader-safe-top, 0px) + var(--reader-block-margin)));
-    --reader-bottom-margin: max(0px, calc(var(--reader-safe-bottom, 0px) + var(--reader-block-margin)));
+    --reader-top-margin: max(0px, calc(var(--reader-safe-top, 0px) + var(--reader-block-top)));
+    --reader-bottom-margin: max(0px, calc(var(--reader-safe-bottom, 0px) + var(--reader-block-bottom)));
     --block-margin: calc((var(--reader-top-margin) + var(--reader-bottom-margin)) / 2 + var(--reader-line-balance, 0px));
     margin-block-start: calc(var(--reader-top-margin) + var(--reader-line-balance, 0px)) !important;
     margin-block-end: calc(var(--reader-bottom-margin) + var(--reader-line-balance, 0px)) !important;
