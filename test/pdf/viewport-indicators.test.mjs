@@ -25,10 +25,9 @@ test('the inset bookmark remains tappable on a short landscape viewport without 
  assert.equal(readerBookmarkCorner(viewport,insets,20,30),false);
 });
 
-test('the flag follows the exposed frame continuously through the viewport boundary', async () => {
+test('reading flags touch the top edge and use a 32 px right margin even with a cutout', async () => {
  const {bookmarkFrameAnchor}=await import('../../src/common/reader-bookmark.mjs');
  const viewport={left:0,top:0,right:400,bottom:800};
- assert.deepEqual(bookmarkFrameAnchor(viewport,{left:-30,right:450,top:-20}),{left:340,top:0});
- assert.deepEqual(bookmarkFrameAnchor(viewport,{left:20,right:360,top:14}),{left:308,top:14});
- assert.deepEqual(bookmarkFrameAnchor(viewport,{left:0,right:400,top:1}),{left:340,top:1});
+ assert.deepEqual(bookmarkFrameAnchor(viewport),{left:324,top:0});
+ assert.deepEqual(bookmarkFrameAnchor(viewport,{left:20,right:200,top:60}),{left:156,top:0});
 });

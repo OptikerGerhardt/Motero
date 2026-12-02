@@ -32,7 +32,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
    let expected;
    for(const top of [70,40,20,0,20,40,70]){
     await page.evaluate(({i,top})=>{const v=window._view._view._pageFitting.viewer,p=v.getPageView(i);v.container.scrollTop+=p.div.getBoundingClientRect().top-top;v.update();},{i:first,top});await page.waitForTimeout(60);
-    const flags=await page.evaluate(()=>{const v=window._view._view,w=v._iframeWindow;return [...w.document.querySelectorAll('.motero-bookmark-indicator')].map(e=>{const r=e.getBoundingClientRect(),style=w.getComputedStyle(e);const viewport=v._pageFitting.viewer.container.getBoundingClientRect(); return{index:e.dataset.pageIndex,x:r.x,y:r.y,width:r.width,height:r.height,expectedY:viewport.top+(v._options.indicatorInsets?.top||0),pointer:style.pointerEvents,color:style.color};}).sort((a,b)=>a.index-b.index);});
+    const flags=await page.evaluate(()=>{const v=window._view._view,w=v._iframeWindow;return [...w.document.querySelectorAll('.motero-bookmark-indicator')].map(e=>{const r=e.getBoundingClientRect(),style=w.getComputedStyle(e);const viewport=v._pageFitting.viewer.container.getBoundingClientRect(); return{index:e.dataset.pageIndex,x:r.x,y:r.y,width:r.width,height:r.height,expectedY:viewport.top,pointer:style.pointerEvents,color:style.color};}).sort((a,b)=>a.index-b.index);});
     assert.equal(flags.length,2);for(const f of flags){assert.ok(Math.abs(f.y-f.expectedY)<.5,JSON.stringify(f));assert.equal(f.pointer,'none');assert.equal(f.width,44);assert.equal(f.height,34);}
     assert.deepEqual(flags.map(f=>f.color),['rgb(0, 0, 0)','rgb(46, 168, 229)']);
     if(expected)for(let i=0;i<2;i++){assert.equal(flags[i].index,expected[i].index);assert.ok(Math.abs(flags[i].x-expected[i].x)<1,'a spread bookmark cannot teleport when scrolling');}else expected=flags;
@@ -48,27 +48,30 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
    },first);
    const zoomFlags = await (await page.waitForFunction(before => {
     const v=window._view._view,f=v._pageFitting;
-    if (f.viewer.currentScale >= before || f.zooming || f.pendingPage || f.applying) return false;
+    if (f.viewer.currentScale >= before || f.zooming || f.pendingPage || f.applying
+      || !v._booxReader.indicators.isOverview()) return false;
     const flags = [...v._iframeWindow.document.querySelectorAll('.motero-bookmark-indicator')];
     // Zoom completion and the indicator's scheduled paint run independently.
     const measurements = flags.map(e=>{
      const r=e.getBoundingClientRect();
      const index=Number(e.dataset.pageIndex), fitter=v._pageFitting;
-     const viewport=fitter.viewer.container.getBoundingClientRect();
      const rendered=fitter.layout.frames.get(index);
      const physical=(rendered?.isConnected && rendered.style.visibility!=='hidden'
       ? rendered : fitter.viewer.getPageView(index).div).getBoundingClientRect();
-     return {index,width:r.width,height:r.height,left:r.left,top:r.top,
+     const ratio = f.viewer.currentScale / before;
+     return {index,width:r.width,height:r.height,left:r.left,top:r.top,right:r.right,
       anchor:v._booxReader.indicators.anchor(index),
-      expectedTop:Math.max(viewport.top+(v._options.indicatorInsets?.top||0),
-       v._booxReader.indicators.isOverview()?physical.top:viewport.top)};
+      expectedTop:physical.top, expectedRight:physical.right,
+      expectedWidth:44*ratio, expectedHeight:34*ratio};
     });
     return measurements.length > 0 && measurements.every(flag=>flag.anchor
      && Math.abs(flag.left-flag.anchor.left)<.5 && Math.abs(flag.top-flag.expectedTop)<.5) && measurements;
    },scale)).jsonValue();
    for(const flag of zoomFlags){
     assert.ok([first,first+1].includes(flag.index));
-    assert.equal(flag.width,44);assert.equal(flag.height,34);
+    assert.ok(Math.abs(flag.width-flag.expectedWidth)<.5,JSON.stringify(flag));
+    assert.ok(Math.abs(flag.height-flag.expectedHeight)<.5,JSON.stringify(flag));
+    assert.ok(Math.abs(flag.right-flag.expectedRight)<.5,JSON.stringify(flag));
     assert.ok(Math.abs(flag.left-flag.anchor.left)<.5&&Math.abs(flag.top-flag.expectedTop)<.5,JSON.stringify(flag));
    }
    console.log('PASS stable per-leaf bookmark flags in spread '+spreadMode);

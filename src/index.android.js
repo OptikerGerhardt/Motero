@@ -135,7 +135,8 @@ window.createView = (encodedOptions) => {
             }
 			postMessage('onChangeViewStats', { stats: currentStats });
 		},
-		onBackdropTap: () => {
+		onBackdropTap: event => {
+			if (event?.pointerType === 'pen' && !window._view?._options.readerChromeVisible) return;
 			postMessage('onBackdropTap');
 		},
 		onDismissReaderChrome: () => postMessage('onDismissReaderChrome'),
@@ -181,6 +182,7 @@ window.dismissBookmarkColors = () => {
     const view = window._view?._activeView;
     (view?._booxReader?.bookmarkColors ?? view?.bookmarkColors)?.dismiss(true);
 };
+window.navigateEpubScreenPage = page => !!window._view?._activeView?.navigateScreenPage?.(page);
 window.navigateEpubProgressMarker = marker => {
     const view = window._view?._activeView;
     return !!view?.navigateProgressMarker?.(marker.kind, marker.id, marker.locator);

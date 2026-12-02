@@ -61,12 +61,12 @@ const root=path.resolve(__dirname,'../build/android');
    for(const margins of [-20,-5,0,5,12]){
     await page.evaluate(m=>window._view.setAppearance({lineHeight:1.2,wordSpacing:0,letterSpacing:0,pageWidth:0,margins:8,verticalMargins:m,fontFamily:'serif'}),margins);
     await page.waitForTimeout(120);
-    const spacing=await page.evaluate(()=>{const v=window._view._view,b=v._iframeDocument.body,sections=b.querySelector('.sections');return{margin:parseFloat(v._iframeDocument.documentElement.style.getPropertyValue('--reader-block-margin')),top:parseFloat(getComputedStyle(b).marginTop),bottom:parseFloat(getComputedStyle(b).marginBottom),padding:parseFloat(getComputedStyle(sections).paddingTop),height:v._iframeWindow.innerHeight,balance:parseFloat(v._iframeDocument.documentElement.style.getPropertyValue('--reader-line-balance'))||0};});
+    const spacing=await page.evaluate(()=>{const v=window._view._view,b=v._iframeDocument.body,sections=b.querySelector('.sections');return{margin:parseFloat(v._iframeDocument.documentElement.style.getPropertyValue('--reader-block-top')),top:parseFloat(getComputedStyle(b).marginTop),bottom:parseFloat(getComputedStyle(b).marginBottom),padding:parseFloat(getComputedStyle(sections).paddingTop),height:v._iframeWindow.innerHeight,balance:parseFloat(v._iframeDocument.documentElement.style.getPropertyValue('--reader-line-balance'))||0};});
     assert.equal(spacing.margin,margins);
     if(flow==='paginated'){assert.ok(Math.abs(spacing.top-Math.max(0,64+spacing.height*margins/100)-spacing.balance)<2,JSON.stringify(spacing));assert.equal(spacing.top,spacing.bottom);}
     else assert.ok(Math.abs(spacing.padding-Math.max(0,64+spacing.height*margins/100))<2,JSON.stringify(spacing));
    }
-   console.log('PASS '+flow+': independent top/bottom margin control is symmetric and applied to layout');
+   console.log('PASS '+flow+': legacy shared margin applies to both sides of the layout');
    await page.evaluate(()=>{window.setReaderViewportInsets({top:24,bottom:80});window._view.setAppearance({verticalMargins:0});});
    await page.waitForTimeout(150);
    const insets=await page.evaluate(()=>{const v=window._view._view,b=v._iframeDocument.body,s=b.querySelector('.sections'),a=getComputedStyle(b),c=getComputedStyle(s);return{top:parseFloat(a.marginTop),bottom:parseFloat(a.marginBottom),start:parseFloat(c.paddingTop),end:parseFloat(c.paddingBottom)};});
@@ -82,7 +82,7 @@ const root=path.resolve(__dirname,'../build/android');
   await page.waitForFunction(()=>window._view._annotationManager._annotations.some(a=>a.comment?.startsWith('Bookmark')));
   const flag=await page.evaluate(()=>{const v=window._view._view,a=v._annotations.find(a=>a.comment?.startsWith('Bookmark'));
    const el=v._annotationShadowRoot.querySelector(`svg[data-annotation-id="${a.id}"]`),r=el.getBoundingClientRect();return{top:r.top,left:r.left,right:r.right,width:r.width,height:v._iframeWindow.innerHeight};});
-  assert.ok(flag.width>=44&&flag.top>=0&&flag.right<=393-16+1,JSON.stringify(flag));
+  assert.ok(flag.width>=44&&Math.abs(flag.top)<1&&Math.abs(flag.right-(393-32))<1,JSON.stringify(flag));
   const fixedFlag = () => page.evaluate(()=>{
    const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
    const rect=node?.getBoundingClientRect();
@@ -271,6 +271,66 @@ const root=path.resolve(__dirname,'../build/android');
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',...penColor,button:'left',buttons:0,pointerType:'pen',clickCount:1});
   await page.waitForFunction(()=>window._view._annotationManager._annotations.some(a=>a.color==='#a28ae5'));
   console.log('PASS real EPUB pen tap operates the quick palette without losing its annotation');
+  await page.evaluate(() => {
+   const reader = window._view;
+   reader._view._directHighlight.closePalette();
+   reader.selectAnnotations([]);
+   window.setAnnotationToolbarOpen(true);
+   window.setReaderChromeVisible(false);
+  });
+  const grayPage = await page.evaluate(() => window._view._view.flow.startCFI.toString());
+  const pen = (type, x, y) => cdp.send('Input.dispatchMouseEvent', {
+   type, x, y, button:type === 'mouseMoved' ? 'none' : 'left',
+   pointerType:'pen', clickCount:type === 'mouseMoved' ? 0 : 1,
+   buttons:type === 'mouseReleased' ? 0 : 1, force:type === 'mouseReleased' ? 0 : .5,
+  });
+  const penTap = async (x,y) => {
+   await pen('mousePressed',x,y);
+   await pen('mouseReleased',x,y);
+  };
+  await penTap(385,310);
+  assert.equal(await page.evaluate(() => window._view._view.flow.startCFI.toString()),grayPage,'blue pointer does not turn a page');
+  await page.evaluate(() => window.setAnnotationToolbarOpen(false));
+  await penTap(385,310);
+  assert.notEqual(await page.evaluate(() => window._view._view.flow.startCFI.toString()),grayPage,'gray pointer turns a page like a finger');
+  await penTap(8,310);
+  assert.equal(await page.evaluate(() => window._view._view.flow.startCFI.toString()),grayPage);
+  const oldHighlight = await page.evaluate(() => {
+   const view = window._view._view;
+   const annotation = view._annotations.find(a => a.type === 'highlight' && a.color === '#a28ae5');
+   const rect = view.toDisplayedRange(annotation.position).getBoundingClientRect();
+   return {id:annotation.id, x:rect.left+3, y:rect.top+rect.height/2};
+  });
+  await page.evaluate(() => window.setPenEraser(true,'native',true));
+  const beforePenTap = await page.evaluate(() => window.messages.length);
+  await penTap(oldHighlight.x,oldHighlight.y);
+  await page.waitForFunction(({begin,id}) => window.messages.slice(begin).some(m =>
+   m.message?.event === 'onSetAnnotationPopup' && m.message.params?.annotation?.id === id),
+   {begin:beforePenTap,id:oldHighlight.id});
+  await page.evaluate(() => {
+   window._view.selectAnnotations([]);
+   window._view._view.addAndroidBookmark();
+  });
+  const savedFlag = await page.evaluate(() => {
+   const view = window._view._view;
+   const rect = view._annotationShadowRoot.querySelector('svg[data-bookmark-flag]').getBoundingClientRect();
+   return {x:rect.left+rect.width/2,y:rect.top+8};
+  });
+  await penTap(savedFlag.x,savedFlag.y);
+  const penSwatch = page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon button[data-color="#5fb236"]');
+  await penSwatch.waitFor({state:'visible'});
+  await page.waitForFunction(() => {
+    const doc = window._view._view._iframeWindow.document;
+    const button = doc.querySelector('.motero-bookmark-ribbon button[data-color="#5fb236"]');
+    if (!button) return false;
+    const rect = button.getBoundingClientRect();
+    return button.contains(doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  });
+  await page.evaluate(() => window.setPenEraser(false,'native',false));
+  const swatchBox = await penSwatch.boundingBox();
+  await penTap(swatchBox.x+swatchBox.width/2,swatchBox.y+swatchBox.height/2);
+  await page.waitForFunction(() => window._view._view._annotations.some(a=>a.type==='note'&&a.color==='#5fb236'));
+  console.log('PASS EPUB gray pointer turns, blue pointer stays passive, and held-barrel taps open highlights and flags');
   await page.evaluate(()=>window.setAppearance({lineHeight:1.25,margins:8,verticalMargins:3,fontFamily:'serif',textAlignment:'start',fontBoldness:.6}));
   const typography=await page.evaluate(()=>{const v=window._view._view,d=v._iframeDocument,p=d.querySelector('replaced-body p'),r=d.querySelector('.sections').getBoundingClientRect(),css=v._iframeWindow.getComputedStyle(p);return{alignment:css.textAlign,stroke:parseFloat(css.webkitTextStrokeWidth),top:r.top,bottom:v._iframeWindow.innerHeight-r.bottom,cfi:v.flow.startCFI.toString()};});
   assert.equal(typography.alignment,'start');assert.ok(typography.stroke>0);
@@ -448,6 +508,49 @@ const root=path.resolve(__dirname,'../build/android');
   });
   assert.ok(Math.abs(aligned-64)<3,'scrolled chapter starts below the actual viewport inset, got '+aligned);
   console.log('PASS precise scrolled EPUB destination is visible below the system inset');
+  const referenceFrame = page.frameLocator('#view iframe');
+  for (const mode of ['paginated','scrolled']) {
+   await open(mode);
+   await page.waitForFunction(() => window._view._view._screenLayout?.count > 5);
+   const target = await page.evaluate(() => {
+    const v = window._view._view;
+    const start = v._screenLayout.current();
+    const target = start + 2;
+    return window.navigateEpubScreenPage(target) ? target : null;
+   });
+   assert.equal(await page.evaluate(() => window._view._view._screenLayout.current()), target,
+    mode + ' jumps to the exact selected screen');
+   await page.evaluate(() => window.setReaderViewportInsets({top:64,bottom:16}));
+   for (const [id, href] of [['local-reference','one.xhtml#local-note'], ['cross-reference','two.xhtml#bibliography']]) {
+    await page.evaluate(() => window._view._view.navigate({href:'one.xhtml#reference-source'},{behavior:'instant',skipHistory:true}));
+    const snapshot = () => page.evaluate(() => window._view._view._getHistoryLocation());
+    const from = await snapshot();
+    const before = await page.evaluate(() => window.messages.length);
+    await referenceFrame.locator('#'+id).tap();
+    await page.waitForFunction(n => window.messages.slice(n).some(m=>m.message?.params?.stats?.canNavigateBack), before);
+    assert.notDeepEqual(await snapshot(), from);
+    const destination = await page.evaluate(href => {
+     const view=window._view._view;
+     return view._getHrefTarget(href,true).getBoundingClientRect().top < view._iframeWindow.innerHeight;
+    }, href);
+    assert.equal(destination,true);
+    await page.evaluate(() => window.navigateBack());
+    await page.waitForFunction(from => {
+     const v=window._view._view._getHistoryLocation();
+     return v?.pageNumber === from.pageNumber &&
+      Math.abs((v.cfiElementOffset ?? 0)-(from.cfiElementOffset ?? 0)) <= 1;
+    }, from);
+   }
+   const beforeMargins = await page.evaluate(() => window._view._view.flow.startCFI.toString());
+   await page.evaluate(() => window._view.setAppearance({margins:8,fontFamily:'serif',topMargin:7,bottomMargin:2}));
+   await page.waitForFunction(() => window._view._view._screenLayout);
+   const margins = await page.evaluate(() => {
+    const v=window._view._view,r=v._iframeDocument.documentElement.style;
+    return [r.getPropertyValue('--reader-block-top'),r.getPropertyValue('--reader-block-bottom'),v.flow.startCFI.toString()];
+   });
+   assert.deepEqual(margins,['7vh','2vh',beforeMargins]);
+   console.log('PASS ' + mode + ' EPUB screen-page jump, margins, and exact return from local and cross-section references');
+  }
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

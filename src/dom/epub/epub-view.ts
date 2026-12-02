@@ -1,6 +1,6 @@
 import { BookmarkColorPicker } from '../../pdf/bookmark-color-picker.js';
 import { pageLineBalance } from './page-frame.mjs';
-import { BOOKMARK_TAG, DEFAULT_BOOKMARK_COLOR, bookmarkColor, bookmarkFlagContains, epubBookmarkAnchor, bookmarkToggleOff, isReaderBookmark, readerBookmarkCorner } from '../../common/reader-bookmark.mjs';
+import { BOOKMARK_TAG, DEFAULT_BOOKMARK_COLOR, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnchor, bookmarkToggleOff, isReaderBookmark, readerBookmarkCorner } from '../../common/reader-bookmark.mjs';
 import injectCSS from './stylesheets/inject.scss';
 import Path from "epubjs/src/utils/path";
 import {
@@ -41,6 +41,7 @@ import PageMapping from "./lib/page-mapping";
 import { lengthenCFI, shortenCFI } from "./cfi";
 import {
 	Flow,
+	ScreenPageLayout,
 	PaginatedFlow,
 	ScrolledFlow
 } from "./flow";
@@ -89,20 +90,21 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
     private _onFocusReturn = () => this._handleVisibilityChange();
 
     setReaderViewportInset(value: number) {
-        this.setReaderViewportInsets({top:value,bottom:value});
+        this.setReaderViewportInsets({top:value,bottom:value,side:this._options.viewportInsets?.side});
     }
 
-    setReaderViewportInsets(value: {top?:number,bottom?:number}) {
+    setReaderViewportInsets(value: {top?:number,bottom?:number,side?:number}) {
         const finite = (n: number | undefined) => Number.isFinite(n) ? Math.max(0,n!) : 0;
-        const insets = {top:finite(value?.top),bottom:finite(value?.bottom)};
         const previous = this._options.viewportInsets;
-        if (previous?.top === insets.top && previous?.bottom === insets.bottom) return;
+        const insets = {top:finite(value?.top),bottom:finite(value?.bottom),side:finite(value?.side ?? previous?.side)};
+        if (previous?.top === insets.top && previous?.bottom === insets.bottom && previous?.side === insets.side) return;
         this._options.viewportInsets = insets;
         const apply = () => {
             const current = this._options.viewportInsets!;
             const root = this._iframeDocument.documentElement;
             root.style.setProperty('--reader-safe-top', current.top + 'px');
             root.style.setProperty('--reader-safe-bottom', current.bottom + 'px');
+            root.style.setProperty('--reader-safe-side', (current.side ?? 0) + 'px');
             this._balancePageFrame();
             this._handleViewUpdate();
         };
@@ -113,6 +115,15 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 
     bookmarkColors?: BookmarkColorPicker;
     private _bookmarkPointer: { x: number, y: number, time: number } | null = null;
+
+    protected override _handleBarrelTap(event: PointerEvent) {
+        const flag = this._bookmarkFlagAt(event.clientX, event.clientY);
+        if (flag && this.bookmarkColors) {
+            this.clearReaderNavigationSelection();
+            if (this.bookmarkColors.openFlag(event, flag)) return;
+        }
+        super._handleBarrelTap(event);
+    }
 
     private _bookmarkFlagAt(x: number, y: number): string | undefined {
         const flags = this._annotationShadowRoot?.querySelectorAll<SVGSVGElement>('svg[data-bookmark-flag][data-annotation-id]');
@@ -297,11 +308,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
                             const flag = this._annotationShadowRoot?.querySelector(`svg[data-bookmark-flag][data-annotation-id="${CSS.escape(target)}"]`);
                             return flag?.getBoundingClientRect();
                         }
-                        const viewport = doc.documentElement.getBoundingClientRect();
-                        const start = this.flow?.startRange?.startContainer;
-                        const frame = start?.parentElement?.closest('.section-container')?.getBoundingClientRect();
-                        const bounds = { top: 0, left: 0, right: win.innerWidth, bottom: win.innerHeight };
-                        return epubBookmarkAnchor(bounds, frame ?? viewport, this._options.indicatorInsets);
+                        return bookmarkFrameAnchor({ top: 0, left: 0, right: win.innerWidth });
                     },
                     setPalettePage: () => {},
                 },
@@ -666,7 +673,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 	protected override _getHistoryLocation(): NavLocation | null {
 		let cfi = this.flow.startCFI?.toString();
 		if (!cfi) return null;
-		return { pageNumber: cfi };
+		return { pageNumber: cfi, cfiElementOffset: this.flow.startCFIOffset ?? undefined };
 	}
 
 	private _keepPosition<T>(block?: () => T) {
@@ -1134,7 +1141,21 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		if (!href) {
 			return;
 		}
-		this.navigate({ href });
+		if (this._options.platform !== 'android' || !this._getHrefTarget(href, true)) {
+			this.navigate({ href });
+			return;
+		}
+		const from = this._getHistoryLocation();
+		this._onManualNavigation();
+		const to = { href };
+		this.navigate(to, { behavior: 'instant', skipHistory: true });
+		if (from) {
+			const destination = this._getHistoryLocation();
+			if (destination && (destination.pageNumber !== from.pageNumber
+					|| destination.cfiElementOffset !== from.cfiElementOffset)) {
+				this._history.saveNavigation(from, destination);
+			}
+		}
 	}
 
 	protected override _handleClick(event: PointerEvent) {
@@ -1328,6 +1349,64 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
         return true;
     }
 
+    private _screenLayout?: ScreenPageLayout;
+    private _screenLayoutFlow?: Flow;
+    private _screenLayoutKey?: string;
+    private _screenLayoutMarkers?: NonNullable<ViewStats['epubProgressMarkers']>;
+    private _screenMarkers?: NonNullable<ViewStats['epubProgressMarkers']>;
+    private _screenLayoutRequest = 0;
+
+    private _measureScreenLayout(markers: NonNullable<ViewStats['epubProgressMarkers']>) {
+        const doc = this._iframeDocument;
+        const key = JSON.stringify([this.flowMode, this.spreadMode, this.scale, this.appearance,
+            this._iframe.clientWidth, this._iframe.clientHeight, this._options.viewportInsets]);
+        if (this._screenLayoutFlow === this.flow && this._screenLayoutKey === key
+                && this._screenLayoutMarkers === markers) return;
+        this._screenLayoutFlow = this.flow;
+        this._screenLayoutKey = key;
+        this._screenLayoutMarkers = markers;
+        this._screenLayout = undefined;
+        this._screenMarkers = undefined;
+        const request = ++this._screenLayoutRequest;
+        void doc.fonts.ready.then(() => {
+            if (this._disposed || request !== this._screenLayoutRequest) return;
+            const targets = markers.flatMap(marker => {
+                const target = marker.kind === 'chapter' ? this._getHrefTarget(marker.locator, true) : null;
+                const chapterStart = target && this._chapterMarkerRange(target);
+                const range = chapterStart ? new PersistentRange(chapterStart)
+                    : marker.kind === 'bookmark' ? this.getRange(marker.locator) : null;
+                return range ? [{ id: marker.id, range }] : [];
+            });
+            const measurement = this.flow.measureScreenPages(targets);
+            const measure = () => {
+                if (this._disposed || request !== this._screenLayoutRequest) return;
+                const deadline = this._iframeWindow.performance.now() + 6;
+                do {
+                    const result = measurement.next();
+                    if (result.done) {
+                        this._screenLayout = result.value;
+                        const divisor = Math.max(1, result.value.count - 1);
+                        this._screenMarkers = markers.map(marker => {
+                            const page = result.value.markers.get(marker.id);
+                            return page === undefined ? marker : { ...marker, fraction: page / divisor };
+                        });
+                        this._updateViewStats();
+                        return;
+                    }
+                } while (this._iframeWindow.performance.now() < deadline);
+                this._iframeWindow.requestAnimationFrame(measure);
+            };
+            this._iframeWindow.requestAnimationFrame(measure);
+        });
+    }
+
+    navigateScreenPage(page: number) {
+        const layout = this._screenLayout;
+        if (!layout || !Number.isInteger(page) || page < 0 || page >= layout.count) return false;
+        layout.navigate(page);
+        return true;
+    }
+
 	// View stats provide information about the view
 	protected override _updateViewStats() {
 		let startRange = this.flow.startRange;
@@ -1335,9 +1414,13 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		let pageLabel = startRange && this.pageMapping.getPageLabel(startRange);
 		let canNavigateToPreviousPage = this.flow.canNavigateToPreviousPage();
 		let canNavigateToNextPage = this.flow.canNavigateToNextPage();
+        const markers = this._getProgressMarkers();
+        if (markers && this.initialized) this._measureScreenLayout(markers);
 		let viewStats: ViewStats = {
 			pageIndex: pageIndex ?? undefined,
-            epubProgressMarkers: this._getProgressMarkers(),
+            epubProgressMarkers: this._screenMarkers ?? markers,
+            epubScreenPageIndex: this._screenLayout?.current(),
+            epubScreenPageCount: this._screenLayout?.count,
 			pageLabel: pageLabel ?? '',
 			pagesCount: this.pageMapping.length,
 			usePhysicalPageNumbers: this.pageMapping.isPhysical,
@@ -1784,6 +1867,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 				console.error('Unable to find range');
 				return;
 			}
+			options.offsetBlock ??= location.cfiElementOffset;
 			this.flow.scrollIntoView(range, options);
 		}
 		else if (typeof location.pageIndex === 'number') {

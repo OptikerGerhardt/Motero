@@ -140,29 +140,87 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   console.log('PASS a mid-contact native button press starts at the current pen position and release ends it once');
   console.log('PASS eraser inversion and neutral pen behavior, including selected-color highlights with touch highlighting disabled');
   await page.evaluate(() => {
-    const r = window._view;
-    r._view._booxReader.closePalette();
-    r.setAnnotationToolbarOpen(false);
-    r.setTool();
-    r._explicitAnnotationTool = false; // Fresh reader: no explicit writing tool selected.
-    window.setPenEraser(true, 'native', true);
+    window._view._view._booxReader.closePalette();
+    window.setReaderChromeVisible(false);
+    window.setAnnotationToolbarOpen(false);
+    window.clearTool();
   });
-  await page.waitForTimeout(330);
-  await pen('mousePressed',245,285);
-  assert.equal(await page.evaluate(()=>window._view._view.action?.type),'erase');
-  await pen('mouseReleased',245,285,0);
-  await page.evaluate(()=>window.setPenEraser(false, 'native', false));
-  assert.equal(await page.evaluate(()=>window._view._tool.type),'ink');
-  await pen('mousePressed',310,370);
-  await pen('mouseMoved',320,381);
-  await page.evaluate(()=>window.setPenEraser(true, 'native', true));
-  await pen('mouseMoved',330,395);
-  assert.equal(await page.evaluate(()=>window._view._view.action?.type),'erase');
-  await page.evaluate(()=>window.setPenEraser(false, 'native', false));
-  await pen('mouseMoved',345,408);
-  assert.equal(await page.evaluate(()=>window._view._view.action?.type),'ink');
-  await pen('mouseReleased',350,415,0);
-  console.log('PASS the barrel button switches the automatically initialized PDF pen before and during contact');
+  const grayCount = await page.evaluate(()=>window._view._annotationManager._annotations.length);
+  const backdropCount = await page.evaluate(()=>window.messages.filter(m=>m.message?.event==='onBackdropTap').length);
+  await pen('mousePressed',300,170);
+  await pen('mouseReleased',300,170,0);
+  assert.equal(await page.evaluate(()=>window._view._tool.type),'pointer');
+  assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),grayCount);
+  assert.equal(await page.evaluate(()=>window.messages.filter(m=>m.message?.event==='onBackdropTap').length),backdropCount);
+  await page.evaluate(()=>{window.setReaderHighlightColor('#a28ae5');window.setPenEraser(true,'native',true);});
+  await pen('mousePressed',word[0].x,word[0].y);
+  await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);
+  await pen('mouseMoved',word[1].x,word[1].y);
+  await pen('mouseReleased',word[1].x,word[1].y,0);
+  await page.evaluate(()=>window.setPenEraser(false,'native',false));
+  await page.waitForFunction(n=>window._view._annotationManager._annotations.length===n+1,grayCount);
+  assert.ok(await page.evaluate(()=>window._view._annotationManager._annotations.some(a=>a.type==='highlight' && a.color==='#a28ae5')));
+  console.log('PASS gray pen is a pointer and a native barrel drag highlights without opening the toolbar');
+
+  await page.evaluate(()=>{window._view._view._booxReader.closePalette();window.setPenEraser(true,'native',true);});
+  const sinceTap = await page.evaluate(()=>window.messages.length);
+  await pen('mousePressed',word[0].x+3,word[0].y);
+  await pen('mouseReleased',word[0].x+3,word[0].y,0);
+  await page.waitForFunction(begin=>window.messages.slice(begin).some(m=>
+    m.message?.event==='onSetAnnotationPopup' && m.message.params?.annotation?.type==='highlight'), sinceTap);
+  assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),grayCount+1);
+  await page.evaluate(async()=>{
+    window.setPenEraser(false,'native',false);
+    window.dismissReaderSelection();
+    const reader=window._view._view._booxReader;
+    await reader.addBookmark(reader.bookmarkPageIndex());
+  });
+  const flag = page.frameLocator('#view iframe').locator('.motero-bookmark-indicator');
+  await flag.waitFor({state:'visible'});
+  const bounds = await flag.boundingBox();
+  await page.evaluate(()=>window.setPenEraser(true,'native',true));
+  await pen('mousePressed',bounds.x+bounds.width/2,bounds.y+8);
+  await pen('mouseReleased',bounds.x+bounds.width/2,bounds.y+8,0);
+  const swatch = page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon button[data-color="#5fb236"]');
+  await swatch.waitFor({state:'visible'});
+  await page.waitForFunction(() => {
+    const doc = window._view._view._iframeWindow.document;
+    const button = doc.querySelector('.motero-bookmark-ribbon button[data-color="#5fb236"]');
+    if (!button) return false;
+    const rect = button.getBoundingClientRect();
+    return button.contains(doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  });
+  await page.evaluate(()=>window.setPenEraser(false,'native',false));
+  const colorBox = await swatch.boundingBox();
+  await pen('mousePressed',colorBox.x+colorBox.width/2,colorBox.y+colorBox.height/2);
+  await pen('mouseReleased',colorBox.x+colorBox.width/2,colorBox.y+colorBox.height/2,0);
+  await page.waitForFunction(()=>window._view._annotationManager._annotations.some(a=>a.type==='note' && a.color==='#5fb236'));
+  console.log('PASS barrel tap opens the existing PDF highlight or bookmark; plain pen tap selects a swatch');
+
+  const pdfTool = () => page.evaluate(()=>window._view._view.action?.type);
+  for (const [base, swapped] of [['ink','erase'],['eraser','ink']]) {
+    const restored = base==='eraser' ? 'erase' : 'ink';
+    await page.evaluate(tool=>{
+      window._view._view._booxReader.closePalette();
+      window.setTool({type:tool,color:'#000000',size:2});
+      window.setPenEraser(true,'native',true);
+    },base);
+    await pen('mousePressed',400,370);
+    assert.equal(await pdfTool(),swapped,base+' uses the opposite tool on the first contact sample');
+    await pen('mouseReleased',400,370,0);
+    await page.evaluate(()=>window.setPenEraser(false,'native',false));
+    assert.equal(await page.evaluate(()=>window._view._tool.type),base);
+    await pen('mousePressed',420,395);
+    assert.equal(await pdfTool(),restored);
+    await page.evaluate(()=>window.setPenEraser(true,'native',true));
+    await pen('mouseMoved',430,405);
+    assert.equal(await pdfTool(),swapped,base+' can still switch during contact');
+    await page.evaluate(()=>window.setPenEraser(false,'native',false));
+    await pen('mouseMoved',445,420);
+    assert.equal(await pdfTool(),restored);
+    await pen('mouseReleased',445,420,0);
+  }
+  console.log('PASS explicit PDF ink and eraser invert before and during contact, then restore on release');
   assert.deepEqual(errors,[]);
   console.log('PASS hardware eraser restores the base tool; native edits use undo/redo; disabling the profile removes its presentation');
  } finally {if(browser)await browser.close();await new Promise(r=>server.close(r));}

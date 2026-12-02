@@ -1,10 +1,11 @@
 // Portable Android input ownership. No stroke/document data is logged or stored.
 // Runs in capture before fitting, edge taps, selection and PDF.js touch handling.
 export class MobilePenInput {
-    constructor(win, { profile = {}, onTakeover = () => {}, onSignal = event => {}, onEraser = () => {}, onRoute = () => false, isReadingPen = () => false, isPenHighlighting = () => false } = {}) {
+    constructor(win, { profile = {}, onTakeover = () => {}, onSignal = event => {}, onEraser = () => {}, onRoute = () => false, isReadingPen = () => false, isDrawingPen = () => !isReadingPen(), isPenHighlighting = () => false } = {}) {
         this.win = win; this.profile = profile; this.onTakeover = onTakeover;
         this.onSignal = onSignal; this.onEraser = onEraser; this.onRoute = onRoute; this.isReadingPen = isReadingPen;
         this.isPenHighlighting = isPenHighlighting;
+        this.isDrawingPen = isDrawingPen;
         this.contacts = new Set(); this.blocked = new Set(); this.owner = null;
         this.until = 0; this.eraser = false; this.button = false; this.physical = false;
         this.listeners = [];
@@ -17,7 +18,7 @@ export class MobilePenInput {
             this.syncReadingSelectionGuard();
         });
         for (const name of ['mousedown', 'click', 'contextmenu']) this.listen(name, event => {
-            if (!this.isReadingPen() || this.isControl(event)) return;
+            if (!(this.isReadingPen() || this.isPenHighlighting() || this.suppressPenTap) || this.isControl(event)) return;
             if (event.pointerType === 'pen' || this.guardsReadingSelection()
                     && (event.button !== 0 || event.sourceCapabilities?.firesTouchEvents)) this.stop(event);
         });
@@ -39,10 +40,11 @@ export class MobilePenInput {
     get busy() { return this.owner !== null || Date.now() < this.until; }
     stop(e) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); }
     isControl(event) {
-        return event.target?.closest?.('.boox-highlight-palette, .boox-manual-crop, .motero-bookmark-picker, .motero-reading-progress, button, input, select, [role=toolbar]');
+        const selector = '.boox-highlight-palette, .boox-manual-crop, .motero-bookmark-picker, .motero-reading-progress, button, input, select, [role=toolbar]';
+        return event.composedPath?.().some(target => target.matches?.(selector)) || event.target?.closest?.(selector);
     }
     guardsReadingSelection() {
-        return this.isReadingPen() && ![...this.contacts].some(id => !this.blocked.has(id))
+        return ![...this.contacts].some(id => !this.blocked.has(id))
             && (this.neutralContact != null || this.isPenHighlighting());
     }
     clearNativeReadingSelection() {
@@ -56,20 +58,25 @@ export class MobilePenInput {
     }
     route(e) {
         if (!this.onRoute(e)) return false;
-        if (e.type === 'pointerdown') this.neutralContact = e.pointerId;
-        else if (e.type === 'pointerup' || e.type === 'pointercancel') this.neutralContact = null;
+        if (e.type === 'pointerdown' || e.type === 'pointermove') this.neutralContact = e.pointerId;
+        else if (e.type === 'pointerup' || e.type === 'pointercancel') {
+            this.neutralContact = null;
+            this.suppressPenTap = true;
+        }
         this.syncReadingSelectionGuard();
         return true;
     }
     pointer(e) {
         const down = e.type === 'pointerdown', up = e.type === 'pointerup' || e.type === 'pointercancel';
+        if (down) this.suppressPenTap = false;
         const control = this.isControl(e);
         if (control && (e.pointerType !== 'pen' || down || this.owner === null)) return;
         if (e.pointerType === 'pen') {
+            if (down && this.pendingRelease) this.finishRelease(this.pendingRelease.event);
             this.onSignal(e);
             const epoch = this.penEpoch = (this.penEpoch || 0) + 1;
             const physical = e.button === 5 || !!(e.buttons & 32);
-            if (down && (!this.isReadingPen() || physical)) {
+            if (down && (this.isDrawingPen() || this.isPenHighlighting())) {
                 // A new drawing contact recovers a lost release from the last pen.
                 this.onTakeover();
                 this.owner = e.pointerId;
@@ -79,14 +86,19 @@ export class MobilePenInput {
                 if (this.owner !== null) this.until = Date.now() + 300;
                 this.owner = null;
                 const cancelled = e.type === 'pointercancel';
-                const buttonStillHeld = !cancelled && !!(e.buttons & (this.profile.buttonMask === 4 ? 4 : 2));
-                this.button = buttonStillHeld;
+                // Keep the contact's effective tool through its last sample.
+                // Some pen drivers clear all button bits on tip-up.
+                if (cancelled) this.button = false;
                 this.physical = false;
                 if (cancelled) this.toggle = false;
-                this.pendingRelease = { event: e, epoch };
+                const held = !cancelled && !!(e.buttons & (this.profile.buttonMask === 4 ? 4 : 2));
+                this.pendingRelease = { event: e, epoch, held };
                 // Keep a fallback for a release that never reaches the view.
                 this.win.setTimeout(() => this.finishRelease(e), 0);
-                if (this.route(e)) this.stop(e);
+                if (this.route(e)) {
+                    this.finishControlRelease(e);
+                    this.stop(e);
+                }
                 return;
             }
             const button = !!(e.buttons & (this.profile.buttonMask === 4 ? 4 : 2));
@@ -96,7 +108,7 @@ export class MobilePenInput {
             else this.toggle = false;
             this.button = button; this.physical = physical;
             this.setEraser(physical || !!this.toggle || (this.profile.eraserButtonMode !== 'toggle' && button), physical);
-            if (down && !this.isReadingPen() || this.isReadingPen() && this.isPenHighlighting()
+            if (down && this.isDrawingPen() || this.isPenHighlighting()
                     && (down || e.type === 'pointermove' && (e.buttons & 1 || e.pressure > 0))) {
                 this.owner = e.pointerId;
                 for (const id of this.contacts) this.blocked.add(id);
@@ -115,13 +127,14 @@ export class MobilePenInput {
     touch(e) {
         // Suppress a palm through its release; new fingers work normally afterwards.
         const stylusTouch = [...(e.changedTouches || [])].some(touch => touch.touchType === 'stylus');
-        if (this.busy || this.blocked.size || stylusTouch && this.isReadingPen()) this.stop(e);
+        if (this.busy || this.blocked.size || stylusTouch && (this.isReadingPen() || this.isPenHighlighting() || this.neutralContact != null)) this.stop(e);
     }
     finishRelease(event) {
         const release = this.pendingRelease;
         if (release?.event !== event) return;
         this.pendingRelease = null;
         if (this.owner !== null || release.epoch !== this.penEpoch) return;
+        this.button = release.held;
         this.setEraser(!!this.toggle || (this.profile.eraserButtonMode !== 'toggle' && this.button));
     }
     finishControlRelease(event) {
@@ -160,46 +173,61 @@ export class MobilePenInput {
         this.penEpoch = (this.penEpoch || 0) + 1;
         this.pendingRelease = null;
         this.owner = null; this.contacts.clear(); this.blocked.clear(); this.until = 0;
-        this.button = false; this.toggle = false; this.physical = false; this.neutralContact = null; this.setEraser(false);
+        this.button = false; this.toggle = false; this.physical = false; this.neutralContact = null; this.suppressPenTap = false; this.setEraser(false);
         this.syncReadingSelectionGuard();
     }
     destroy() { this.reset(); for (const [target,name,fn] of this.listeners) target.removeEventListener(name,fn,true); this.listeners = []; this.style?.remove(); }
 }
 
-/** Route stylus contact in toolbar pointer mode before the reader's tap handlers. */
+/** Route passive and barrel-button contacts before document tap handlers. */
 export function routeReadingPen(view, event) {
     const options = view._options;
     const gesture = view._directHighlight?.gesture;
+    const armed = options.isPenHighlighting?.();
     if (event.type === 'pointerdown') {
         view._readingPen = null;
-        if (!options.isReadingPen?.()) return false;
-        view._readingPen = { id: event.pointerId, last: null };
+        if (!options.isPointerPen?.()) return false;
+        view._readingPen = { id: event.pointerId, consumed: options.isReadingPen?.(), start: null, last: null, moved: false };
     }
     const contact = view._readingPen;
     if (!contact || contact.id !== event.pointerId) return false;
-    if (event.type === 'pointercancel' || !options.isReadingPen?.()) {
+    if (event.type === 'pointercancel' || !options.isPointerPen?.()) {
         gesture?.interrupted(event);
         view._readingPen = null;
-        return true;
+        return contact.consumed;
     }
-    const armed = options.isPenHighlighting?.();
     if (event.type === 'pointerup') {
-        if (contact.last) gesture?.up(armed ? event : contact.last);
+        if (contact.start && !contact.moved && event.timeStamp - contact.start.timeStamp < 350
+                && Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) <= 8) {
+            gesture?.reset();
+            view._handleBarrelTap?.(event);
+        }
+        else if (contact.last) {
+            gesture?.up(armed ? event : contact.last);
+        }
         view._readingPen = null;
-    } else if (event.type === 'pointermove' || event.type === 'pointerdown') {
+    }
+    else if (event.type === 'pointermove' || event.type === 'pointerdown') {
         if (armed) {
             if (!contact.last) {
+                if (!contact.consumed && event.type === 'pointermove') view._penInput?.onTakeover();
+                contact.consumed = true;
+                contact.start = event;
+                contact.moved = false;
                 gesture?.reset();
-                // Use the coordinate at the press edge. Earlier neutral
-                // movement must not become part of the annotation.
                 gesture?.down(event, true);
             }
-            else gesture?.move(event);
+            else {
+                contact.moved ||= Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) > 8;
+                gesture?.move(event);
+            }
             contact.last = event;
-        } else if (contact.last) {
-            gesture?.up(contact.last);
+        }
+        else if (contact.last) {
+            if (contact.moved) gesture?.up(contact.last);
+            else gesture?.reset();
             contact.last = null;
         }
     }
-    return true;
+    return contact.consumed;
 }

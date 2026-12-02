@@ -60,6 +60,7 @@ export type NavLocation = {
 	href?: string;
 	scrollCoords?: [number, number];
 	scrollYPercent?: number;
+	cfiElementOffset?: number;
 };
 
 export type Position = PDFPosition | Selector | SDTPosition;
@@ -131,6 +132,8 @@ export type EPUBProgressMarker = {
 
 export type ViewStats = {
     epubProgressMarkers?: EPUBProgressMarker[];
+    epubScreenPageIndex?: number;
+    epubScreenPageCount?: number;
 	pageIndex?: number;
 	pageLabel?: string;
 	pagesCount?: number;

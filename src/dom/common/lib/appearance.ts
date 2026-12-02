@@ -7,6 +7,8 @@ export interface ReflowableAppearance {
 	textScale?: number;
     margins?: number;
     verticalMargins?: number;
+    topMargin?: number;
+    bottomMargin?: number;
     fontFamily?: string;
     textAlignment?: string;
     fontBoldness?: number;

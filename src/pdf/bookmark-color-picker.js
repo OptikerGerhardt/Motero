@@ -69,6 +69,16 @@ export class BookmarkColorPicker {
         return true;
     }
 
+    openFlag(event, index) {
+        const annotation = this.reader.findBookmark(index);
+        if (!annotation || this.press) return false;
+        const press = { id: event.pointerId, x: event.clientX, y: event.clientY, index, annotationID: annotation.id };
+        this.press = press;
+        this.open(press);
+        this.press = null;
+        return !!this.isOpen;
+    }
+
     open(press) {
         const { reader, win, doc } = this;
         const view = reader.view;
@@ -84,9 +94,10 @@ export class BookmarkColorPicker {
         reader.closePalette();
         const bounds = reader.viewer.container.getBoundingClientRect();
         const insets = view._options.indicatorInsets || {};
-        const { left, top } = reader.indicators.anchor(press.index)
-            || bookmarkFrameAnchor(bounds, bounds, insets);
-        const height = Math.min(COLORS.length * 44 + 24, bounds.bottom - top - Math.max(12, insets.bottom || 0));
+        const anchor = reader.indicators.anchor(press.index) || bookmarkFrameAnchor(bounds);
+        const { left, top } = anchor;
+        const right = left + (anchor.width ?? BOOKMARK_FLAG_WIDTH);
+        const height = Math.min(COLORS.length * 34 + 20, bounds.bottom - top - Math.max(12, insets.bottom || 0));
         if (height < 66) return;
         const instant = !!view._options.deviceProfile?.eReader
             || win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -106,7 +117,7 @@ export class BookmarkColorPicker {
             if (value) flag.style.setProperty(name, value);
         }
         flag.style.setProperty('--flag-top', top + 'px');
-        flag.style.setProperty('--flag-left', left + 'px');
+        flag.style.setProperty('--flag-left', (right - BOOKMARK_FLAG_WIDTH) + 'px');
         flag.style.setProperty('--flag-width', BOOKMARK_FLAG_WIDTH + 'px');
         flag.style.setProperty('--flag-collapsed-height', BOOKMARK_FLAG_HEIGHT + 'px');
         flag.style.setProperty('--flag-height', height + 'px');
@@ -157,10 +168,19 @@ export class BookmarkColorPicker {
             if (!this.isOpen || !freshPress && event.detail !== 0) return;
             if (choice) {
                 const { color } = choice.dataset;
-                reader.addBookmark(press.index, { color, id: press.annotationID }).then(id => {
+                flag.style.setProperty('--flag-color', color);
+                swatches.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+                choice.setAttribute('aria-pressed', 'true');
+                const save = reader.addBookmark(press.index, { color, id: press.annotationID }).then(id => {
                     if (id) view._options.onBookmarkColorChosen?.(id, color);
                 }).catch(console.error);
-                this.dismiss(true);
+                if (instant) {
+                    flag.removeAttribute('data-expanded');
+                    void save.then(() => {
+                        if (this.layer === layer) this.dismiss();
+                    });
+                }
+                else this.dismiss(true);
             }
             else if (event.target === layer) this.dismiss(true);
         });
