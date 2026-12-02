@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 1,
-  "token": "aad40bd5-8a65-45a0-9578-9f003b096b12",
-  "acquiredAt": "2026-12-02T16:47:20Z",
-  "expiresAt": "2026-12-02T16:48:32Z",
-  "action": "verify Beta 342 browser checks",
+  "token": "0d5d5ac6-63d3-4828-8e77-20b299b7a4bd",
+  "acquiredAt": "2026-12-02T16:51:42Z",
+  "expiresAt": "2026-12-02T17:21:42Z",
+  "action": "review EPUB history compatibility",
   "target": "PR #92 and PR #93",
-  "state": "released"
+  "state": "active"
 }
