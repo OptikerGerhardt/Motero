@@ -3,7 +3,7 @@
   "worker": 1,
   "token": "1869951f-7cf3-4e55-9e55-9082676fe4a4",
   "acquiredAt": "2026-12-02T15:05:31Z",
-  "expiresAt": "2026-12-02T15:35:31Z",
+  "expiresAt": "2026-12-02T15:51:55Z",
   "action": "implement Beta 341 follow-up",
   "target": "feature/beta-341-device-followup and feature/beta-341-reader-followup",
   "state": "active"
