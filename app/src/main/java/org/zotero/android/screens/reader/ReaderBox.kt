@@ -222,20 +222,36 @@ internal fun ReaderBox(
 private val ScrubberBottomClearance = 80.dp
 
 // Keep the navigation-history overlay independently testable without mounting
-// a real WebView or Hilt reader. This preserves the existing PDF policy.
+// a real WebView or Hilt reader. PDF and EPUB share the same history actions.
 @Composable
 internal fun BoxScope.ReaderDocumentHistoryControls(
     viewState: ReaderViewState,
     onBack: () -> Unit,
     onForward: () -> Unit,
 ) {
-    if (!viewState.isScrubberVisible() || viewState.showCreationToolbar) return
+    val clearance = when (viewState.fileType) {
+        ReaderFileType.PDF -> {
+            if (!viewState.isScrubberVisible() || viewState.showCreationToolbar) return
+            ScrubberBottomClearance
+        }
+        ReaderFileType.EPUB -> {
+            if (viewState.isReaderLoading || viewState.rendererFailed || viewState.showSideBar
+                || viewState.manualCropOpen) return
+            // The EPUB dock has a 60 dp row with 12 dp padding on each side.
+            // Keep the arrows above it and above the persistent progress footer
+            // even when the ordinary reader chrome is hidden.
+            if (!viewState.isTopBarVisible) 48.dp
+            else if (viewState.showCreationToolbar && viewState.pdfToolOptionsVisible) 140.dp
+            else 92.dp
+        }
+        else -> return
+    }
     ReaderPageHistoryBackArrow(
         visible = viewState.canNavigateBack,
         onClick = onBack,
         modifier = Modifier.align(Alignment.BottomStart)
             .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-            .padding(start = 16.dp, bottom = ScrubberBottomClearance)
+            .padding(start = 16.dp, bottom = clearance)
             .testTag("reader-history-back"),
     )
     ReaderPageHistoryForwardArrow(
@@ -243,7 +259,7 @@ internal fun BoxScope.ReaderDocumentHistoryControls(
         onClick = onForward,
         modifier = Modifier.align(Alignment.BottomEnd)
             .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-            .padding(end = 16.dp, bottom = ScrubberBottomClearance)
+            .padding(end = 16.dp, bottom = clearance)
             .testTag("reader-history-forward"),
     )
 }
