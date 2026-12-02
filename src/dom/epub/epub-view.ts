@@ -1134,6 +1134,21 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		if (!href) {
 			return;
 		}
+        // Android exposes the existing history through the native reader.
+        // Capture the actual link before switching sections or scrolling.
+        // Ordinary scroll history is time-grouped and can discard this source.
+        // Only a followed link creates this history entry, never a preview.
+        if (this._options.platform === 'android' && this._getHrefTarget(href, true)) {
+            const range = this._chapterMarkerRange(link);
+            const cfi = range && this.getCFI(range)?.toString();
+            const from = cfi ? { pageNumber: cfi } : this._getHistoryLocation();
+            if (from) {
+                this._onManualNavigation();
+                this._history.saveNavigation(from, { href });
+                this.navigate({ href }, { skipHistory: true, behavior: 'auto' });
+                return;
+            }
+        }
 		this.navigate({ href });
 	}
 
