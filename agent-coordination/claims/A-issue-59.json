@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 1,
-  "token": "1869951f-7cf3-4e55-9e55-9082676fe4a4",
-  "acquiredAt": "2026-12-02T15:05:31Z",
-  "expiresAt": "2026-12-02T15:35:48Z",
-  "action": "implement Beta 341 follow-up",
-  "target": "feature/beta-341-device-followup and feature/beta-341-reader-followup",
-  "state": "released"
+  "token": "aad40bd5-8a65-45a0-9578-9f003b096b12",
+  "acquiredAt": "2026-12-02T16:47:20Z",
+  "expiresAt": "2026-12-02T17:17:20Z",
+  "action": "verify Beta 342 browser checks",
+  "target": "PR #92 and PR #93",
+  "state": "active"
 }
