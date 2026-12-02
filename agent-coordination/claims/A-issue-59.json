@@ -1,1 +1,10 @@
-{"protocol": 1, "worker": 1, "token": "04f66865-89ae-4e14-ae33-129689c860d8", "acquiredAt": "2026-11-29T22:12:41.401655+00:00", "expiresAt": "2026-11-29T22:42:41.401655+00:00", "action": "implement", "target": "feature/beta-338-device-feedback", "state": "released"}
+{
+  "protocol": 1,
+  "worker": 1,
+  "token": "1869951f-7cf3-4e55-9e55-9082676fe4a4",
+  "acquiredAt": "2026-12-02T15:05:31Z",
+  "expiresAt": "2026-12-02T15:35:31Z",
+  "action": "implement Beta 341 follow-up",
+  "target": "feature/beta-341-device-followup and feature/beta-341-reader-followup",
+  "state": "active"
+}
