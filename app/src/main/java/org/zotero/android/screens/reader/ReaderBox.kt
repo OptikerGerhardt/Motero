@@ -193,13 +193,17 @@ internal fun ReaderBox(
                     org.zotero.android.screens.reader.toolbar.ReaderEpubAnnotationDock(viewModel, viewState)
                 }
             }
-            if (viewState.fileType == ReaderFileType.EPUB && !viewState.showSideBar) {
+            if (viewState.fileType == ReaderFileType.EPUB && !viewState.showSideBar &&
+                !viewState.isReaderLoading && !viewState.rendererFailed
+            ) {
+                val expandedTools = viewState.isTopBarVisible && viewState.showCreationToolbar && viewState.pdfToolOptionsVisible
+                val clearance = ScrubberBottomClearance + if (expandedTools) 48.dp else 0.dp
                 ReaderPageHistoryBackArrow(
                     visible = viewState.canNavigateBack,
                     onClick = viewModel::navigatePageHistoryBack,
                     modifier = Modifier.align(Alignment.BottomStart)
                         .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                        .padding(start = 16.dp, bottom = ScrubberBottomClearance),
+                        .padding(start = 16.dp, bottom = clearance),
                 )
             }
             if (viewState.manualCropOpen) Box(Modifier.fillMaxSize().windowInsetsPadding(cropInsets)) { ReaderCropControls(viewModel, viewState,
