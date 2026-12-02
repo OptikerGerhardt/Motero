@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.zotero.android.screens.reader.data.ReaderFileType
 import org.zotero.android.screens.reader.scrubber.ReaderPageHistoryArrowButton
@@ -198,7 +200,6 @@ internal fun ReaderBox(
                 leftInset = cropInsets.getLeft(density, LocalLayoutDirection.current).toDouble() / density.density,
                 rightInset = cropInsets.getRight(density, LocalLayoutDirection.current).toDouble() / density.density) }
             if (viewState.fileType == ReaderFileType.PDF && !viewState.manualCropOpen) {
-                val isScrubberVisible = viewState.isScrubberVisible() && !viewState.showCreationToolbar
                 androidx.compose.animation.AnimatedVisibility(
                     visible = viewState.isScrubberVisible() && !(isOverlayMode && viewState.showSideBar),
                     enter = slideInVertically(tween(220)) { it } + fadeIn(tween(160)),
@@ -207,32 +208,62 @@ internal fun ReaderBox(
                 ) {
                     org.zotero.android.screens.reader.toolbar.ReaderPdfBottomDock(viewModel, viewState, scrubberViewModel)
                 }
-                if (isScrubberVisible) {
-                    ReaderPageHistoryBackArrow(
-                        visible = viewState.canNavigateBack,
-                        onClick = { viewModel.navigatePageHistoryBack() },
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                            .padding(start = 16.dp, bottom = ScrubberBottomClearance),
-                    )
-                    ReaderPageHistoryForwardArrow(
-                        visible = viewState.canNavigateForward,
-                        onClick = { viewModel.navigatePageHistoryForward() },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                            .padding(end = 16.dp, bottom = ScrubberBottomClearance),
-                    )
-                }
+
             }
+            ReaderDocumentHistoryControls(
+                viewState = viewState,
+                onBack = viewModel::navigatePageHistoryBack,
+                onForward = viewModel::navigatePageHistoryForward,
+            )
         }
-
-
     }
 }
 
 private val ScrubberBottomClearance = 80.dp
+
+// Keep the navigation-history overlay independently testable without mounting
+// a real WebView or Hilt reader. PDF and EPUB share the same history actions.
+@Composable
+internal fun BoxScope.ReaderDocumentHistoryControls(
+    viewState: ReaderViewState,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+) {
+    val clearance = when (viewState.fileType) {
+        ReaderFileType.PDF -> {
+            if (!viewState.isScrubberVisible() || viewState.showCreationToolbar) return
+            ScrubberBottomClearance
+        }
+        ReaderFileType.EPUB -> {
+            if (viewState.isReaderLoading || viewState.rendererFailed || viewState.showSideBar
+                || viewState.manualCropOpen) return
+            // The EPUB dock has a 60 dp row with 12 dp padding on each side.
+            // Keep the arrows above it and above the persistent progress footer
+            // even when the ordinary reader chrome is hidden.
+            if (!viewState.isTopBarVisible) 48.dp
+            else if (viewState.showCreationToolbar && viewState.pdfToolOptionsVisible) 140.dp
+            else 92.dp
+        }
+        else -> return
+    }
+    ReaderPageHistoryBackArrow(
+        visible = viewState.canNavigateBack,
+        onClick = onBack,
+        modifier = Modifier.align(Alignment.BottomStart)
+            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+            .padding(start = 16.dp, bottom = clearance)
+            .testTag("reader-history-back"),
+    )
+    ReaderPageHistoryForwardArrow(
+        visible = viewState.canNavigateForward,
+        onClick = onForward,
+        modifier = Modifier.align(Alignment.BottomEnd)
+            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+            .padding(end = 16.dp, bottom = clearance)
+            .testTag("reader-history-forward"),
+    )
+}
+
 
 @Composable
 private fun ReaderPageHistoryBackArrow(
