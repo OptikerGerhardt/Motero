@@ -245,8 +245,10 @@ export default class Page {
 			scale: round((viewRect[2] - viewRect[0]) / NOTE_ICON_SIZE),
 			color: annotation.color,
             bookmark: isReaderBookmark(annotation),
-            cornerBookmark,
-            opacity: isReaderBookmark(annotation) ? 0.7 : 1
+            cornerBookmark: cornerBookmark && this._layer._options?.platform === 'android',
+            annotationID: annotation.id,
+            flagHeight: viewRect[3] - viewRect[1],
+            opacity: cornerBookmark && this._layer._options?.platform !== 'android' ? 0.7 : 1
 		});
 	}
 
@@ -783,12 +785,13 @@ export default class Page {
 			g.setAttribute('opacity', item.opacity);
 		}
         if (item.bookmark) {
-            if (this._layer._options?.platform === 'android' && item.cornerBookmark) g.setAttribute('data-reader-bookmark', 'true');
+            if (item.cornerBookmark) g.setAttribute('data-reader-bookmark', item.annotationID);
             const path = doc.createElementNS(SVG_NS, 'path');
             path.setAttribute('d', BOOKMARK_FLAG_PATH);
             path.setAttribute('fill', item.color);
             // Note coordinates use a 22-point box; the flag uses a 24-unit viewBox.
-            path.setAttribute('transform', `scale(${NOTE_ICON_SIZE / 24})`);
+            const heightScale = item.cornerBookmark ? item.flagHeight / item.scale / 16 : NOTE_ICON_SIZE / 24;
+            path.setAttribute('transform', `scale(${NOTE_ICON_SIZE / 24} ${heightScale})`);
             g.append(path);
             return g;
         }

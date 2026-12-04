@@ -133,11 +133,12 @@ export class PDFBooxReader {
 			return true;
 		}
 		if (view._readOnly) return false;
+        const flagPage = this.indicators.pageAtFlag(event.clientX, event.clientY);
 		let bounds = this.viewer.container.getBoundingClientRect();
         // Include the inset flag on short landscape viewports as well as
         // the original upper-right shortcut region.
-		if (!readerBookmarkCorner(bounds, view._options.indicatorInsets, event.clientX, event.clientY)) return false;
-		this.addBookmark(this.bookmarkPageIndex()).catch(console.error);
+		if (flagPage == null && !readerBookmarkCorner(bounds, view._options.indicatorInsets, event.clientX, event.clientY)) return false;
+		this.addBookmark(flagPage ?? this.bookmarkPageIndex()).catch(console.error);
 		return true;
 	}
 
