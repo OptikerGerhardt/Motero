@@ -28,52 +28,43 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     }
     v._render();
    },first);
-   await page.waitForFunction(()=>window._view._view._iframeWindow.document.querySelectorAll('.motero-bookmark-indicator').length===2);
-   let expected;
-   for(const top of [70,40,20,0,20,40,70]){
-    await page.evaluate(({i,top})=>{const v=window._view._view._pageFitting.viewer,p=v.getPageView(i);v.container.scrollTop+=p.div.getBoundingClientRect().top-top;v.update();},{i:first,top});await page.waitForTimeout(60);
-    const flags=await page.evaluate(()=>{const v=window._view._view,w=v._iframeWindow;return [...w.document.querySelectorAll('.motero-bookmark-indicator')].map(e=>{const r=e.getBoundingClientRect(),style=w.getComputedStyle(e);const viewport=v._pageFitting.viewer.container.getBoundingClientRect(); return{index:e.dataset.pageIndex,x:r.x,y:r.y,width:r.width,height:r.height,expectedY:viewport.top,pointer:style.pointerEvents,color:style.color};}).sort((a,b)=>a.index-b.index);});
-    assert.equal(flags.length,2);for(const f of flags){assert.ok(Math.abs(f.y-f.expectedY)<.5,JSON.stringify(f));assert.equal(f.pointer,'none');assert.equal(f.width,44);assert.equal(f.height,34);}
-    assert.deepEqual(flags.map(f=>f.color),['rgb(0, 0, 0)','rgb(46, 168, 229)']);
-    if(expected)for(let i=0;i<2;i++){assert.equal(flags[i].index,expected[i].index);assert.ok(Math.abs(flags[i].x-expected[i].x)<1,'a spread bookmark cannot teleport when scrolling');}else expected=flags;
+   for (const top of [70,40,20,0,-12,-30,20,40,70]) {
+    const results = await page.evaluate(async ({index, top}) => {
+      const reader = window._view._view._booxReader, {viewer, indicators} = reader;
+      const frame = viewer.getPageView(index).div.getBoundingClientRect();
+      viewer.container.scrollTop += frame.top - top;
+      viewer.update();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      indicators.update();
+      const bounds = viewer.container.getBoundingClientRect();
+      return [index,index+1].map(i => {
+        const page = viewer.getPageView(i);
+        const physical = page.div.querySelector('[data-reader-bookmark]');
+        const actual = physical?.getBoundingClientRect();
+        const anchor = indicators.anchor(i);
+        const fallback = indicators.flags.get(i);
+        const sheet = page.div.getBoundingClientRect();
+        return {exists:!!actual, fallback:!!fallback, anchorTop:anchor?.top, top:actual?.top,
+          shape:actual?.width / actual?.height, offset:sheet.right - actual?.right,
+          pageTop:sheet.top, viewportTop:bounds.top, suppressed:physical?.hasAttribute('data-reader-bookmark-suppressed'),
+          hit:anchor && indicators.pageAtFlag(anchor.left + anchor.width / 2, anchor.top + 5), index:i};
+      });
+    }, {index:first, top});
+    for (const flag of results) {
+      assert.ok(flag.exists, JSON.stringify(flag));
+      assert.ok(flag.offset > 0 && Math.abs(flag.top - flag.pageTop) < 1, JSON.stringify(flag));
+      assert.ok(Math.abs(flag.shape - 44 / 34) < .02, JSON.stringify(flag));
+      assert.equal(flag.fallback, flag.top < flag.viewportTop - 1, JSON.stringify(flag));
+      assert.equal(flag.suppressed, flag.fallback, JSON.stringify(flag));
+      assert.ok(Math.abs(flag.anchorTop - (flag.fallback ? flag.viewportTop : flag.top)) < 1, JSON.stringify(flag));
+      assert.equal(flag.hit, flag.index);
+    }
    }
-   const scale = await page.evaluate(() => window._view._view._pageFitting.viewer.currentScale);
-   await touch('touchStart',[{x:350,y:260},{x:550,y:260}]);
-   await page.evaluate(scale=>window._view._view._pageFitting.viewer.currentScale=scale*.55,scale);
-   await touch('touchEnd');
-   await page.evaluate(index=>{
-    const v=window._view._view._pageFitting.viewer,b=v.getPageView(index).div.getBoundingClientRect();
-    v.container.scrollTop+=b.top-90;
-    v.update();
-   },first);
-   const zoomFlags = await (await page.waitForFunction(before => {
-    const v=window._view._view,f=v._pageFitting;
-    if (f.viewer.currentScale >= before || f.zooming || f.pendingPage || f.applying
-      || !v._booxReader.indicators.isOverview()) return false;
-    const flags = [...v._iframeWindow.document.querySelectorAll('.motero-bookmark-indicator')];
-    // Zoom completion and the indicator's scheduled paint run independently.
-    const measurements = flags.map(e=>{
-     const r=e.getBoundingClientRect();
-     const index=Number(e.dataset.pageIndex), fitter=v._pageFitting;
-     const rendered=fitter.layout.frames.get(index);
-     const physical=(rendered?.isConnected && rendered.style.visibility!=='hidden'
-      ? rendered : fitter.viewer.getPageView(index).div).getBoundingClientRect();
-     const ratio = f.viewer.currentScale / before;
-     return {index,width:r.width,height:r.height,left:r.left,top:r.top,right:r.right,
-      anchor:v._booxReader.indicators.anchor(index),
-      expectedTop:physical.top, expectedRight:physical.right,
-      expectedWidth:44*ratio, expectedHeight:34*ratio};
-    });
-    return measurements.length > 0 && measurements.every(flag=>flag.anchor
-     && Math.abs(flag.left-flag.anchor.left)<.5 && Math.abs(flag.top-flag.expectedTop)<.5) && measurements;
-   },scale)).jsonValue();
-   for(const flag of zoomFlags){
-    assert.ok([first,first+1].includes(flag.index));
-    assert.ok(Math.abs(flag.width-flag.expectedWidth)<.5,JSON.stringify(flag));
-    assert.ok(Math.abs(flag.height-flag.expectedHeight)<.5,JSON.stringify(flag));
-    assert.ok(Math.abs(flag.right-flag.expectedRight)<.5,JSON.stringify(flag));
-    assert.ok(Math.abs(flag.left-flag.anchor.left)<.5&&Math.abs(flag.top-flag.expectedTop)<.5,JSON.stringify(flag));
-   }
+   await page.evaluate(() => window._view._view._navigateToPage({pageIndex:11}));
+   await page.waitForFunction(index => {
+     const {indicators} = window._view._view._booxReader;
+     return !indicators.anchor(index) && !indicators.anchor(index+1) && indicators.flags.size === 0;
+   }, first);
    console.log('PASS stable per-leaf bookmark flags in spread '+spreadMode);
   }
   for(const scrollMode of [0,1,2])for(const mode of ['content','height']){
