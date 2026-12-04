@@ -18,7 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.zotero.android.screens.reader.ReaderViewState
 import org.zotero.android.screens.reader.data.EpubProgressMarker
 
 @RunWith(AndroidJUnit4::class)
@@ -32,9 +31,8 @@ class EpubProgressTrackInstrumentedTest {
         val opens = mutableListOf<Pair<Float, EpubProgressMarker?>>()
         compose.setContent {
             MaterialTheme {
-                EpubProgressTrack(
-                    state = ReaderViewState(epubPageIndex = 4, epubPageCount = 9,
-                        epubProgressMarkers = listOf(chapter, bookmark)),
+                ReaderProgressTrack(
+                    content = ReaderTrackContent(4, 9, listOf(chapter, bookmark)),
                     enabled = true,
                     modifier = Modifier.size(300.dp, 60.dp).testTag("epub-progress-track"),
                     onNavigate = { fraction, marker -> opens.add(fraction to marker) },
@@ -64,12 +62,11 @@ class EpubProgressTrackInstrumentedTest {
         val markerTaps = mutableListOf<EpubProgressMarker?>()
         compose.setContent {
             MaterialTheme {
-                EpubProgressTrack(
-                    state = ReaderViewState(epubScreenPageIndex = 50, epubScreenPageCount = 101,
-                        epubProgressMarkers = listOf(chapter)),
+                ReaderProgressTrack(
+                    content = ReaderTrackContent(50, 101, listOf(chapter), useScreenPages = true),
                     enabled = true,
                     modifier = Modifier.size(300.dp, 60.dp).testTag("epub-screen-pages"),
-                    onNavigateScreenPage = { pages.add(it) },
+                    onNavigatePage = { pages.add(it) },
                     onNavigate = { _, marker -> markerTaps.add(marker) },
                 )
             }
@@ -85,6 +82,36 @@ class EpubProgressTrackInstrumentedTest {
             assertTrue(markerTaps.isEmpty())
             assertEquals(1, pages.size)
             assertTrue(pages.single() in 70..85)
+        }
+    }
+
+    @Test
+    fun pdfTrackNavigatesOnTapAndCommitsOnlyOnceOnDragRelease() {
+        val pages = mutableListOf<Int>()
+        compose.setContent {
+            MaterialTheme {
+                ReaderProgressTrack(
+                    content = ReaderTrackContent(10, 101),
+                    enabled = true,
+                    modifier = Modifier.size(300.dp, 60.dp).testTag("pdf-progress-track"),
+                    onNavigatePage = { pages.add(it) },
+                    pdf = true,
+                )
+            }
+        }
+        val track = compose.onNodeWithTag("pdf-progress-track")
+        track.performTouchInput { click(center) }
+        compose.runOnIdle { assertEquals(listOf(50), pages) }
+        track.performTouchInput {
+            down(Offset(width * .55f, center.y))
+            moveTo(Offset(width * .68f, center.y))
+            moveTo(Offset(width * .9f, center.y))
+        }
+        compose.runOnIdle { assertEquals(listOf(50), pages) }
+        track.performTouchInput { up() }
+        compose.runOnIdle {
+            assertEquals(2, pages.size)
+            assertTrue(pages.last() in 90..96)
         }
     }
 

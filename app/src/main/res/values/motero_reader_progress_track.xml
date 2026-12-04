@@ -2,4 +2,9 @@
     <string name="reader_epub_previous_chapter">Earlier chapters</string>
     <string name="reader_epub_next_chapter">Later chapters</string>
     <string name="reader_neutral_highlight_color">Default highlight color</string>
+    <string name="reader_pdf_navigation">PDF navigation</string>
+    <string name="reader_pdf_navigation_previews">Page previews</string>
+    <string name="reader_pdf_navigation_track">Progress track</string>
+    <string name="reader_pdf_page_of_count">%1$d of %2$d</string>
+    <string name="reader_back_button">Back</string>
 </resources>

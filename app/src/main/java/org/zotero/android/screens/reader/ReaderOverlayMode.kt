@@ -1,6 +1,7 @@
 package org.zotero.android.screens.reader
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.zotero.android.architecture.ui.CustomLayoutSize
@@ -57,7 +59,9 @@ internal fun ReaderOverlayMode(
                 } else {
                     modifier = modifier.fillMaxWidth()
                 }
-                Box(modifier = modifier) {
+                Box(modifier = modifier.pointerInput(Unit) {
+                    detectTapGestures(onTap = {}, onLongPress = {}, onDoubleTap = {})
+                }) {
                     ReaderSidebar(
                         viewState = viewState,
                         viewModel = viewModel,

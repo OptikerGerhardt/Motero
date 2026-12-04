@@ -1,5 +1,6 @@
 package org.zotero.android.screens.reader
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -190,7 +192,10 @@ internal fun ReaderBox(
                     exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    org.zotero.android.screens.reader.toolbar.ReaderEpubAnnotationDock(viewModel, viewState)
+                    org.zotero.android.screens.reader.toolbar.ReaderEpubAnnotationDock(
+                        viewModel, viewState, visible = transition.targetState == EnterExitState.Visible,
+                        contentCanRefresh = transition.currentState != EnterExitState.Visible || !transition.isRunning,
+                    )
                 }
             }
             if (viewState.fileType == ReaderFileType.EPUB && !viewState.showSideBar &&
@@ -212,14 +217,17 @@ internal fun ReaderBox(
                 leftInset = cropInsets.getLeft(density, LocalLayoutDirection.current).toDouble() / density.density,
                 rightInset = cropInsets.getRight(density, LocalLayoutDirection.current).toDouble() / density.density) }
             if (viewState.fileType == ReaderFileType.PDF && !viewState.manualCropOpen) {
+                val profile by org.zotero.android.ereader.DeviceProfileStore.state.collectAsState()
+                val dockVisible = viewState.isScrubberVisible() &&
+                    (profile.pdfProgressTrack || !isOverlayMode || !viewState.showSideBar)
                 val isScrubberVisible = viewState.isScrubberVisible() && !viewState.showCreationToolbar
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = viewState.isScrubberVisible() && !(isOverlayMode && viewState.showSideBar),
+                    visible = dockVisible,
                     enter = slideInVertically(tween(220)) { it } + fadeIn(tween(160)),
                     exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    org.zotero.android.screens.reader.toolbar.ReaderPdfBottomDock(viewModel, viewState, scrubberViewModel)
+                    org.zotero.android.screens.reader.toolbar.ReaderPdfBottomDock(viewModel, viewState, scrubberViewModel, dockVisible)
                 }
                 if (isScrubberVisible) {
                     ReaderPageHistoryBackArrow(

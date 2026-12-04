@@ -16,4 +16,5 @@
     <string name="reader_widget_short_title">Kurztitel</string>
     <string name="reader_widget_save">Speichern</string>
     <string name="reader_widget_pdf_page">PDF-Seite %1$d</string>
+    <string name="reader_widget_epub_cover">Cover</string>
 </resources>

@@ -1,6 +1,14 @@
 # Änderungen
 
-## Nächste Beta nach Build 341
+## 1.1.11-beta.343 — Motero Beta
+
+- PDF-Lesezeichen hängen oben rechts an ihrer Seite. Wenn der Zuschnitt oder Scrollen das Fähnchen verdeckt, zeigt die Leseansicht ein Ersatzfähnchen für den sichtbaren Leseabschnitt. Die EPUB-Farbpalette gibt beim Öffnen alle Farbfelder frei (#53, #98).
+- Vertikal fortlaufende PDFs behalten beim Nachladen von Zuschnitten ihre gemeinsame Mittelachse. Der automatische Zuschnitt unterscheidet Randmarker von eingebetteten Akademie-Zitaten auf dünn gesetzten Seiten (#70, #101).
+- Unter „eReader Controls“ lässt sich für PDFs die Fortschrittsleiste anstelle der Seitenvorschau wählen. Die Seitenzählung bleibt sichtbar, und die Kapitelübersicht liegt darüber (#100).
+- Die EPUB-Fortschrittsanzeige hält das Sprungziel nach dem Ziehen und friert den Inhalt beim Ausblenden ein. Die obere Navigation erhält Vorrang vor den Dokumentgesten. Das Annotationsfenster übernimmt die gespeicherte Farbe nach einer Änderung über die schwebende Leiste (#94–#97).
+- Das Dokument-Widget kann das eingebettete EPUB-Cover zeigen. EPUB-Cover und PDF-Seiten füllen das Widget mit mittigem Zuschnitt. Startbildschirm-Verknüpfungen zeigen größere, ausgefüllte rote Jahresziffern (#84, #85, #99).
+
+## 1.1.11-beta.342 — Motero Beta
 
 - Bei grauem Stiftsymbol navigiert der Stift. Bei blauem Symbol ohne ausgewähltes Werkzeug bleibt der Dokumentkontakt passiv. Die gedrückte Taste markiert in beiden Modi in der Standardfarbe. Ein kurzer Tastentipp öffnet die vorhandene Markierung oder die Fähnchenpalette. Expliziter Stift und Radierer tauschen bei gehaltener Taste ab dem ersten Kontakt (#11, #47, #82).
 - Lesezeichen hängen am oberen Ansichtsrand mit 32 dp Abstand zur rechten Kante. In der PDF-Übersicht folgen sie der Größe und Kante ihrer Seite. Die kompaktere Palette färbt das Fähnchen beim Tippen vor dem Einrollen um (#53).

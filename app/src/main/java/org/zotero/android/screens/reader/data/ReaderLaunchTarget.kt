@@ -54,20 +54,14 @@ data class ReaderLaunchTarget(val accountId: Long, val groupId: Int?, val key: S
             val canvas = Canvas(bitmap)
             val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textAlign = Paint.Align.CENTER
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                textSize = 46f
-                strokeWidth = 3f
-                strokeJoin = Paint.Join.ROUND
+                typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+                textSize = 53f
+                color = Color.rgb(204, 41, 54)
             }
             val digitBounds = Rect().also { ink.getTextBounds("0123456789", 0, 10, it) }
             val centerCorrection = -(digitBounds.top + digitBounds.bottom) / 2f
             rows.split('\n').forEachIndexed { index, row ->
-                val baseline = 36f + index * 36f + centerCorrection
-                ink.style = Paint.Style.STROKE
-                ink.color = Color.BLACK
-                canvas.drawText(row, 54f, baseline, ink)
-                ink.style = Paint.Style.FILL
-                ink.color = Color.WHITE
+                val baseline = 35f + index * 38f + centerCorrection
                 canvas.drawText(row, 54f, baseline, ink)
             }
             IconCompat.createWithBitmap(bitmap)

@@ -17,4 +17,5 @@
     <string name="reader_widget_save">Save</string>
     <string name="reader_widget_config_class" translatable="false">org.zotero.android.screens.reader.widget.DocumentWidgetConfigActivity</string>
     <string name="reader_widget_pdf_page">PDF page %1$d</string>
+    <string name="reader_widget_epub_cover">Cover</string>
 </resources>

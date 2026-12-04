@@ -87,7 +87,7 @@ internal fun ReaderPageIndicatorLabel(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "${selectedPage + 1} of $pageCount",
+                    text = androidx.compose.ui.res.stringResource(org.zotero.android.R.string.reader_pdf_page_of_count, selectedPage + 1, pageCount),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
