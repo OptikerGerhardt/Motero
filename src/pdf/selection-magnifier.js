@@ -31,7 +31,7 @@ export class PDFSelectionMagnifier {
         const ratio = Math.min(2, this.win.devicePixelRatio || 1);
         this.canvas.width = Math.round(width * ratio); this.canvas.height = height * ratio;
         this.canvas.style.width = width + 'px'; this.canvas.style.height = height + 'px';
-        this.canvas.style.filter = this.win.getComputedStyle(source).filter;
+        const sourceFilter = this.win.getComputedStyle(source).filter;
         this.box.style.left = Math.max(8, Math.min(point.x - width / 2, this.win.innerWidth - width - 8)) + 'px';
         const top = point.y - height - 42;
         this.box.style.top = Math.max(8, Math.min(top >= 8 ? top : point.y + 42, this.win.innerHeight - height - 8)) + 'px';
@@ -39,21 +39,45 @@ export class PDFSelectionMagnifier {
         const x = point.x - cropWidth / 2, y = point.y - cropHeight / 2;
         ctx.scale(ratio,ratio); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,width,height);
         try {
+            ctx.filter = sourceFilter;
             ctx.drawImage(source,(x-rect.left)*source.width/rect.width,(y-rect.top)*source.height/rect.height,
                 cropWidth*source.width/rect.width,cropHeight*source.height/rect.height,0,0,width,height);
+            ctx.filter = 'none';
+            const scaleX = rect.width * zoom / page.viewport.width;
+            const scaleY = rect.height * zoom / page.viewport.height;
+            const originX = (rect.left - x) * zoom, originY = (rect.top - y) * zoom;
+            const paintRect = q => {
+                const left = originX + Math.min(q[0], q[2]) * scaleX;
+                const top = originY + Math.min(q[1], q[3]) * scaleY;
+                const w = Math.abs(q[2] - q[0]) * scaleX;
+                const h = Math.abs(q[3] - q[1]) * scaleY;
+                if (left < width && top < height && left + w > 0 && top + h > 0) ctx.fillRect(left, top, w, h);
+            };
+
+            const pageIndex = point.position.pageIndex;
+            const renderedPage = this.view.getPageByIndex(pageIndex);
+            const action = this.view.action;
+            const editingID = action?.type === 'updateAnnotationRange' ? action.annotation.id : null;
+            const marks = [];
+            for (const annotation of this.view._getPageAnnotations(pageIndex)) {
+                if (annotation.id === editingID) continue;
+                if (annotation.type === 'highlight') renderedPage?._pushHighlight(marks, annotation);
+                else if (annotation.type === 'underline') renderedPage?._pushUnderline(marks, annotation);
+            }
+            for (const mark of marks) {
+                ctx.fillStyle = mark.color;
+                ctx.globalAlpha = mark.opacity;
+                ctx.globalCompositeOperation = mark.blend === 'plus-lighter' ? 'lighter' : mark.blend || 'source-over';
+                paintRect(mark.rect);
+            }
+
             const color = point.color || this.view._tool.color;
+            ctx.globalCompositeOperation = 'source-over';
             ctx.fillStyle = /^#[\da-f]{6}$/i.test(color || '') ? color : '#ffd400';
             ctx.globalAlpha = .3;
             for (const range of point.ranges || this.view._selectionRanges) {
-                if (range.position?.pageIndex !== point.position.pageIndex) continue;
-                for (const r of range.position?.rects || []) {
-                    const q = page.viewport.convertToViewportRectangle(r);
-                    const left = rect.left + Math.min(q[0],q[2])*rect.width/page.viewport.width;
-                    const top = rect.top + Math.min(q[1],q[3])*rect.height/page.viewport.height;
-                    const w = Math.abs(q[2]-q[0])*rect.width/page.viewport.width;
-                    const h = Math.abs(q[3]-q[1])*rect.height/page.viewport.height;
-                    ctx.fillRect((left-x)*zoom,(top-y)*zoom,w*zoom,h*zoom);
-                }
+                if (range.position?.pageIndex !== pageIndex) continue;
+                for (const r of range.position?.rects || []) paintRect(page.viewport.convertToViewportRectangle(r));
             }
             ctx.globalAlpha = .55; ctx.strokeStyle = '#666'; ctx.lineWidth = 1;
             ctx.beginPath();ctx.moveTo(width/2,height/2-5);ctx.lineTo(width/2,height/2+5);ctx.stroke();

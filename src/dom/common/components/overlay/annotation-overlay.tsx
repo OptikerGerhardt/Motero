@@ -351,6 +351,7 @@ let HighlightOrUnderline: React.FC<HighlightOrUnderlineProps> = (props) => {
 		return (
 			<path
 				ref={pathRef}
+				data-loupe-mark=""
 				opacity="50%"
 				d={rects.map((rect) => {
 					let x = vert && underline ? rect.x + (rtl ? -3 : rect.width) : rect.x;
@@ -660,7 +661,7 @@ type SplitSelectionBorderProps = {
 
 // Paint nearby glyphs from their real EPUB positions without copying the book
 // into another DOM tree or changing the active selection.
-function paintResizeLoupe(canvas: HTMLCanvasElement, node: Text, offset: number, x: number, y: number) {
+function paintResizeLoupe(canvas: HTMLCanvasElement, node: Text, offset: number, x: number, y: number, overlay: SVGSVGElement | null) {
     const doc = node.ownerDocument, win = doc.defaultView!;
     const width = Math.min(144, win.innerWidth - 16), height = 72, zoom = 1.4;
     if (width <= 0 || !node.parentElement) return;
@@ -675,6 +676,25 @@ function paintResizeLoupe(canvas: HTMLCanvasElement, node: Text, offset: number,
     ctx.fillStyle = body === 'rgba(0, 0, 0, 0)' ? win.getComputedStyle(doc.documentElement).backgroundColor : body;
     if (ctx.fillStyle === 'rgba(0, 0, 0, 0)') ctx.fillStyle = style.color === 'rgb(0, 0, 0)' ? '#fff' : '#222';
     ctx.fillRect(0,0,width,height);
+    const left = x - width / (2 * zoom), viewportTop = y - height / (2 * zoom);
+    const right = x + width / (2 * zoom), bottom = y + height / (2 * zoom);
+    for (const path of overlay?.querySelectorAll<SVGPathElement>('[data-loupe-mark]') ?? []) {
+        const rect = path.getBoundingClientRect();
+        if (rect.left >= right || rect.right <= left || rect.top >= bottom || rect.bottom <= viewportTop) continue;
+        const matrix = path.getScreenCTM();
+        const data = path.getAttribute('d');
+        if (!matrix || !data) continue;
+        const markStyle = win.getComputedStyle(path);
+        if (markStyle.fill === 'none') continue;
+        ctx.save();
+        ctx.scale(zoom, zoom);
+        ctx.translate(-left, -viewportTop);
+        ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+        ctx.globalAlpha = parseFloat(markStyle.opacity);
+        ctx.fillStyle = markStyle.fill;
+        ctx.fill(new Path2D(data));
+        ctx.restore();
+    }
     ctx.fillStyle = style.color;
     ctx.font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize)*zoom}px ${style.fontFamily}`;
     ctx.textBaseline = 'middle';
@@ -801,10 +821,11 @@ const Resizer: React.FC<ResizerProps> = (props) => {
                     win.document.body.append(loupe.current);
                 }
                 const hit = node as Text, hitOffset = offset;
+                const overlay = event.currentTarget.closest('svg');
                 if (loupeFrame.current !== null) win.cancelAnimationFrame(loupeFrame.current);
                 loupeFrame.current = win.requestAnimationFrame(() => {
                     loupeFrame.current = null;
-                    if (loupe.current) paintResizeLoupe(loupe.current,hit,hitOffset,clientX,clientY);
+                    if (loupe.current) paintResizeLoupe(loupe.current,hit,hitOffset,clientX,clientY,overlay);
                 });
                 const caret = win.document.createRange();
                 caret.setStart(node,offset); caret.collapse(true);
