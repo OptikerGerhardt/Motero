@@ -7,6 +7,15 @@ import org.zotero.android.screens.reader.data.EpubProgressMarker
 import org.zotero.android.screens.reader.toolbar.epubTrackWindow
 
 class EpubTrackWindowTest {
+    @Test
+    fun pdfProjectionPlacesCurrentPageAtOneThirdAndPreservesBothEnds() {
+        val window = org.zotero.android.screens.reader.toolbar.EpubTrackWindow(0f, 1f, emptyList(), thirdAt = .6f)
+        assertEquals(1f / 3f, window.project(.6f), .00001f)
+        for (page in listOf(0f, .2f, .6f, .8f, 1f)) {
+            assertEquals(page, window.unproject(window.project(page)), .00001f)
+        }
+    }
+
     private fun heading(id: String, at: Float, root: String = id, depth: Int = 0, parent: String? = null) =
         EpubProgressMarker("chapter", "chapter.xhtml#$id", "Heading", at, null, id, parent, root, depth)
 
