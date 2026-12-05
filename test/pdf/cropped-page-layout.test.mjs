@@ -63,3 +63,18 @@ test('vertical continuous crop refinement preserves the viewport offset from the
     assert.ok(Math.abs((viewer.container.scrollLeft - axisAfter) - (31 - axisBefore)) < 1e-8);
     assert.ok(Math.abs(viewer.container.scrollTop - 30 - (layout.boxes[0].y - layout.boxes[0].top - verticalBefore)) < 1e-8);
 });
+
+test('continuous scrolling packs along the available cross axis', () => {
+    const pages = Array.from({length:5}, (_, index) => ({index, width:200, height:240}));
+    const viewport = {width:500, height:600, pack:true};
+    const vertical = layoutReadingPages(pages, {...viewport, mode:0});
+    assert.equal(vertical.boxes[0].y, vertical.boxes[1].y);
+    assert.ok(vertical.boxes[2].y > vertical.boxes[1].y);
+    const horizontal = layoutReadingPages(pages, {...viewport, mode:1});
+    assert.equal(horizontal.boxes[0].x, horizontal.boxes[1].x);
+    assert.ok(horizontal.boxes[2].x > horizontal.boxes[1].x);
+    assert.deepEqual(horizontal.boxes.map(box => box.index), [0,1,2,3,4]);
+    const spread = layoutReadingPages(pages, {...viewport, mode:1, spreadMode:1});
+    assert.equal(spread.boxes[0].y, spread.boxes[1].y);
+    assert.equal(spread.boxes[1].x - spread.boxes[0].x, 208);
+});

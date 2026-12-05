@@ -5,7 +5,7 @@ function setStyles(element, styles) {
 }
 // Keep the original full-size PDF coordinate plane. Only page positions and the
 // visible frame change; selection, annotation rectangles and PDF.js stay intact.
-export function layoutReadingPages(pages, { width, height, mode, gap = 8, spreadMode = 0, sidePadding = 0, pageGap = gap }) {
+export function layoutReadingPages(pages, { width, height, mode, gap = 8, spreadMode = 0, sidePadding = 0, pageGap = gap, pack = false }) {
     const units = [];
     for (let i = 0; i < pages.length;) {
         const indices = readingUnit(i, pages.length, spreadMode), group = indices.map(i => pages[i]);
@@ -13,9 +13,42 @@ export function layoutReadingPages(pages, { width, height, mode, gap = 8, spread
             height:Math.max(...group.map(p=>p.height))});
         i = indices.at(-1)+1;
     }
+    if (pack && mode === 1) {
+        const columns = [];
+        let column = {units:[], width:0, height:0};
+        for (const unit of units) {
+            if (column.units.length && column.height + pageGap + unit.height > height) {
+                columns.push(column);
+                column = {units:[], width:0, height:0};
+            }
+            column.height += unit.height + (column.units.length ? pageGap : 0);
+            column.width = Math.max(column.width, unit.width);
+            column.units.push(unit);
+        }
+        if (column.units.length) columns.push(column);
+
+        const totalHeight = Math.max(height, ...columns.map(column => column.height));
+        const boxes = [];
+        let x = Math.max(0, (width - (columns[0]?.width ?? width)) / 2);
+        for (const column of columns) {
+            let y = (totalHeight - column.height) / 2;
+            for (const unit of column.units) {
+                let left = x + (column.width - unit.width) / 2;
+                for (const page of unit.pages) {
+                    boxes.push({...page, x:left, y:y + (unit.height - page.height) / 2});
+                    left += page.width + gap;
+                }
+                y += unit.height + pageGap;
+            }
+            x += column.width + pageGap;
+        }
+        const trail = Math.max(0, (width - (columns.at(-1)?.width ?? width)) / 2);
+        return {boxes, width:Math.max(width, x - pageGap + trail), height:totalHeight};
+    }
+    const wrapRows = mode === 2 || (pack && mode === 0);
     const rows = []; let row = {pages:[],width:0,height:0};
     for (const unit of units) {
-        if (row.pages.length && (mode === 0 || mode === 2 && row.width + pageGap + unit.width > width)) {
+        if (row.pages.length && ((mode === 0 && !pack) || (wrapRows && row.width + pageGap + unit.width > width))) {
             rows.push(row); row = {pages:[],width:0,height:0};
         }
         if (row.pages.length) row.width += pageGap;
@@ -87,6 +120,7 @@ export class CroppedPageLayout {
         this.lastViewports = v._pages.map(page => page.viewport);
         this.rebuildCount = (this.rebuildCount || 0) + 1;
 		const previousBox = preservePosition && this.boxes?.[v.currentPageNumber - 1];
+        const pack = continuous && !this.fitting.columnLayout;
         const verticalContinuous = v.scrollMode === 0 && continuous;
         const before = previousBox && {left:verticalContinuous ? this.width / 2 : previousBox.x - previousBox.left,
             top:previousBox.y-previousBox.top,
@@ -113,7 +147,7 @@ export class CroppedPageLayout {
 			const right = Math.min(w, bounds[2] * w + pad), bottom = Math.min(h, bounds[3] * h + pad);
 			return { index, width: right - left, height: bottom - top, left, top, right: w - right, bottom: h - bottom, ready: !!prepared };
 		});
-        const result = layoutReadingPages(pages, { width: c.clientWidth, height: c.clientHeight, mode: v.scrollMode, spreadMode:v.spreadMode, pageGap:continuous ? 16 : 8, sidePadding:this.fitting.columnLayout ? c.clientWidth/2 : 0 });
+        const result = layoutReadingPages(pages, { width: c.clientWidth, height: c.clientHeight, mode: v.scrollMode, pack, spreadMode:v.spreadMode, pageGap:continuous ? 16 : 8, sidePadding:this.fitting.columnLayout ? c.clientWidth/2 : 0 });
 		setStyles(host, { position: 'relative', width: result.width + 'px', height: result.height + 'px', overflow: 'clip', padding: '0', margin: '0' });
         let changed = !this.boxes || result.width !== this.width || result.height !== this.height;
         const ready = new Set(result.boxes.filter(box=>box.ready).map(box=>box.index));

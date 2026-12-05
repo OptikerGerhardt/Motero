@@ -17,6 +17,27 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
    await page.evaluate(o=>window.createView(btoa(JSON.stringify(o))),{type:'pdf',url:origin+'/fixture.pdf',annotations:[],directHighlight:true,pageNavigation:navigation,indicatorInsets:{top:32,right:0},viewState:{pageIndex,scale:'page-width',scrollMode,spreadMode},pageFitting:{mode,reference:'cropped-content',margin:0,cropMode:'manual',manualCrop:{all:crop}}});
    try {await page.waitForFunction(()=>{const v=window._view?._view,f=v?._pageFitting;return f?.applied&&!f.pendingPage&&!f.applying&&!v._scrolling;});} catch(e) {console.error('OPEN STATE',errors,await page.evaluate(()=>{const v=window._view?._view,f=v?._pageFitting;return{applied:f?.applied,pending:f?.pendingPage,applying:f?.applying,active:f?.active,scrolling:v?._scrolling,pages:f?.viewer.pagesCount,index:f?.viewer.currentPageNumber,options:f?.options};}));throw e;}
   }
+  for (const [mode, axis, cross] of [[0,'top','left'], [1,'left','top'], [2,'top','left']]) {
+   await open({pageIndex:0, scrollMode:mode, navigation:'continuous', mode:'width', crop:[0,0,1,1]});
+   await page.evaluate(async () => {
+    const view = window._view._view;
+    const fitting = view._pageFitting;
+    await window.setPageFitting({...fitting.options, mode:'none'});
+    fitting.viewer.currentScale = .2;
+    fitting.viewer.container.scrollTo(0,0);
+   });
+   await page.waitForFunction(({axis,cross}) => {
+    const viewer = window._view._view._pageFitting.viewer;
+    const first = viewer.getPageView(0).div.getBoundingClientRect();
+    const second = viewer.getPageView(1).div.getBoundingClientRect();
+    const later = viewer.getPageView(10).div.getBoundingClientRect();
+    const lane = rect => rect[axis] + (axis === 'top' ? rect.height / 2 : 0);
+    return Math.abs(lane(first) - lane(second)) < 2 && second[cross] > first[cross] + 35
+      && later[axis] > first[axis] + 35;
+   }, {axis,cross});
+   assert.equal(await page.evaluate(() => window._view._view._pageFitting.viewer.scrollMode), mode === 2 ? 0 : mode);
+  }
+  console.log('PASS uncropped native PDF wraps by scroll direction and migrates legacy Wrapped to Vertical');
   for(const spreadMode of [1,2]){
    const first=spreadMode===1?4:5;await open({spreadMode,pageIndex:first,navigation:'continuous',mode:'width',crop:[0,0,1,1]});
    await page.evaluate(i=>{

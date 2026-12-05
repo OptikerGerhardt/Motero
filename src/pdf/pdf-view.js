@@ -691,7 +691,9 @@ class PDFView {
 			return;
 		}
 		if (Number.isInteger(state.scrollMode)) {
-			this._iframeWindow.PDFViewerApplication.pdfViewer.scrollMode = state.scrollMode;
+			this._iframeWindow.PDFViewerApplication.pdfViewer.scrollMode =
+                this._options.platform === 'android' && state.scrollMode === WRAPPED_SCROLL_MODE
+                    ? VERTICAL_SCROLL_MODE : state.scrollMode;
 		}
 
 		if (Number.isInteger(state.spreadMode)) {
@@ -6030,7 +6032,8 @@ class PDFView {
 	}
 
 	setScrollMode(mode) {
-		this._setLayoutMode('scroll', mode);
+		this._setLayoutMode('scroll', this._options.platform === 'android' && mode === WRAPPED_SCROLL_MODE
+            ? VERTICAL_SCROLL_MODE : mode);
 	}
 
 	setSpreadMode(mode) {
