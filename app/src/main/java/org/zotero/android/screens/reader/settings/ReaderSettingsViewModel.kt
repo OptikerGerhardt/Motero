@@ -128,14 +128,11 @@ internal class ReaderSettingsViewModel @Inject constructor(
 
     private fun convert(scrollMode: PageScrollMode): ReaderSettingsOptions {
         return when (scrollMode) {
-            PageScrollMode.VERTICAL -> {
+            PageScrollMode.VERTICAL, PageScrollMode.WRAPPED -> {
                 ReaderSettingsOptions.ScrollModeVertical
             }
             PageScrollMode.HORIZONTAL -> {
                 ReaderSettingsOptions.ScrollModeHorizontal
-            }
-            PageScrollMode.WRAPPED -> {
-                ReaderSettingsOptions.ScrollModeWrapped
             }
         }
     }
@@ -204,7 +201,7 @@ internal class ReaderSettingsViewModel @Inject constructor(
                     copy(selectedAppearanceOption = option)
                 }
             }
-            ReaderSettingsOptions.ScrollModeVertical, ReaderSettingsOptions.ScrollModeHorizontal, ReaderSettingsOptions.ScrollModeWrapped -> {
+            ReaderSettingsOptions.ScrollModeVertical, ReaderSettingsOptions.ScrollModeHorizontal -> {
                 updateState {
                     copy(selectedScrollModeOption = option)
                 }
@@ -380,9 +377,6 @@ internal class ReaderSettingsViewModel @Inject constructor(
             ReaderSettingsOptions.ScrollModeHorizontal -> {
                 readerSettings.scrollMode = PageScrollMode.HORIZONTAL
             }
-            ReaderSettingsOptions.ScrollModeWrapped -> {
-                readerSettings.scrollMode = PageScrollMode.WRAPPED
-            }
             ReaderSettingsOptions.NavigationJumped -> readerSettings.pageNavigation = "jumped"
             ReaderSettingsOptions.NavigationContinuous -> readerSettings.pageNavigation = "continuous"
 
@@ -489,7 +483,6 @@ internal data class ReaderSettingsViewState(
     val scrollModeOptions = listOf(
         ReaderSettingsOptions.ScrollModeVertical,
         ReaderSettingsOptions.ScrollModeHorizontal,
-        ReaderSettingsOptions.ScrollModeWrapped,
     )
     val appearanceOptions = listOf(
         ReaderSettingsOptions.AppearanceLight,

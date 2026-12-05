@@ -2,6 +2,8 @@
 
 ## Nächste Beta
 
+- Beim fortlaufenden PDF-Lesen füllt Motero automatisch verfügbare Zeilen oder Spalten. Vertikal und Horizontal wählen die Scrollrichtung. Bisherige „Wrapped“-Einstellungen werden als Vertikal übernommen.
+
 - Die PDF-Fortschrittsleiste zeigt die Gliederung und farbige Lesezeichen. Beim Öffnen liegt die aktuelle Position möglichst bei einem Drittel. Anfang und Ende des Dokuments bleiben direkt erreichbar.
 - PDF-Lesezeichen-Fähnchen sind länger. Wenn ein seitlicher Zuschnitt das Fähnchen verdeckt, rückt es entlang der sichtbaren PDF-Oberkante nach innen.
 
