@@ -90,7 +90,7 @@ class DocumentWidgetInstrumentedTest {
                 }
             }
 
-            writeEpub("", "properties="cover-image"")
+            writeEpub("", "properties=\"cover-image\"")
             val epub3 = requireNotNull(widgetEpubCover(file))
             val bitmap = Base64.decode(epub3, Base64.NO_WRAP).let {
                 BitmapFactory.decodeByteArray(it, 0, it.size)
@@ -100,7 +100,7 @@ class DocumentWidgetInstrumentedTest {
             assertEquals(Color.BLUE, bitmap.getPixel(20, 30))
             bitmap.recycle()
 
-            writeEpub("<meta name="cover" content="jacket"/>", "")
+            writeEpub("""<meta name="cover" content="jacket"/>""", "")
             assertEquals(epub3, widgetEpubCover(file))
             writeEpub("", "")
             assertEquals(null, widgetEpubCover(file))
