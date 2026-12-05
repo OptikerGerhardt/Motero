@@ -44,12 +44,19 @@ internal fun ReaderToolbarSurface(
         .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
         .padding(horizontal = inset, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(modifier = Modifier.rejectPenPalms(), shape = RoundedCornerShape(radius), color = container) {
+        Surface(modifier = Modifier.rejectPenPalms().readerToolbarHitTarget(), shape = RoundedCornerShape(radius), color = container) {
             Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically, content = leading)
         }
         Spacer(Modifier.weight(1f))
-        Surface(modifier = Modifier.rejectPenPalms(), shape = RoundedCornerShape(radius), color = container) {
+        Surface(modifier = Modifier.rejectPenPalms().readerToolbarHitTarget(), shape = RoundedCornerShape(radius), color = container) {
             Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
         }
     }
+}
+
+
+// Give the visible groups their own hit surface. Their buttons consume clicks
+// first, and a gesture in the group padding cannot reach the document below.
+private fun Modifier.readerToolbarHitTarget(): Modifier = pointerInput(Unit) {
+    detectTapGestures(onTap = {}, onLongPress = {}, onDoubleTap = {})
 }

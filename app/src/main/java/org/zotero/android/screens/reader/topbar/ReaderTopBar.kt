@@ -1,5 +1,7 @@
 package org.zotero.android.screens.reader.topbar
 
+import org.zotero.android.R
+
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +66,7 @@ internal fun ReaderTopBar(
             IconButton(onClick = onBack) {
                 Icon(
                     painter = painterResource(Drawables.arrow_back_24dp),
-                    contentDescription = null,
+                    contentDescription = androidx.compose.ui.res.stringResource(R.string.reader_back_button),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }

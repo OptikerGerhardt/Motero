@@ -67,6 +67,12 @@ fun EReaderSettingsScreen(stylusOnly: Boolean = false, nativeSelection: Boolean 
                         DeviceProfileStore.update(profile.copy(reopenLastDocument = it))
                     }
                     NewSettingsDivider()
+                    NewSettingsSectionTitle(R.string.reader_pdf_navigation)
+                    ControlChoices(listOf(stringResource(R.string.reader_pdf_navigation_previews),
+                        stringResource(R.string.reader_pdf_navigation_track)), if (profile.pdfProgressTrack) 1 else 0) {
+                        DeviceProfileStore.update(profile.copy(pdfProgressTrack = it == 1))
+                    }
+                    NewSettingsDivider()
                     NewSettingsSectionTitle(Strings.settings_page_turning_title)
                     org.zotero.android.screens.settings.pageturning.ReaderPageTurningControls()
                     ReaderControlSwitch(R.string.reader333_reading_assist, profile.readingAssist) { DeviceProfileStore.update(profile.copy(readingAssist = it)) }

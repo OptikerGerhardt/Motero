@@ -19,7 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.zotero.android.R
 import org.zotero.android.screens.reader.data.EpubProgressMarker
-import org.zotero.android.screens.reader.toolbar.EpubProgressTrack
+import org.zotero.android.screens.reader.toolbar.ReaderProgressTrack
+import org.zotero.android.screens.reader.toolbar.ReaderTrackContent
 
 @RunWith(AndroidJUnit4::class)
 class EpubProgressTrackInstrumentedTest {
@@ -38,11 +39,12 @@ class EpubProgressTrackInstrumentedTest {
         val selected = mutableListOf<EpubProgressMarker?>()
         compose.setContent {
             MaterialTheme {
-                EpubProgressTrack(
-                    state = ReaderViewState(epubPageIndex = 45, epubPageCount = 101, epubProgressMarkers = chapters + listOf(first, second)),
+                ReaderProgressTrack(
+                    content = ReaderTrackContent(45, 101, chapters + listOf(first, second)),
                     enabled = true,
                     modifier = Modifier.size(280.dp, 60.dp),
-                ) { _, marker -> selected.add(marker) }
+                    onNavigate = { _, marker -> selected.add(marker) },
+                )
             }
         }
         compose.onNodeWithContentDescription(context.getString(R.string.reader_epub_next_chapter)).performClick()

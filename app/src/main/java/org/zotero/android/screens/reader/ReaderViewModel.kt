@@ -952,7 +952,8 @@ class ReaderViewModel @Inject constructor(
                 } else {
                     updateHtmlEpubDatabaseAnnotation(editedAnnotation as NewReaderAnnotation)
                 }
-                this.annotations[editedAnnotation.key] = editedAnnotation
+                val previous = this.annotations.put(editedAnnotation.key, editedAnnotation)
+                if (previous?.color != editedAnnotation.color) publishAnnotationColor(editedAnnotation)
                 applySavedBookmarkColor(editedAnnotation.key)
                 if (isHistoryChange) showCommentChangedByHistory(editedAnnotation)
             } catch (error: Exception) {
@@ -966,6 +967,7 @@ class ReaderViewModel @Inject constructor(
                             val item = coordinator.perform(ReadItemDbRequest(library.identifier, editedAnnotation.key))
                             val (saved, json) = generateAnnotationJsonForReader(item) ?: return@perform
                             this.annotations[saved.key] = saved
+                            publishAnnotationColor(saved)
                             viewModelScope.launch {
                                 readerWebCallChainExecutor.updateView(JsonArray().apply { add(json) }, JsonArray(), JsonArray())
                             }
@@ -1471,7 +1473,8 @@ class ReaderViewModel @Inject constructor(
             val (annotation, json) = generateAnnotationJsonForReader(item) ?: continue
 
             Timber.w("ReaderViewModel: update annotation $key")
-            annotations[key] = annotation
+            val previous = annotations.put(key, annotation)
+            if (previous?.color != annotation.color) publishAnnotationColor(annotation)
             val isOwnEditEcho = ignoreDbCallbackOnReaderModificationItemKeys.remove(key)
             val isSyncResponseVersionBump = item.changeType == UpdatableChangeType.syncResponse.name
             val contentKey = json.contentKey()
@@ -2821,6 +2824,20 @@ class ReaderViewModel @Inject constructor(
 
 
 
+    private fun publishAnnotationColor(annotation: ReaderAnnotation) {
+        fun ReaderAnnotationArgs.matches() = documentKey == this@ReaderViewModel.key && library.identifier == this@ReaderViewModel.library.identifier &&
+            selectedAnnotation?.key == annotation.key
+
+        runCatching { ScreenArguments.readerAnnotationArgs }.getOrNull()?.takeIf { it.matches() }?.let {
+            ScreenArguments.readerAnnotationArgs = it.copy(selectedAnnotation = annotation)
+        }
+        viewState.readerAnnotationArgs?.takeIf { it.matches() }?.let {
+            updateState { copy(readerAnnotationArgs = it.copy(selectedAnnotation = annotation)) }
+        }
+        EventBus.getDefault().post(org.zotero.android.screens.reader.annotation.data.ReaderAnnotationColorCommitted(
+            library.identifier, key, annotation.key, annotation.color))
+    }
+
     private fun openAnnotationDialog(suppressPopup: Boolean = false) {
         val showAnnotationPopup = !suppressPopup && !viewState.showSideBar && viewState.selectedAnnotationKey != null
         if (showAnnotationPopup) {
@@ -3094,6 +3111,13 @@ class ReaderViewModel @Inject constructor(
         val onlyProgress = previousSettings.copy(epubProgressMode = readerSettings.epubProgressMode) == readerSettings
         if (onlyProgress && !applyFit) return viewModelScope.launch { }
         return updateAppearanceAccordingToSettings(isSettingsUpdate = true, applyFit = applyFit)
+    }
+
+    fun navigatePdfTrackPage(page: Int) {
+        if (viewState.fileType != ReaderFileType.PDF || viewState.isReaderLoading || page < 0) return
+        viewModelScope.launch {
+            readerWebCallChainExecutor.show(mapOf("pageIndex" to page))
+        }
     }
 
     fun navigateEpubProgress(fraction: Float, marker: org.zotero.android.screens.reader.data.EpubProgressMarker? = null) {

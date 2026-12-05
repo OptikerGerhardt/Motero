@@ -2,10 +2,15 @@ package org.zotero.android.screens.reader.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -44,8 +49,61 @@ class DocumentWidgetInstrumentedTest {
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     bounds.outWidth to bounds.outHeight
                 }
-                assertEquals(listOf(130 to 216, 216 to 130).take(count), dimensions)
+                assertEquals(listOf(216 to 360, 360 to 216).take(count), dimensions)
             }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun epubCoverUsesTheEmbeddedManifestImageAndFallsBackWhenUnavailable() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("widget-cover", ".epub", context.cacheDir)
+        try {
+            val image = Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888)
+            val bytes = ByteArrayOutputStream().use { output ->
+                image.eraseColor(Color.BLUE)
+                image.compress(Bitmap.CompressFormat.PNG, 100, output)
+                image.recycle()
+                output.toByteArray()
+            }
+            fun writeEpub(metadata: String, properties: String) {
+                ZipOutputStream(file.outputStream()).use { zip ->
+                    fun entry(name: String, content: ByteArray) {
+                        zip.putNextEntry(ZipEntry(name))
+                        zip.write(content)
+                        zip.closeEntry()
+                    }
+                    entry("META-INF/container.xml", """
+                        <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                          <rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles>
+                        </container>
+                    """.trimIndent().toByteArray())
+                    entry("OPS/book.opf", """
+                        <package xmlns="http://www.idpf.org/2007/opf">
+                          <metadata>$metadata</metadata>
+                          <manifest><item id="jacket" href="art/cover%20image.png" media-type="image/png" $properties/></manifest>
+                        </package>
+                    """.trimIndent().toByteArray())
+                    entry("OPS/art/cover image.png", bytes)
+                }
+            }
+
+            writeEpub("", "properties=\"cover-image\"")
+            val epub3 = requireNotNull(widgetEpubCover(file))
+            val bitmap = Base64.decode(epub3, Base64.NO_WRAP).let {
+                BitmapFactory.decodeByteArray(it, 0, it.size)
+            }
+            assertEquals(40, bitmap.width)
+            assertEquals(60, bitmap.height)
+            assertEquals(Color.BLUE, bitmap.getPixel(20, 30))
+            bitmap.recycle()
+
+            writeEpub("""<meta name="cover" content="jacket"/>""", "")
+            assertEquals(epub3, widgetEpubCover(file))
+            writeEpub("", "")
+            assertEquals(null, widgetEpubCover(file))
         } finally {
             file.delete()
         }
@@ -67,7 +125,7 @@ class DocumentWidgetInstrumentedTest {
             val first = DocumentWidget(ReaderLaunchTarget(123L, null, "ABCD1234"),
                 WidgetSymbol.YEAR, WidgetLabel.AUTHOR, "First author", "2023")
             val second = DocumentWidget(ReaderLaunchTarget(123L, 45, "ABCD1234"),
-                WidgetSymbol.STAR, WidgetLabel.TITLE, "Second title", "1998", pdfPage = 2, pdfPreview = "cGFnZQ==")
+                WidgetSymbol.STAR, WidgetLabel.TITLE, "Second title", "1998", image = WidgetImage.PDF_SECOND, preview = "cGFnZQ==")
             assertTrue(first.save(context, firstId))
             assertTrue(second.save(context, secondId))
             assertEquals(first, DocumentWidget.read(context, firstId))

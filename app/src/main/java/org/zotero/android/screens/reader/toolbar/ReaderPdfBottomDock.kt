@@ -16,6 +16,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import org.zotero.android.R
+import org.zotero.android.ereader.DeviceProfileStore
 import org.zotero.android.screens.reader.ReaderViewModel
 import org.zotero.android.screens.reader.ReaderViewState
 import org.zotero.android.screens.reader.scrubber.ReaderPageIndicatorLabel
@@ -25,13 +28,15 @@ import org.zotero.android.screens.reader.scrubber.ReaderScrubberViewState
 
 /** A single bottom-anchored surface; mode changes never resize the PDF viewport. */
 @Composable
-internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewState, scrubber: ReaderScrubberViewModel) {
+internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewState, scrubber: ReaderScrubberViewModel, visible: Boolean) {
     val previews by scrubber.viewStates.observeAsState(ReaderScrubberViewState())
     val tools = state.showCreationToolbar
+    val profile by DeviceProfileStore.state.collectAsState()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
         .padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.BottomCenter) {
-        val previewWidth = minOf(maxWidth * .8f, 560.dp,
+        val trackWidth = minOf(maxWidth * .8f, 560.dp)
+        val previewWidth = if (profile.pdfProgressTrack) trackWidth else minOf(trackWidth,
             (previews.thumbnailCache.size.coerceAtLeast(1) * 38 + 10).dp).coerceAtLeast(48.dp)
         val toolLayout = readerToolDockLayout(maxWidth.value, epub = false)
         val toolWidth = toolLayout.width.dp
@@ -54,12 +59,21 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(60.dp).clipToBounds()) {
-                        // Keep the scrubber mounted while tools are visible:
-                        // measured slots and landmark requests survive the return.
-                        ReaderPageScrubber(viewModel = scrubber,
-                            enabled = !tools,
-                            modifier = Modifier.align(Alignment.Center).width(previewWidth)
-                                .graphicsLayer { translationY = -travelPx * slide })
+                        val previewModifier = Modifier.align(Alignment.Center)
+                            .graphicsLayer { translationY = -travelPx * slide }
+                        if (profile.pdfProgressTrack) {
+                            val count = previews.thumbnailCache.size
+                            val index = previews.selectedPage ?: 0
+                            ReaderProgressTrack(ReaderTrackContent(index, count, pageProgress =
+                                stringResource(R.string.reader_pdf_page_of_count, index + 1, count)),
+                                enabled = !tools && visible && !state.isReaderLoading,
+                                modifier = previewModifier.requiredWidth(previewWidth).height(60.dp),
+                                onNavigatePage = viewModel::navigatePdfTrackPage,
+                                fullyHidden = slide >= 1f, pdf = true)
+                        } else {
+                            ReaderPageScrubber(viewModel = scrubber, enabled = !tools && visible,
+                                modifier = previewModifier.width(previewWidth))
+                        }
                         if (slide > 0f || tools) ReaderPdfAnnotationToolbar(viewModel, state,
                             modifier = Modifier.width(contentWidth).height(60.dp).align(Alignment.Center)
                                 .graphicsLayer { translationY = travelPx * (1f - slide) }, enabled = tools, showRedo = toolLayout.redo && width >= toolWidth)

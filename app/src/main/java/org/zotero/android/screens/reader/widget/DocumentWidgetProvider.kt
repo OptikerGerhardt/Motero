@@ -20,6 +20,10 @@ internal enum class WidgetSymbol(val title: Int, val icon: Int) {
     YEAR(R.string.reader_widget_year, R.drawable.ic_reader_bookmark),
 }
 
+internal enum class WidgetImage(val code: Int) {
+    PDF_FIRST(1), PDF_SECOND(2), EPUB_COVER(3)
+}
+
 internal enum class WidgetLabel(val title: Int) {
     AUTHOR(R.string.reader_widget_author),
     AUTHOR_YEAR(R.string.reader_widget_author_year),
@@ -32,13 +36,13 @@ internal data class DocumentWidget(
     val labelStyle: WidgetLabel,
     val label: String,
     val year: String,
-    val pdfPage: Int? = null,
-    val pdfPreview: String? = null,
+    val image: WidgetImage? = null,
+    val preview: String? = null,
 ) {
     fun save(context: Context, id: Int): Boolean = preferences(context, id).edit()
         .putString("target", target.encode()).putString("symbol", symbol.name).putString("labelStyle", labelStyle.name)
         .putString("label", label).putString("year", year)
-        .putInt("pdfPage", pdfPage ?: 0).putString("pdfPreview", pdfPreview).commit()
+        .putInt("pdfPage", image?.code ?: 0).putString("pdfPreview", preview).commit()
 
     companion object {
         private fun preferences(context: Context, id: Int) =
@@ -50,7 +54,7 @@ internal data class DocumentWidget(
             val symbol = WidgetSymbol.entries.find { it.name == saved.getString("symbol", null) } ?: WidgetSymbol.FLAG
             val style = WidgetLabel.entries.find { it.name == saved.getString("labelStyle", null) } ?: WidgetLabel.TITLE
             return DocumentWidget(target, symbol, style, saved.getString("label", null) ?: target.key,
-                saved.getString("year", null).orEmpty(), saved.getInt("pdfPage", 0).takeIf { it in 1..2 },
+                saved.getString("year", null).orEmpty(), WidgetImage.entries.firstOrNull { it.code == saved.getInt("pdfPage", 0) },
                 saved.getString("pdfPreview", null))
         }
 
@@ -80,7 +84,7 @@ class DocumentWidgetProvider : AppWidgetProvider() {
             val widget = DocumentWidget.read(context, id)
             val views = RemoteViews(context.packageName, R.layout.reader_document_widget)
             if (widget != null) {
-                val preview = widget.pdfPreview?.let {
+                val preview = widget.preview?.let {
                     val bytes = runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull()
                     bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                 }

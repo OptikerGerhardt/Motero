@@ -59,6 +59,15 @@ internal class ReaderAnnotationViewModel @Inject constructor(
     }
 
 
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    fun onEvent(update: org.zotero.android.screens.reader.annotation.data.ReaderAnnotationColorCommitted) {
+        if (::args.isInitialized && update.documentKey == args.documentKey && update.libraryId == args.library.identifier &&
+            update.annotationKey == viewState.annotation?.key && update.color != viewState.color
+        ) {
+            updateState { copy(color = update.color) }
+        }
+    }
+
     fun init(args: ReaderAnnotationArgs, isTablet: Boolean) = initOnce {
         this.args = args
         this.isTablet = isTablet

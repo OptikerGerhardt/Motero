@@ -8,8 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import android.util.Base64
-import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.roundToInt
 import androidx.activity.ComponentActivity
@@ -74,6 +72,7 @@ private data class WidgetDocument(
     val target: ReaderLaunchTarget,
     val title: String,
     val file: File,
+    val isEpub: Boolean,
     val shortTitle: String,
     val author: String,
     val year: String,
@@ -148,7 +147,8 @@ class DocumentWidgetConfigActivity : ComponentActivity() {
                         item.displayTitle.strippedRichTextTags.ifBlank { file.name }
                     }
                     val metadata = item.launcherMetadata(file.name)
-                    WidgetDocument(target, title, file, metadata.title, metadata.author, metadata.year)
+                    WidgetDocument(target, title, file, item.fields.any { it.key == "contentType" && it.value == "application/epub+zip" },
+                        metadata.title, metadata.author, metadata.year)
                 }.sortedBy { it.title.lowercase() }
         } finally {
             coordinator.invalidate()
@@ -161,7 +161,7 @@ private fun ConfigureWidget(
     documents: List<WidgetDocument>?,
     saved: DocumentWidget?,
     onCancel: () -> Unit,
-    onSave: (WidgetDocument, WidgetSymbol, WidgetLabel, Int?, String?) -> Boolean,
+    onSave: (WidgetDocument, WidgetSymbol, WidgetLabel, WidgetImage?, String?) -> Boolean,
 ) {
     var target by rememberSaveable { mutableStateOf(saved?.target?.encode()) }
     var symbolName by rememberSaveable { mutableStateOf((saved?.symbol ?: WidgetSymbol.FLAG).name) }
@@ -169,13 +169,23 @@ private fun ConfigureWidget(
     var query by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf(false) }
     val selected = remember(documents, target) { documents?.firstOrNull { it.target.encode() == target } }
-    var page by rememberSaveable { mutableStateOf(saved?.pdfPage) }
-    val previews by produceState<List<String>?>(null, selected) {
+    var imageName by rememberSaveable { mutableStateOf(saved?.image?.name) }
+    val image = imageName?.let(WidgetImage::valueOf)
+    val previews by produceState<Map<WidgetImage, String>?>(null, selected) {
         value = null
         val document = selected ?: return@produceState
-        value = withContext(Dispatchers.IO) { widgetPdfPreviews(document.file) }
+        value = withContext(Dispatchers.IO) {
+            if (document.isEpub) {
+                widgetEpubCover(document.file)?.let { mapOf(WidgetImage.EPUB_COVER to it) }.orEmpty()
+            } else {
+                widgetPdfPreviews(document.file).mapIndexed { index, preview ->
+                    (if (index == 0) WidgetImage.PDF_FIRST else WidgetImage.PDF_SECOND) to preview
+                }.toMap()
+            }
+        }
+        if (image != null && image !in value.orEmpty()) imageName = null
     }
-    val selectedPreview = page?.let { previews?.getOrNull(it - 1) }
+    val selectedPreview = if (image == null) null else previews?.get(image)
     val symbol = WidgetSymbol.valueOf(symbolName)
     val label = WidgetLabel.valueOf(labelName)
 
@@ -207,20 +217,21 @@ private fun ConfigureWidget(
             else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item {
                     Text(selected.title, style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { target = null; page = null; error = false }) {
+                    TextButton(onClick = { target = null; imageName = null; error = false }) {
                         Text(stringResource(R.string.reader_widget_choose_document))
                     }
                 }
-                if (!previews.isNullOrEmpty() || page != null) item {
+                if (!previews.isNullOrEmpty() || image != null) item {
                     Column(Modifier.selectableGroup()) {
-                        WidgetRadio(stringResource(R.string.reader_widget_symbol_label), page == null, { page = null })
-                        previews.orEmpty().indices.forEach { index ->
-                            WidgetRadio(stringResource(R.string.reader_widget_pdf_page, index + 1), page == index + 1,
-                                { page = index + 1 })
+                        WidgetRadio(stringResource(R.string.reader_widget_symbol_label), image == null, { imageName = null })
+                        previews.orEmpty().keys.forEach { option ->
+                            val title = if (option == WidgetImage.EPUB_COVER) stringResource(R.string.reader_widget_epub_cover)
+                                else stringResource(R.string.reader_widget_pdf_page, option.code)
+                            WidgetRadio(title, image == option, { imageName = option.name })
                         }
                     }
                 }
-                if (page == null) item {
+                if (image == null) item {
                     Column(Modifier.selectableGroup()) {
                         Text(stringResource(R.string.reader_widget_symbol_label), style = MaterialTheme.typography.titleMedium)
                         WidgetSymbol.entries.forEach { option ->
@@ -236,7 +247,7 @@ private fun ConfigureWidget(
                         }
                     }
                 }
-                if (page == null) item {
+                if (image == null) item {
                     Column(Modifier.selectableGroup()) {
                         Text(stringResource(R.string.reader_widget_label_label), style = MaterialTheme.typography.titleMedium)
                         WidgetLabel.entries.forEach { option ->
@@ -251,8 +262,8 @@ private fun ConfigureWidget(
         if (error) Text(stringResource(R.string.reader_shortcut_unavailable), color = MaterialTheme.colorScheme.error)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onCancel) { Text(stringResource(android.R.string.cancel)) }
-            Button(enabled = selected != null && (page == null || selectedPreview != null), onClick = {
-                if (selected != null) error = !onSave(selected, symbol, label, page, selectedPreview)
+            Button(enabled = selected != null && (image == null || selectedPreview != null), onClick = {
+                if (selected != null) error = !onSave(selected, symbol, label, image, selectedPreview)
             }) { Text(stringResource(R.string.reader_widget_save)) }
         }
     }
@@ -263,15 +274,13 @@ internal fun widgetPdfPreviews(file: File): List<String> = runCatching {
         PdfRenderer(descriptor).use { pdf ->
             (0 until minOf(2, pdf.pageCount)).map { index ->
                 pdf.openPage(index).use { page ->
-                    val scale = 216f / maxOf(page.width, page.height)
+                    val scale = 360f / maxOf(page.width, page.height)
                     val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
                         (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                     try {
                         bitmap.eraseColor(Color.WHITE)
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        val bytes = ByteArrayOutputStream()
-                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
-                        Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                        encodeWidgetPreview(bitmap)
                     } finally {
                         bitmap.recycle()
                     }
