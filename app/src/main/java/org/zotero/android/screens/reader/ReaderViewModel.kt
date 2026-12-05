@@ -681,12 +681,12 @@ class ReaderViewModel @Inject constructor(
 
     fun parseOutline2(data: JsonObject): ReaderOutline? {
         val title = data["title"]?.asString ?: return null
-        val location = data["location"]?.asJsonObject ?: return null
+        val location = data["location"]?.takeIf { it.isJsonObject }?.asJsonObject?.asMap().orEmpty()
         val rawChildren = data["items"]?.asJsonArray ?: return null
         val children = rawChildren.mapNotNull { parseOutline2(it.asJsonObject) }
         return ReaderOutline(
             title = title.trim().trim { it == '\n' },
-            location = location.asMap(),
+            location = location,
             children = children,
             isActive = true,
         )
@@ -2446,7 +2446,7 @@ class ReaderViewModel @Inject constructor(
 
     fun onOutlineItemTapped(outline: ReaderWrapperOutline) {
         viewModelScope.launch {
-            if (!outline.isActive) {
+            if (!outline.isActive || outline.location.isEmpty()) {
                 return@launch
             }
             focus(location = outline.location)
@@ -3111,6 +3111,54 @@ class ReaderViewModel @Inject constructor(
         val onlyProgress = previousSettings.copy(epubProgressMode = readerSettings.epubProgressMode) == readerSettings
         if (onlyProgress && !applyFit) return viewModelScope.launch { }
         return updateAppearanceAccordingToSettings(isSettingsUpdate = true, applyFit = applyFit)
+    }
+
+    internal fun pdfTrackMarkers(pageCount: Int): List<org.zotero.android.screens.reader.data.EpubProgressMarker> {
+        if (pageCount <= 0) return emptyList()
+        val divisor = (pageCount - 1).coerceAtLeast(1)
+        return buildList {
+            fun addOutline(nodes: List<ReaderWrapperOutline>, depth: Int, root: String? = null) {
+                for (node in nodes) {
+                    val position = node.location["position"]
+                    val page = when (position) {
+                        is JsonObject -> position["pageIndex"]
+                        is Map<*, *> -> position["pageIndex"]
+                        else -> node.location["pageIndex"]
+                    }?.toString()?.trim('"')?.toIntOrNull()
+                    if (page != null && page in 0 until pageCount) {
+                        add(org.zotero.android.screens.reader.data.EpubProgressMarker(
+                            "chapter", node.id, node.title, page.toFloat() / divisor, null,
+                            rootId = root ?: node.id, depth = depth))
+                    }
+                    addOutline(node.children, depth + 1, root ?: node.id)
+                }
+            }
+            addOutline(outlines, 0)
+            for (note in annotations.values.filterIsInstance<PDFDocumentAnnotation>()) {
+                if (note.type != AnnotationType.note || note.page !in 0 until pageCount) continue
+                if (note.tags.none { it.name.trim().equals("Bookmark", ignoreCase = true) } &&
+                    !note.comment.startsWith("Bookmark ·", ignoreCase = true) &&
+                    !note.comment.startsWith("Lesezeichen ·", ignoreCase = true)) continue
+                add(org.zotero.android.screens.reader.data.EpubProgressMarker(
+                    "bookmark", note.key, note.comment, note.page.toFloat() / divisor, note.displayColor))
+            }
+        }.sortedBy { it.fraction }
+    }
+
+    internal fun navigatePdfTrackMarker(marker: org.zotero.android.screens.reader.data.EpubProgressMarker) {
+        if (marker.kind == "bookmark") {
+            focusAnnotation(marker.id)
+            return
+        }
+        fun find(nodes: List<ReaderWrapperOutline>): ReaderWrapperOutline? {
+            for (node in nodes) {
+                if (node.id == marker.id) return node
+                find(node.children)?.let { return it }
+            }
+            return null
+        }
+        val destination = find(outlines)?.location ?: return
+        viewModelScope.launch { readerWebCallChainExecutor.show(destination) }
     }
 
     fun navigatePdfTrackPage(page: Int) {

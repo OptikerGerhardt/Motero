@@ -91,7 +91,7 @@ class EpubProgressTrackInstrumentedTest {
         compose.setContent {
             MaterialTheme {
                 ReaderProgressTrack(
-                    content = ReaderTrackContent(10, 101),
+                    content = ReaderTrackContent(50, 101),
                     enabled = true,
                     modifier = Modifier.size(300.dp, 60.dp).testTag("pdf-progress-track"),
                     onNavigatePage = { pages.add(it) },
@@ -100,7 +100,7 @@ class EpubProgressTrackInstrumentedTest {
             }
         }
         val track = compose.onNodeWithTag("pdf-progress-track")
-        track.performTouchInput { click(center) }
+        track.performTouchInput { click(Offset(width / 3f + 4.dp.toPx(), center.y)) }
         compose.runOnIdle { assertEquals(listOf(50), pages) }
         track.performTouchInput {
             down(Offset(width * .55f, center.y))
@@ -111,7 +111,7 @@ class EpubProgressTrackInstrumentedTest {
         track.performTouchInput { up() }
         compose.runOnIdle {
             assertEquals(2, pages.size)
-            assertTrue(pages.last() in 90..96)
+            assertTrue(pages.last() in 93..98)
         }
     }
 

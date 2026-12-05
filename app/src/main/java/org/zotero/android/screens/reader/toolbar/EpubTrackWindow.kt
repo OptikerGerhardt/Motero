@@ -9,9 +9,22 @@ internal data class EpubTrackWindow(
     val markers: List<EpubProgressMarker>,
     val previous: List<EpubProgressMarker> = emptyList(),
     val next: List<EpubProgressMarker> = emptyList(),
+    val thirdAt: Float? = null,
 ) {
-    fun project(fraction: Float): Float = ((fraction - start) / (end - start)).coerceIn(0f, 1f)
-    fun unproject(position: Float): Float = start + position.coerceIn(0f, 1f) * (end - start)
+    fun project(fraction: Float): Float {
+        val position = ((fraction - start) / (end - start)).coerceIn(0f, 1f)
+        val center = thirdAt?.takeIf { it > 0f && it < 1f } ?: return position
+        return if (position <= center) position / center / 3f
+            else 1f / 3f + (position - center) / (1f - center) * (2f / 3f)
+    }
+
+    fun unproject(position: Float): Float {
+        val x = position.coerceIn(0f, 1f)
+        val center = thirdAt?.takeIf { it > 0f && it < 1f }
+        val fraction = if (center == null) x else if (x <= 1f / 3f) x * 3f * center
+            else center + (x - 1f / 3f) * 1.5f * (1f - center)
+        return start + fraction * (end - start)
+    }
 
     fun hits(at: Float, trackWidth: Float, targetRadius: Float, exactRadius: (EpubProgressMarker) -> Float): List<EpubProgressMarker> {
         fun distance(marker: EpubProgressMarker) = abs(at - trackWidth * project(marker.fraction))

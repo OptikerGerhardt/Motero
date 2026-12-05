@@ -64,11 +64,15 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
                         if (profile.pdfProgressTrack) {
                             val count = previews.thumbnailCache.size
                             val index = previews.selectedPage ?: 0
-                            ReaderProgressTrack(ReaderTrackContent(index, count, pageProgress =
+                            val markers = remember(count, state.outlineSnapshot, state.annotationsUpdatedCounter, state.sortedKeys) {
+                                viewModel.pdfTrackMarkers(count)
+                            }
+                            ReaderProgressTrack(ReaderTrackContent(index, count, markers, pageProgress =
                                 stringResource(R.string.reader_pdf_page_of_count, index + 1, count)),
                                 enabled = !tools && visible && !state.isReaderLoading,
                                 modifier = previewModifier.requiredWidth(previewWidth).height(60.dp),
                                 onNavigatePage = viewModel::navigatePdfTrackPage,
+                                onNavigate = { _, marker -> marker?.let(viewModel::navigatePdfTrackMarker) },
                                 fullyHidden = slide >= 1f, pdf = true)
                         } else {
                             ReaderPageScrubber(viewModel = scrubber, enabled = !tools && visible,
