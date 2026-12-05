@@ -1,4 +1,4 @@
-import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnchor, BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnchor, PDF_BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
 
 import { readingUnit } from './reading-unit.mjs';
 
@@ -22,7 +22,7 @@ export class PDFViewportIndicators {
     }
     create(index) {
         const e=this.doc.createElement('div');e.className='motero-bookmark-indicator';e.dataset.pageIndex=String(index);e.setAttribute('aria-hidden','true');
-        e.style.cssText=`position:fixed;pointer-events:none;z-index:100;display:none;width:${BOOKMARK_FLAG_WIDTH}px;height:${BOOKMARK_FLAG_HEIGHT}px;opacity:1;filter:drop-shadow(0 1px 2px #0003)`;
+        e.style.cssText=`position:fixed;pointer-events:none;z-index:100;display:none;width:${BOOKMARK_FLAG_WIDTH}px;height:${PDF_BOOKMARK_FLAG_HEIGHT}px;opacity:1;filter:drop-shadow(0 1px 2px #0003)`;
         e.innerHTML=`<svg viewBox="0 0 24 16" preserveAspectRatio="none"><path d="${BOOKMARK_FLAG_PATH}"/></svg>`;
         e.firstChild.style.cssText='width:100%;height:100%;fill:currentColor';
         this.doc.documentElement.append(e);this.flags.set(index,e);return e;
@@ -38,13 +38,21 @@ export class PDFViewportIndicators {
         if (anchor || this.bookmarked?.has(index) || this.isOverview() || this.view._pageFitting?.editor) return anchor;
         const bounds = this.viewer.container.getBoundingClientRect();
         const page = this.pageFlag(index, null, bounds);
-        if (page) return this.fallbackAnchor(bounds, page.frame);
+        if (page) return this.fallbackAnchor(bounds, page);
     }
 
-    fallbackAnchor(bounds, frame) {
+    fallbackAnchor(bounds, {frame, paper, clip, rect, topVisible}) {
+        if (topVisible) {
+            const width = Math.min(rect?.width || BOOKMARK_FLAG_WIDTH, clip.right - clip.left);
+            const top = Math.max(paper.top, clip.top);
+            return {
+                left: Math.max(clip.left, Math.min(rect?.left ?? clip.right - width, clip.right - width)),
+                top, width, height: Math.min(rect?.height || PDF_BOOKMARK_FLAG_HEIGHT, clip.bottom - top)
+            };
+        }
         return {
             ...bookmarkFrameAnchor(bounds, this.viewer.spreadMode ? frame : bounds),
-            width: BOOKMARK_FLAG_WIDTH, height: BOOKMARK_FLAG_HEIGHT
+            width: BOOKMARK_FLAG_WIDTH, height: PDF_BOOKMARK_FLAG_HEIGHT
         };
     }
 
@@ -63,7 +71,11 @@ export class PDFViewportIndicators {
         const rect = node?.getBoundingClientRect();
         const visible = rect?.width > 0 && rect.height > 0 && rect.left >= clip.left - 1
             && rect.right <= clip.right + 1 && rect.top >= clip.top - 1 && rect.bottom <= clip.bottom + 1;
-        return { frame, nodes, node, anchor: visible ? rect : null };
+        const paper = page.div.getBoundingClientRect();
+        // Horizontal clipping can hide the corner even though the paper's top
+        // edge remains visible. Slide the ribbon along that edge in this case.
+        const topVisible = paper.top >= clip.top - 1 && paper.top < clip.bottom;
+        return { frame, paper, clip, rect, topVisible, nodes, node, anchor: visible ? rect : null };
     }
 
     pageAtFlag(x,y) {
@@ -116,8 +128,8 @@ export class PDFViewportIndicators {
                 continue;
             }
             if (page.node) suppressed.add(page.node);
-            if (overview || view._pageFitting?.zooming || !active.includes(i)) continue;
-            const anchor = this.fallbackAnchor(bounds, page.frame);
+            if (!page.topVisible && (overview || view._pageFitting?.zooming || !active.includes(i))) continue;
+            const anchor = this.fallbackAnchor(bounds, page);
             if ([...positioned.values()].some(other =>
                 anchor.left < other.left + other.width && other.left < anchor.left + anchor.width
                 && anchor.top < other.top + other.height && other.top < anchor.top + anchor.height)) continue;
@@ -126,6 +138,8 @@ export class PDFViewportIndicators {
             const flag = this.flags.get(i) || this.create(i);
             flag.style.left = anchor.left + 'px';
             flag.style.top = anchor.top + 'px';
+            flag.style.width = anchor.width + 'px';
+            flag.style.height = anchor.height + 'px';
             flag.style.display = 'block';
             flag.style.visibility = i === this.palettePage ? 'hidden' : '';
             const color = bookmarkColor(annotation);
