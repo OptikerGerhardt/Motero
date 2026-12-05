@@ -29,8 +29,9 @@ export class PDFPageNavigation {
             + '.motero-continuous-y #viewerContainer{touch-action:pan-y pinch-zoom!important}'
             + '.motero-continuous-x #viewerContainer{touch-action:pan-x pinch-zoom!important}'
             + '.motero-column-reading #viewerContainer{touch-action:none!important}'
-            + '.motero-continuous-layout-y .pdfViewer:not(.motero-cropped-layout)>:is(.page,.spread){margin-bottom:16px!important}'
-            + '.motero-continuous-layout-x .pdfViewer:not(.motero-cropped-layout)>:is(.page,.spread){margin-right:16px!important}';
+            + '.motero-continuous-layout-y .pdfViewer:not(.motero-cropped-layout){flex-flow:row wrap;justify-content:safe center;align-items:center;gap:16px}'
+            + '.motero-continuous-layout-x .pdfViewer:not(.motero-cropped-layout){flex-flow:column wrap;box-sizing:border-box;height:100%;align-content:start;align-items:start;justify-content:safe center;gap:16px}'
+            + ':is(.motero-continuous-layout-x,.motero-continuous-layout-y) .pdfViewer:not(.motero-cropped-layout)>:is(.page,.spread){flex:none}';
         this.win.document.head.append(this.style);
         this.onStart = event => {
             if (event.touches.length > 1) {
@@ -194,8 +195,10 @@ export class PDFPageNavigation {
     sync() {
         const root=this.win?.document.documentElement;
         const fitting=this.view._pageFitting;
-        root?.classList.toggle('motero-continuous-layout-x', this.mode==='continuous' && this.viewer.scrollMode===1);
-        root?.classList.toggle('motero-continuous-layout-y', this.mode==='continuous' && this.viewer.scrollMode!==1);
+        const overview = !!this.view._booxReader?.isOverview();
+        const pack = this.mode === 'continuous' || overview;
+        root?.classList.toggle('motero-continuous-layout-x', pack && this.viewer.scrollMode === 1);
+        root?.classList.toggle('motero-continuous-layout-y', pack && this.viewer.scrollMode !== 1);
         // Page reflow may swallow touchend while both pointerup events still
         // arrive. Share fitting's authoritative contacts so a finished pinch
         // cannot leave Jumped visibility or Continuous axis locking disabled.
@@ -207,7 +210,7 @@ export class PDFPageNavigation {
         // the uncropped overview remain free to move in both directions.
         const lock = this.view._tool?.type === 'pointer' && !this.multitouch
             && !this.view._pageFitting?.zooming && !this.view._pageFitting?.editor
-            && !this.view._booxReader?.isOverview();
+            && !overview;
         root?.classList.toggle('motero-continuous-x', lock && this.viewer.scrollMode === 1);
         root?.classList.toggle('motero-continuous-y', lock && this.viewer.scrollMode !== 1);
         const column=!!this.view._pageFitting?.columnActive && !this.multitouch && !this.view._pageFitting?.editor;
