@@ -1,4 +1,4 @@
-import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnchor, PDF_BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFlagRect, bookmarkFrameAnchor, PDF_BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
 
 import { readingUnit } from './reading-unit.mjs';
 
@@ -75,7 +75,13 @@ export class PDFViewportIndicators {
         // Horizontal clipping can hide the corner even though the paper's top
         // edge remains visible. Slide the ribbon along that edge in this case.
         const topVisible = paper.top >= clip.top - 1 && paper.top < clip.bottom;
-        return { frame, paper, clip, rect, topVisible, nodes, node, anchor: visible ? rect : null };
+        let geometry = rect;
+        if (!(rect?.width > 0) && page.viewport?.width && page.viewport.height) {
+            const [left, , right, height] = bookmarkFlagRect(page.viewport);
+            const sx = paper.width / page.viewport.width, sy = paper.height / page.viewport.height;
+            geometry = {left: paper.left + left * sx, width: (right - left) * sx, height: height * sy};
+        }
+        return { frame, paper, clip, rect: geometry, topVisible, nodes, node, anchor: visible ? rect : null };
     }
 
     pageAtFlag(x,y) {

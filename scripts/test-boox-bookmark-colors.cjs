@@ -293,7 +293,7 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
                 const page = reader.viewer.getPageView(index).div;
                 const frame = page.getBoundingClientRect();
                 const physical = page.querySelector('[data-reader-bookmark]');
-                return {width:flag.width, offset:frame.right-flag.right, top:flag.top, pageTop:frame.top,
+                return {width:flag.width, offset:frame.right-flag.left-flag.width, top:flag.top, pageTop:frame.top,
                     physical:!!physical && !physical.hasAttribute('data-reader-bookmark-suppressed'),
                     scale:reader.viewer.currentScale, onPageEdge:Math.abs(flag.top - frame.top) < 1};
             });
