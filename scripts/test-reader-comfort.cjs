@@ -53,7 +53,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     for (const flag of results) {
       assert.ok(flag.exists, JSON.stringify(flag));
       assert.ok(flag.offset > 0 && Math.abs(flag.top - flag.pageTop) < 1, JSON.stringify(flag));
-      assert.ok(Math.abs(flag.shape - 44 / 34) < .02, JSON.stringify(flag));
+      assert.ok(Math.abs(flag.shape - 44 / 52) < .02, JSON.stringify(flag));
       assert.equal(flag.fallback, flag.top < flag.viewportTop - 1, JSON.stringify(flag));
       assert.equal(flag.suppressed, flag.fallback, JSON.stringify(flag));
       assert.ok(Math.abs(flag.anchorTop - (flag.fallback ? flag.viewportTop : flag.top)) < 1, JSON.stringify(flag));
@@ -67,6 +67,25 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
    }, first);
    console.log('PASS stable per-leaf bookmark flags in spread '+spreadMode);
   }
+  await open({pageIndex:5, navigation:'continuous', mode:'width', crop:[.1,0,.8,1]});
+  const cropped = await page.evaluate(async () => {
+    const view = window._view._view;
+    const reader = view._booxReader, {viewer, indicators} = reader;
+    const index = 5, paper = viewer.getPageView(index).div;
+    await reader.addBookmark(index);
+    const bounds = viewer.container.getBoundingClientRect();
+    viewer.container.scrollTop += paper.getBoundingClientRect().top - bounds.top - 45;
+    viewer.update();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    indicators.update();
+    const flag = indicators.flags.get(index)?.getBoundingClientRect();
+    return { top: flag?.top, paperTop: paper.getBoundingClientRect().top, viewportTop: bounds.top,
+      right: flag?.right, cropRight: view._pageFitting.layout.frames.get(index).getBoundingClientRect().right };
+  });
+  assert.ok(cropped.paperTop > cropped.viewportTop + 10, JSON.stringify(cropped));
+  assert.ok(Math.abs(cropped.top - cropped.paperTop) < 1, JSON.stringify(cropped));
+  assert.ok(cropped.right <= cropped.cropRight + 1, JSON.stringify(cropped));
+  console.log('PASS horizontal cropping keeps the ribbon on the visible paper top');
   for(const scrollMode of [0,1,2])for(const mode of ['content','height']){
    await open({scrollMode,mode});
    for(const pageIndex of [0,5,11]){

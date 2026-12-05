@@ -119,7 +119,7 @@ export class BookmarkColorPicker {
         flag.style.setProperty('--flag-top', top + 'px');
         flag.style.setProperty('--flag-left', (right - BOOKMARK_FLAG_WIDTH) + 'px');
         flag.style.setProperty('--flag-width', BOOKMARK_FLAG_WIDTH + 'px');
-        flag.style.setProperty('--flag-collapsed-height', BOOKMARK_FLAG_HEIGHT + 'px');
+        flag.style.setProperty('--flag-collapsed-height', (anchor.height ?? BOOKMARK_FLAG_HEIGHT) + 'px');
         flag.style.setProperty('--flag-height', height + 'px');
         flag.style.setProperty('--flag-color', current);
         const swatches = doc.createElement('div');
