@@ -102,6 +102,42 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   await touch('touchCancel',[]);
   await page.waitForFunction(()=>!window._view._view._directHighlight.gesture.active);
   assert.deepEqual(await page.evaluate(()=>({count:window._view._view._annotations.length,ranges:window._view._view._selectionRanges.length,lens:!!window._view._view._directHighlight.magnifier.box})),{count:0,ranges:0,lens:false});
+  const loupeColors = await page.evaluate(async () => {
+   const reader = window._view, v = reader._view;
+   const page = v._iframeWindow.PDFViewerApplication.pdfViewer.getPageView(0);
+   const canvas = page.canvas.getBoundingClientRect();
+   const rect = v._pdfPages[0].chars[1].rect;
+   const center = page.viewport.convertToViewportPoint((rect[0]+rect[2])/2,(rect[1]+rect[3])/2);
+   const purple = reader._annotationManager.addAnnotation({type:'highlight', color:'#a28ae5', pageLabel:'1',
+    sortIndex:'00000|00001|00001', position:{pageIndex:0,rects:[rect]}, text:'Saved purple'});
+   const green = reader._annotationManager.addAnnotation({type:'highlight', color:'#5fb236', pageLabel:'1',
+    sortIndex:'00000|00002|00001', position:{pageIndex:0,rects:[rect]}, text:'Saved green'});
+   const m = v._directHighlight.magnifier;
+   m.show({clientX:canvas.left+center[0],clientY:canvas.top+center[1]}, {pageIndex:0},
+    [{position:{pageIndex:0,rects:[rect]}}], '#2ea8e5');
+   await new Promise(resolve => v._iframeWindow.requestAnimationFrame(resolve));
+   const ctx = m.canvas.getContext('2d'), fill = ctx.fillRect;
+   const colors = [];
+   ctx.fillRect = function(...args) { colors.push(this.fillStyle); return fill.apply(this,args); };
+   let creating, resizing;
+   try {
+    m.paint();
+    creating = colors.splice(0);
+    v.action = {type:'updateAnnotationRange',annotation:green};
+    m.paint();
+    resizing = colors.splice(0);
+   } finally {
+    v.action = null;
+    ctx.fillRect = fill;
+    m.hide();
+    reader.deleteAnnotations([purple.id,green.id]);
+   }
+   return {creating,resizing};
+  });
+  assert.ok(loupeColors.creating.includes('#a28ae5') && loupeColors.creating.includes('#5fb236'));
+  assert.ok(loupeColors.resizing.includes('#a28ae5') && loupeColors.resizing.includes('#2ea8e5'));
+  assert.ok(!loupeColors.resizing.includes('#5fb236'), 'the active range replaces its saved shape');
+  console.log('PASS the PDF lens shows saved colors during creation and handle editing');
   assert.deepEqual(errors,[]);
   console.log('PASS PDF direct-highlight first/update frames, lens paint, save, next color and cancel');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
