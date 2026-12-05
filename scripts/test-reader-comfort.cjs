@@ -53,7 +53,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     for (const flag of results) {
       assert.ok(flag.exists, JSON.stringify(flag));
       assert.ok(flag.offset > 0 && Math.abs(flag.top - flag.pageTop) < 1, JSON.stringify(flag));
-      assert.ok(Math.abs(flag.shape - 44 / 52) < .02, JSON.stringify(flag));
+      assert.ok(Math.abs(flag.shape - 44 / 72) < .02, JSON.stringify(flag));
       assert.equal(flag.fallback, flag.top < flag.viewportTop - 1, JSON.stringify(flag));
       assert.equal(flag.suppressed, flag.fallback, JSON.stringify(flag));
       assert.ok(Math.abs(flag.anchorTop - (flag.fallback ? flag.viewportTop : flag.top)) < 1, JSON.stringify(flag));
