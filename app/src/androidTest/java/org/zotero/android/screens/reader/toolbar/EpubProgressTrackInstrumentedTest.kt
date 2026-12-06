@@ -91,7 +91,7 @@ class EpubProgressTrackInstrumentedTest {
         compose.setContent {
             MaterialTheme {
                 ReaderProgressTrack(
-                    content = ReaderTrackContent(10, 101),
+                    content = ReaderTrackContent(50, 101),
                     enabled = true,
                     modifier = Modifier.size(300.dp, 60.dp).testTag("pdf-progress-track"),
                     onNavigatePage = { pages.add(it) },
@@ -100,7 +100,7 @@ class EpubProgressTrackInstrumentedTest {
             }
         }
         val track = compose.onNodeWithTag("pdf-progress-track")
-        track.performTouchInput { click(center) }
+        track.performTouchInput { click(Offset(width / 3f + 4.dp.toPx(), center.y)) }
         compose.runOnIdle { assertEquals(listOf(50), pages) }
         track.performTouchInput {
             down(Offset(width * .55f, center.y))
@@ -111,8 +111,34 @@ class EpubProgressTrackInstrumentedTest {
         track.performTouchInput { up() }
         compose.runOnIdle {
             assertEquals(2, pages.size)
-            assertTrue(pages.last() in 90..96)
+            assertTrue(pages.last() in 93..98)
         }
+    }
+
+    @Test
+    fun pdfTrackTapsNavigateToTheChapterOrBookmarkRatherThanTheNearestPage() {
+        val chapter = EpubProgressMarker("chapter", "section", "Section", .2f, null)
+        val bookmark = EpubProgressMarker("bookmark", "note", "Bookmark", .8f, "#ffd400")
+        val selected = mutableListOf<EpubProgressMarker?>()
+        compose.setContent {
+            MaterialTheme {
+                ReaderProgressTrack(
+                    content = ReaderTrackContent(50, 101, listOf(chapter, bookmark)),
+                    enabled = true,
+                    modifier = Modifier.size(300.dp, 60.dp).testTag("pdf-markers"),
+                    onNavigatePage = { selected.add(null) },
+                    onNavigate = { _, marker -> selected.add(marker) },
+                    pdf = true,
+                )
+            }
+        }
+        compose.onNodeWithTag("pdf-markers").performTouchInput {
+            val inset = 12.dp.toPx()
+            val trackWidth = width - 2 * inset
+            click(Offset(inset + trackWidth * (2f / 15f), center.y))
+            click(Offset(inset + trackWidth * (11f / 15f), center.y))
+        }
+        compose.runOnIdle { assertEquals(listOf(chapter, bookmark), selected) }
     }
 
 }

@@ -172,6 +172,7 @@ android {
 }
 
 dependencies {
+    implementation("com.onyx.android.sdk:onyxsdk-device:1.3.5.3")
 
     // Real-device Compose measurement / tap checks, isolated to instrumentation.
     androidTestImplementation(Libs.Compose.uiTestJunit4)

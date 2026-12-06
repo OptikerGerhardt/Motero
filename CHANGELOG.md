@@ -1,5 +1,24 @@
 # Änderungen
 
+## 1.1.11-beta.344 — Motero Beta
+
+- PDF-Gliederung und Lesezeichen in der Dot-Bar verwenden die Reader-Navigation. Der Gliederungssprung bereitet die Zielseite auch im zugeschnittenen Einzelseitenmodus vor (#100, #117).
+- Die PDF-Fahne behält bei seitlichem Zuschnitt ihren Abstand zur sichtbaren Papierkante (#53).
+- Im Pointer-Modus wählt ein Stift-Langdruck mit gehaltener Taste vorhandene Highlights aus. Die Auswahlgriffe lassen sich anschließend mit der Stiftspitze ziehen (#82).
+- Das Tablet-Annotationsfenster schließt beim Löschen seiner Annotation. Die EPUB-Auswahlgriffe berücksichtigen Satzzeichen an Inline-Grenzen. Fehlerhafte PDF-Tag-Daten lassen die bisherigen Tags bestehen (#71, #61, #22).
+
+- Protect Reader berücksichtigt die sichtbaren Auswahlgriffe am Bildschirmrand und hält die Auswahl bei einem abgefangenen Android-Zurücksignal während der Bearbeitung.
+- Die PDF-Übersicht hält die Ausgangsseite beim Herauszoomen in der Mitte, soweit der Scrollbereich das zulässt.
+- Die schwebende Annotationsleiste kann die farbigen Quick Tags der Bibliothek anzeigen.
+- BOOX bietet einen optionalen Vollrefresh nach Navigation per Taste. Die Freigabe auf echter Hardware steht aus.
+
+- Die Lupe zeigt vorhandene farbige Markierungen in PDF beim Erstellen und Verändern einer Auswahl sowie in EPUB beim Ziehen der Auswahlgriffe.
+
+- Beim fortlaufenden PDF-Lesen füllt Motero automatisch verfügbare Zeilen oder Spalten. Vertikal und Horizontal wählen die Scrollrichtung. Bisherige „Wrapped“-Einstellungen werden als Vertikal übernommen.
+
+- Die PDF-Fortschrittsleiste zeigt die Gliederung und farbige Lesezeichen. Beim Öffnen liegt die aktuelle Position möglichst bei einem Drittel. Anfang und Ende des Dokuments bleiben direkt erreichbar.
+- PDF-Lesezeichen-Fähnchen sind länger. Wenn ein seitlicher Zuschnitt das Fähnchen verdeckt, rückt es entlang der sichtbaren PDF-Oberkante nach innen.
+
 ## 1.1.11-beta.343 — Motero Beta
 
 - PDF-Lesezeichen hängen oben rechts an ihrer Seite. Wenn der Zuschnitt oder Scrollen das Fähnchen verdeckt, zeigt die Leseansicht ein Ersatzfähnchen für den sichtbaren Leseabschnitt. Die EPUB-Farbpalette gibt beim Öffnen alle Farbfelder frei (#53, #98).

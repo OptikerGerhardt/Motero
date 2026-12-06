@@ -3,8 +3,10 @@ package org.zotero.android.screens.reader
 
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -74,9 +76,10 @@ internal fun NavGraphBuilder.readerNavScreensForTablet(
             .width(420.dp),
         route = ReaderDestinations.READER_ANNOTATION_MORE_NAVIGATION,
     ) {
+        val editorEntry = remember { navController.getBackStackEntry(ReaderDestinations.READER_ANNOTATION_MORE_NAVIGATION) }
         ReaderAnnotationMoreNavigation(
             args = ScreenArguments.readerAnnotationMoreArgs,
-            onBack = navigation::onBack
+            onBack = { closeReaderEditorDialog(navController, editorEntry) }
         )
     }
     dialogFixedDimens(
@@ -97,9 +100,10 @@ internal fun NavGraphBuilder.readerNavScreensForTablet(
             .width(420.dp),
         route = ReaderDestinations.READER_ANNOTATION_NAVIGATION,
     ) {
+        val editorEntry = remember { navController.getBackStackEntry(ReaderDestinations.READER_ANNOTATION_NAVIGATION) }
         ReaderAnnotationNavigation(
             args = ScreenArguments.readerAnnotationArgs,
-            onBack = navigation::onBack
+            onBack = { closeReaderEditorDialog(navController, editorEntry) }
         )
     }
 }
@@ -164,6 +168,12 @@ private object ReaderDestinations {
 
 // The toolbar exit is explicit navigation. Sending it through system Back would
 // let Protect reader consume it just like an accidental Android Back gesture.
+// Explicit editor completion belongs to the exact outer dialog instance.
+// A late or repeated callback must never pop a newer dialog or the reader.
+internal fun closeReaderEditorDialog(controller: NavHostController, entry: NavBackStackEntry) {
+    if (controller.currentBackStackEntry === entry) controller.popBackStack()
+}
+
 internal fun ZoteroNavigation.closeReader() {
     navController.popBackStack()
 }

@@ -32,17 +32,18 @@ internal fun ReaderAnnotationMoreNavigation(args: ReaderAnnotationMoreArgs, onBa
         navController = navController,
         startDestination = ReaderAnnotationMoreDestination.READER_ANNOTATION_MORE_SCREEN,
     ) {
-        readerAnnotationMoreNavScreens(args = args, navigation = navigation)
+        readerAnnotationMoreNavScreens(args = args, navigation = navigation, onCloseEditor = onBack)
     }
 }
 
 internal fun NavGraphBuilder.readerAnnotationMoreNavScreens(
     args: ReaderAnnotationMoreArgs,
     navigation: ZoteroNavigation,
+    onCloseEditor: () -> Unit = navigation::onBack,
 ) {
     readerAnnotationMoreScreen(
         args = args,
-        onBack = navigation::onBack,
+        onBack = onCloseEditor,
         navigateToPageEdit = navigation::toPageEdit
     )
     pageEditScreen(onBack = navigation::onBack)

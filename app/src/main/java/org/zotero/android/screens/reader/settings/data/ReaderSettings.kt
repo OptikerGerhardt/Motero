@@ -7,7 +7,8 @@ enum class PageAppearanceMode {
 enum class PageScrollMode(val jsValue: Int) {
     VERTICAL(0),
     HORIZONTAL(1),
-    WRAPPED(2),
+    // Retained for settings saved by earlier versions.
+    WRAPPED(0),
 }
 
 enum class PageSpreadsMode {

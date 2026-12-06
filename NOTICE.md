@@ -16,3 +16,16 @@ All Motero-specific changes and their integration were programmed using ChatGPT 
 Zotero is a registered trademark of the Corporation for Digital Scholarship. Use of the source code does not grant trademark rights. Motero is an independent fork, not an official Zotero product.
 
 AndroidX Core (Apache-2.0) receives a packaging-time change to its internal receiver-permission suffix for the Motero release variant. The transform source is `buildSrc/src/main/kotlin/MoteroReceiverPermissionTransform.kt`; original AndroidX authorship and licensing remain applicable.
+
+
+The optional BOOX display refresh uses `com.onyx.android.sdk:onyxsdk-device:1.3.5.3` from Onyx International. The publisher declares BSD-3-Clause in the [artifact metadata](https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/onyxsdk-device/1.3.5.3/onyxsdk-device-1.3.5.3.pom).
+
+Copyright Onyx International. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

@@ -75,8 +75,17 @@ fun EReaderSettingsScreen(stylusOnly: Boolean = false, nativeSelection: Boolean 
                     NewSettingsDivider()
                     NewSettingsSectionTitle(Strings.settings_page_turning_title)
                     org.zotero.android.screens.settings.pageturning.ReaderPageTurningControls()
+                    if (BooxFullRefresh.available) {
+                        ReaderControlSwitch(R.string.reader_boox_page_key_refresh, profile.fullRefreshAfterPageKey) {
+                            DeviceProfileStore.update(profile.copy(fullRefreshAfterPageKey = it))
+                        }
+                    }
                     ReaderControlSwitch(R.string.reader333_reading_assist, profile.readingAssist) { DeviceProfileStore.update(profile.copy(readingAssist = it)) }
                     ControlDescription(R.string.reader333_reading_assist_description)
+                    NewSettingsDivider()
+                    ReaderControlSwitch(R.string.reader_floating_quick_tags, profile.floatingQuickTags) {
+                        DeviceProfileStore.update(profile.copy(floatingQuickTags = it))
+                    }
                     NewSettingsDivider()
                     NewSettingsSectionTitle(R.string.reader326_selection_title)
                     var androidSelection by remember(nativeSelection) { mutableStateOf(nativeSelection) }

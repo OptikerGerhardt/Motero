@@ -137,12 +137,15 @@ internal fun ReaderProgressTrack(
 ) {
     val liveFraction = content.pageIndex.toFloat() / (content.pageCount - 1).coerceAtLeast(1)
     var lastDisplayed by remember { mutableStateOf(content) }
-    var openAt by remember { mutableFloatStateOf(liveFraction) }
+    var openAt by remember(content.pageCount) { mutableFloatStateOf(liveFraction) }
     var wasHidden by remember { mutableStateOf(fullyHidden) }
+    var wasEnabled by remember { mutableStateOf(enabled) }
+    val openingPdfTrack = pdf && enabled && !wasEnabled && refresh
     val displayed = if (refresh || fullyHidden) content else lastDisplayed
     SideEffect {
         if (refresh || fullyHidden) lastDisplayed = content
-        if (fullyHidden || wasHidden && refresh) openAt = liveFraction
+        if (fullyHidden || wasHidden && refresh || openingPdfTrack) openAt = liveFraction
+        wasEnabled = enabled
         wasHidden = fullyHidden
     }
     val markers = displayed.markers
@@ -189,9 +192,9 @@ internal fun ReaderProgressTrack(
 
     BoxWithConstraints(modifier) {
         val budget = (maxWidth.value / 42).toInt().coerceIn(4, 9)
-        val windowCenter = if (wasHidden && refresh) liveFraction else openAt
+        val windowCenter = if (wasHidden && refresh || openingPdfTrack) liveFraction else openAt
         val window = remember(markers, windowCenter, budget, maxWidth, displayed.useScreenPages, pageCount, pdf) {
-            if (pdf) epubTrackWindow(markers, windowCenter, budget, 0f..1f)
+            if (pdf) EpubTrackWindow(0f, 1f, markers, thirdAt = windowCenter)
             else if (!displayed.useScreenPages) epubTrackWindow(markers, windowCenter, budget)
             else {
                 val center = (windowCenter * divisor).roundToInt().coerceIn(0, divisor)

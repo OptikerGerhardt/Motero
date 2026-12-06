@@ -32,18 +32,19 @@ internal fun ReaderAnnotationNavigation(args: ReaderAnnotationArgs, onBack: () -
         navController = navController,
         startDestination = ReaderAnnotationDestination.READER_ANNOTATION_SCREEN,
     ) {
-        readerAnnotationNavScreens(args = args, navigation = navigation)
+        readerAnnotationNavScreens(args = args, navigation = navigation, onCloseEditor = onBack)
     }
 }
 
 internal fun NavGraphBuilder.readerAnnotationNavScreens(
     args: ReaderAnnotationArgs,
     navigation: ZoteroNavigation,
+    onCloseEditor: () -> Unit = navigation::onBack,
 ) {
 
     readerAnnotationScreen(
         args = args,
-        onBack = navigation::onBack,
+        onBack = onCloseEditor,
         navigateToTagPicker = navigation::toTagPicker
     )
     tagPickerScreen(onBack = navigation::onBack)
