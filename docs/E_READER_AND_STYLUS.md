@@ -36,7 +36,11 @@ The PDF.js upgrade is delivered separately in [Build 320](PDFJS_UPDATE.md). TTS,
 
 ## Experimental BOOX boundary
 
-The official [Onyx demo](https://github.com/onyx-intl/OnyxAndroidDemo) is Apache-2.0 licensed. This does **not** establish redistribution terms for an SDK AAR or support for InkSense on the Go Color 7 Gen II. No BOOX SDK binary, privileged refresh API or unvalidated native input backend is bundled or activated in this release.
+The official [Onyx demo](https://github.com/onyx-intl/OnyxAndroidDemo) is Apache-2.0 licensed. This does **not** establish redistribution terms for an SDK AAR or support for InkSense on the Go Color 7 Gen II. The input backend uses Android/WebView APIs. The separate display refresh integration is described below.
+
+### BOOX display refresh after hardware page navigation
+
+The opt-in preference uses the BOOX device SDK's documented `EpdController.repaintEveryThing(UpdateMode.GC)` API. Only BOOX devices show the setting. The Android WebView waits for a successful Reader navigation and a visual state callback before requesting one refresh. The reader keeps key requests in order and skips refreshes for unchanged positions. The SDK manifest's unrelated permissions are removed at merge time. The paint/refresh ordering and firmware effect still require a physical BOOX test. [Official display demo](https://github.com/onyx-intl/OnyxAndroidDemo/blob/ec512c79c0d39c1e294214d36580ce4c914bbea6/app/OnyxAndroidDemo/src/main/java/com/android/onyx/demo/EpdDemoActivity.java)
 
 A separately tested preview transaction/driver interface is prepared: crop/exclusion clipping, one commit per stroke, matching paint acknowledgment before clearing, and cleanup on close. Activation requires all of: a licensed SDK present, verified device compatibility, checked coordinates, explicit opt-in and a measured p95 latency improvement of at least 20%. This is an integration boundary, not a working TouchHelper backend. Real SDK binding, viewport transforms/paint acknowledgments and hardware latency measurements remain gated. Standard Android/WebView drawing is the shipping backend. Calling `invalidate()` is not advertised as a hardware E-Ink refresh.
 

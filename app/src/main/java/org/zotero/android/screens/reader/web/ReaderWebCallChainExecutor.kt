@@ -106,6 +106,16 @@ class ReaderWebCallChainExecutor @Inject constructor(
                     val event = data["event"].asString
                     Timber.i("ReaderWebCallChainExecutor: $event")
                     when (event) {
+                        "onPageKeyRefreshReady" -> {
+                            val request = data["params"]?.asJsonObject?.get("request")?.asLong ?: return@launch
+                            if (request > 0) readerWebViewHandler.requestPageKeyRefresh(request)
+                        }
+
+                        "onReaderEdgeState" -> {
+                            val params = data["params"]?.takeIf { it.isJsonObject }?.asJsonObject ?: return@launch
+                            readerWebViewHandler.updateReaderEdgeState(params)
+                        }
+
                         "onInitialized" -> {
                             observable.emitAsync(
                                 Result.Success(
@@ -395,7 +405,9 @@ class ReaderWebCallChainExecutor @Inject constructor(
 
     suspend fun turnPage(next: Boolean, fraction: Double) {
         return suspendCancellableCoroutine { cont ->
-            readerWebViewHandler.evaluateJavascript("window.turnPageWithHardwareButton($next, $fraction);") {
+            val fullRefresh = org.zotero.android.ereader.BooxFullRefresh.available &&
+                org.zotero.android.ereader.DeviceProfileStore.state.value.fullRefreshAfterPageKey
+            readerWebViewHandler.evaluateJavascript("window.turnPageWithHardwareButton($next, $fraction, $fullRefresh);") {
                 cont.resume(Unit)
             }
         }
@@ -562,7 +574,8 @@ class ReaderWebCallChainExecutor @Inject constructor(
         }
     }
 
-    suspend fun loadDocument(data: ReaderDocumentData, isDark: Boolean, chromeVisible: Boolean) {
+    suspend fun loadDocument(data: ReaderDocumentData, isDark: Boolean, chromeVisible: Boolean,
+        quickTags: List<Map<String, String>> = emptyList()) {
         Timber.i("ReaderWebCallChainExecutor: try creating view for ${data.type}; page = ${data.page}")
         Timber.i("${data.file.absolutePath}")
         documentCrops = data.manualCrops
@@ -570,6 +583,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
             type = data.type,
             url = "https://appassets.androidplatform.net/local/${data.file.name}",
             annotations = data.annotationsJson,
+            quickTags = quickTags,
             pageFitting = if (data.type == "pdf") defaults.getReaderSettings().let {
                 org.zotero.android.screens.reader.web.data.CreateReaderPageFitting(
                     it.pageFitMode(), it.fitReference(), it.contentMargin.fraction, it.fittingRevision, it.includeMarginalia, data.manualCrops
@@ -754,6 +768,14 @@ class ReaderWebCallChainExecutor @Inject constructor(
             }
         }
     }
+
+    fun setFloatingQuickTags(tags: List<Map<String, String>>) {
+        readerWebViewHandler.evaluateJavascript("window.setFloatingQuickTags?.(${gson.toJson(tags)});") {}
+    }
+
+    fun setReaderEdgeProtection(enabled: Boolean) = readerWebViewHandler.setReaderEdgeProtection(enabled)
+
+    fun isReaderRangeEditProtected(): Boolean = readerWebViewHandler.isReaderRangeEditProtected()
 
     fun setReaderChromeVisible(visible: Boolean) {
         readerWebViewHandler.evaluateJavascript("window.setReaderChromeVisible?.($visible);") {}

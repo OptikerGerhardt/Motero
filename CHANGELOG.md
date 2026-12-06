@@ -2,6 +2,11 @@
 
 ## Nächste Beta
 
+- Protect Reader berücksichtigt die sichtbaren Auswahlgriffe am Bildschirmrand und hält die Auswahl bei einem abgefangenen Android-Zurücksignal während der Bearbeitung.
+- Die PDF-Übersicht hält die Ausgangsseite beim Herauszoomen in der Mitte, soweit der Scrollbereich das zulässt.
+- Die schwebende Annotationsleiste kann die farbigen Quick Tags der Bibliothek anzeigen.
+- BOOX bietet einen optionalen Vollrefresh nach Navigation per Taste. Die Freigabe auf echter Hardware steht aus.
+
 - Die Lupe zeigt vorhandene farbige Markierungen in PDF beim Erstellen und Verändern einer Auswahl sowie in EPUB beim Ziehen der Auswahlgriffe.
 
 - Beim fortlaufenden PDF-Lesen füllt Motero automatisch verfügbare Zeilen oder Spalten. Vertikal und Horizontal wählen die Scrollrichtung. Bisherige „Wrapped“-Einstellungen werden als Vertikal übernommen.

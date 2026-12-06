@@ -23,6 +23,7 @@ data class CreateReaderViewOptions(
     var pageBackground: String = "default",
     var readerHighlightColor: String = "#ffd400",
     var bookmarkColor: String = "#000000",
+    val quickTags: List<Map<String, String>> = emptyList(),
     var readingProgress: Map<String, Any>? = null,
 )
 

@@ -2,6 +2,10 @@ package org.zotero.android.screens.reader.web
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
+import com.google.gson.JsonObject
 import android.net.Uri
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
@@ -36,6 +40,107 @@ class ReaderWebViewHandler @Inject constructor(
     private lateinit var webView: WebView
     private lateinit var webViewPort: WebMessagePort
 
+    private var protectReaderEdges = false
+    private var edgeState: JsonObject? = null
+    private var rangeEditing = false
+    private var edgeCancelUntil = 0L
+    private val edgeLayoutListener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        applyReaderEdgeExclusion()
+    }
+
+    fun setReaderEdgeProtection(enabled: Boolean) {
+        protectReaderEdges = enabled
+        if (!enabled) {
+            rangeEditing = false
+            edgeCancelUntil = 0L
+        }
+        applyReaderEdgeExclusion()
+    }
+
+    fun isReaderRangeEditProtected(): Boolean = protectReaderEdges &&
+        (rangeEditing || SystemClock.uptimeMillis() < edgeCancelUntil)
+
+    fun updateReaderEdgeState(state: JsonObject) {
+        uiMainCoroutineScope.launch {
+            edgeState = state
+            rangeEditing = state["active"]?.asBoolean == true
+            if (state["cancelled"]?.asBoolean == true) {
+                // Android can dispatch Back after it has already cancelled the WebView pointer.
+                edgeCancelUntil = SystemClock.uptimeMillis() + 350
+            }
+            applyReaderEdgeExclusion()
+        }
+    }
+
+    fun requestPageKeyRefresh(request: Long) {
+        uiMainCoroutineScope.launch {
+            if (!::webView.isInitialized || !webViewAlive) return@launch
+            val view = webView
+            fun acknowledge() {
+                if (webViewAlive && view === webView) {
+                    evaluateJavascript("window.finishPageKeyRefresh?.($request);") {}
+                }
+            }
+            if (!org.zotero.android.ereader.BooxFullRefresh.available ||
+                !org.zotero.android.ereader.DeviceProfileStore.state.value.fullRefreshAfterPageKey ||
+                !view.isShown || !view.hasWindowFocus()
+            ) {
+                acknowledge()
+                return@launch
+            }
+            val deadline = SystemClock.uptimeMillis() + 1400
+            view.postVisualStateCallback(request, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    // The callback guarantees that the next WebView draw can show the new state.
+                    view.postOnAnimation {
+                        view.postOnAnimation {
+                            if (webViewAlive && view === webView && view.isShown && view.hasWindowFocus() &&
+                                SystemClock.uptimeMillis() < deadline &&
+                                org.zotero.android.ereader.DeviceProfileStore.state.value.fullRefreshAfterPageKey
+                            ) {
+                                org.zotero.android.ereader.BooxFullRefresh.request()
+                            }
+                            acknowledge()
+                        }
+                    }
+                }
+            })
+        }
+    }
+
+    private fun applyReaderEdgeExclusion() {
+        if (Build.VERSION.SDK_INT < 29 || !::webView.isInitialized || !webViewAlive) return
+        if (!protectReaderEdges || webView.width == 0 || webView.height == 0) {
+            webView.systemGestureExclusionRects = emptyList()
+            return
+        }
+        val state = edgeState
+        val cssWidth = state?.get("width")?.asFloat?.takeIf { it > 0 }
+        val cssHeight = state?.get("height")?.asFloat?.takeIf { it > 0 }
+        val density = webView.resources.displayMetrics.density
+        val strip = (32 * density).toInt().coerceAtMost(webView.width / 2)
+        val mostRecentY = state?.get("y")?.takeUnless { it.isJsonNull }?.asFloat
+        val grips = state?.getAsJsonArray("grips")?.map { it.asJsonObject }.orEmpty()
+        webView.systemGestureExclusionRects = buildList {
+            for (right in listOf(false, true)) {
+                val yTargets = when {
+                    rangeEditing && mostRecentY != null -> listOf(mostRecentY)
+                    cssWidth != null -> grips.filter { (it["x"].asFloat >= cssWidth / 2) == right }.map { it["y"].asFloat }
+                    else -> emptyList()
+                }.distinct().take(2)
+                val half = ((if (yTargets.isEmpty()) 90 else 45) * density).toInt()
+                val centers = if (cssHeight == null || yTargets.isEmpty()) listOf(webView.height / 2)
+                    else yTargets.map { (it * webView.height / cssHeight).toInt().coerceIn(0, webView.height) }
+                for (center in centers) add(Rect(
+                    if (right) webView.width - strip else 0,
+                    (center - half).coerceAtLeast(0),
+                    if (right) webView.width else strip,
+                    (center + half).coerceAtMost(webView.height),
+                ))
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun load(
         webView: WebView,
@@ -44,13 +149,19 @@ class ReaderWebViewHandler @Inject constructor(
         processWebViewResponses: ((message: WebMessage) -> Unit)? = null,
         onRendererGone: () -> Unit = {},
     ) {
+        if (::webView.isInitialized) this.webView.removeOnLayoutChangeListener(edgeLayoutListener)
         this.webView = webView
         this.webViewAlive = false
+        edgeState = null
+        rangeEditing = false
+        edgeCancelUntil = 0L
+        webView.addOnLayoutChangeListener(edgeLayoutListener)
         if (::webViewPort.isInitialized) webViewPort.close()
         uiMainCoroutineScope.launch {
             if (this@ReaderWebViewHandler.webView !== webView) return@launch
             javascriptResults.failAll()
             webViewAlive = true
+            applyReaderEdgeExclusion()
             webView.settings.javaScriptEnabled = true
             webView.settings.domStorageEnabled = true
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
@@ -86,6 +197,9 @@ class ReaderWebViewHandler @Inject constructor(
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     if (view !== this@ReaderWebViewHandler.webView) { view.destroy(); return true }
                     webViewAlive = false
+                    edgeState = null
+                    rangeEditing = false
+                    edgeCancelUntil = 0L
                     javascriptResults.failAll()
                     Timber.e("Reader renderer exited; crash=%s", detail.didCrash())
                     if (::webViewPort.isInitialized) webViewPort.close()

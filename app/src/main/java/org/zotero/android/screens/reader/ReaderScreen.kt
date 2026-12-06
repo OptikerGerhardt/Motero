@@ -98,7 +98,12 @@ internal fun ReaderScreen(
     var stylusSettings by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val deviceProfile by org.zotero.android.ereader.DeviceProfileStore.state.collectAsState()
     val noReaderDialog = !stylusSettings && viewState.readerSettingsArgs == null && viewState.readerColorPickerArgs == null && viewState.readerFilterArgs == null && viewState.readerAnnotationArgs == null && viewState.readerAnnotationMoreArgs == null
-    ReaderGestureProtection(deviceProfile.protectReaderEdges && noReaderDialog && !viewState.showSideBar && !viewState.showPdfSearch && !viewState.manualCropOpen && viewState.selectedAnnotationKey == null)
+    val protectDocumentEdges = deviceProfile.protectReaderEdges && noReaderDialog && !viewState.showSideBar &&
+        !viewState.showPdfSearch && !viewState.manualCropOpen
+    androidx.compose.runtime.DisposableEffect(viewModel, protectDocumentEdges) {
+        viewModel.setReaderEdgeProtection(protectDocumentEdges)
+        onDispose { viewModel.setReaderEdgeProtection(false) }
+    }
     ReaderHardwareBackProtection(deviceProfile.protectReaderEdges && noReaderDialog && !viewState.manualCropOpen, viewModel::onProtectedReaderBack)
     BackHandler(enabled = deviceProfile.protectReaderEdges && noReaderDialog && !viewState.manualCropOpen) {
         viewModel.onProtectedReaderBack()
@@ -114,8 +119,10 @@ internal fun ReaderScreen(
         onTurnPage = viewModel::turnPage,
     )
 
+    LaunchedEffect(deviceProfile.floatingQuickTags) { viewModel.syncFloatingQuickTags() }
     ObserveLifecycleEvent { event ->
         when (event) {
+            Lifecycle.Event.ON_RESUME -> viewModel.syncFloatingQuickTags()
             Lifecycle.Event.ON_STOP -> {
                 currentView.keepScreenOn = false
                 viewModel.onStop()

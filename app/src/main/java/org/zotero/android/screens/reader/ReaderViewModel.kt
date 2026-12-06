@@ -1668,6 +1668,7 @@ class ReaderViewModel @Inject constructor(
                 )
                 readerWebCallChainExecutor.loadDocument(
                     data = documentData,
+                    quickTags = floatingQuickTags(),
                     isDark = pdfReaderCurrentThemeEventStream.currentValue()!!.isDark,
                     chromeVisible = viewState.isTopBarVisible,
                 )
@@ -3281,7 +3282,27 @@ class ReaderViewModel @Inject constructor(
         readerWebCallChainExecutor.deselectText()
     }
 
+    private fun floatingQuickTags(): List<Map<String, String>> {
+        if (!org.zotero.android.ereader.DeviceProfileStore.state.value.floatingQuickTags) return emptyList()
+        return runCatching {
+            dbWrapperMain.realmDbStorage.perform(
+                org.zotero.android.database.requests.ReadColoredTagsDbRequest(library.identifier)
+            ).sortedBy { it.order }.take(9).map { tag ->
+                mapOf("name" to tag.name, "color" to "#" + tag.color.removePrefix("#"))
+            }
+        }.onFailure { Timber.w(it, "Could not load floating Quick Tags") }.getOrDefault(emptyList())
+    }
+
+    fun syncFloatingQuickTags() {
+        if (!viewState.isReaderLoading) readerWebCallChainExecutor.setFloatingQuickTags(floatingQuickTags())
+    }
+
+    fun setReaderEdgeProtection(enabled: Boolean) {
+        readerWebCallChainExecutor.setReaderEdgeProtection(enabled)
+    }
+
     fun onProtectedReaderBack() {
+        if (readerWebCallChainExecutor.isReaderRangeEditProtected()) return
         when {
             viewState.bookmarkColorsOpen -> dismissBookmarkColors()
             viewState.showPdfSearch -> hidePdfSearch()

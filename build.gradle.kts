@@ -28,6 +28,10 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        exclusiveContent {
+            forRepository { maven { url = uri("https://repo.boox.com/repository/maven-public/") } }
+            filter { includeModule("com.onyx.android.sdk", "onyxsdk-device") }
+        }
         maven { setUrl("https://jitpack.io") }
     }
 

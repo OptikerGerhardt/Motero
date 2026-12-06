@@ -57,7 +57,7 @@ object DeviceInput {
             val hover = event.actionMasked == MotionEvent.ACTION_HOVER_MOVE || event.actionMasked == MotionEvent.ACTION_HOVER_ENTER
             if (event.eventTime - lastDiagnosticAt >= 100 || event.actionMasked != MotionEvent.ACTION_MOVE) {
                 lastDiagnosticAt = event.eventTime
-                mutableDiagnostics.value = "Tool: ${if (tool == MotionEvent.TOOL_TYPE_ERASER) "eraser" else "stylus"}; buttons: ${event.buttonState}; pressure: ${event.getPressure(index)}; action: ${MotionEvent.actionToString(event.action)}; actionButton: ${event.actionButton}; held: $held; hover: $hover. Backend: standard Android/WebView. BOOX SDK/refresh: unavailable (not validated)."
+                mutableDiagnostics.value = "Tool: ${if (tool == MotionEvent.TOOL_TYPE_ERASER) "eraser" else "stylus"}; buttons: ${event.buttonState}; pressure: ${event.getPressure(index)}; action: ${MotionEvent.actionToString(event.action)}; actionButton: ${event.actionButton}; held: $held; hover: $hover. Backend: standard Android/WebView. BOOX display refresh: ${if (BooxFullRefresh.available) "available to test" else "unavailable on this device"}."
             }
         }
         // Observe only. Native controls filter their own palm contacts; WebView
