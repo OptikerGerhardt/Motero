@@ -1,4 +1,4 @@
-import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFlagRect, bookmarkFrameAnchor, PDF_BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFlagRect, bookmarkFrameAnchor, PDF_BOOKMARK_FLAG_HEIGHT, PDF_BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
 
 import { readingUnit } from './reading-unit.mjs';
 
@@ -22,7 +22,7 @@ export class PDFViewportIndicators {
     }
     create(index) {
         const e=this.doc.createElement('div');e.className='motero-bookmark-indicator';e.dataset.pageIndex=String(index);e.setAttribute('aria-hidden','true');
-        e.style.cssText=`position:fixed;pointer-events:none;z-index:100;display:none;width:${BOOKMARK_FLAG_WIDTH}px;height:${PDF_BOOKMARK_FLAG_HEIGHT}px;opacity:1;filter:drop-shadow(0 1px 2px #0003)`;
+        e.style.cssText=`position:fixed;pointer-events:none;z-index:100;display:none;width:${PDF_BOOKMARK_FLAG_WIDTH}px;height:${PDF_BOOKMARK_FLAG_HEIGHT}px;opacity:1;filter:drop-shadow(0 1px 2px #0003)`;
         e.innerHTML=`<svg viewBox="0 0 24 16" preserveAspectRatio="none"><path d="${BOOKMARK_FLAG_PATH}"/></svg>`;
         e.firstChild.style.cssText='width:100%;height:100%;fill:currentColor';
         this.doc.documentElement.append(e);this.flags.set(index,e);return e;
@@ -43,7 +43,7 @@ export class PDFViewportIndicators {
 
     fallbackAnchor(bounds, {frame, paper, clip, rect, topVisible}) {
         if (topVisible) {
-            const width = Math.min(rect?.width || BOOKMARK_FLAG_WIDTH, clip.right - clip.left);
+            const width = Math.min(rect?.width || PDF_BOOKMARK_FLAG_WIDTH, clip.right - clip.left);
             const top = Math.max(paper.top, clip.top);
             const inset = rect ? Math.max(0, paper.right - rect.left - rect.width) : 0;
             const right = clip.right - Math.min(inset, Math.max(0, clip.right - clip.left - width));
@@ -53,8 +53,8 @@ export class PDFViewportIndicators {
             };
         }
         return {
-            ...bookmarkFrameAnchor(bounds, this.viewer.spreadMode ? frame : bounds),
-            width: BOOKMARK_FLAG_WIDTH, height: PDF_BOOKMARK_FLAG_HEIGHT
+            ...bookmarkFrameAnchor(bounds, this.viewer.spreadMode ? frame : bounds, PDF_BOOKMARK_FLAG_WIDTH),
+            width: PDF_BOOKMARK_FLAG_WIDTH, height: PDF_BOOKMARK_FLAG_HEIGHT
         };
     }
 

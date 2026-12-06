@@ -300,7 +300,7 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
         });
         assert.ok(overview.some(flag => flag.physical));
         assert.ok(overview.every(flag => flag.onPageEdge), JSON.stringify(overview));
-        assert.ok(overview.every(flag => flag.width > 0 && flag.width <= 44 * flag.scale * 4 / 3 + 1), JSON.stringify(overview));
+        assert.ok(overview.every(flag => flag.width > 0 && flag.width <= 22 * flag.scale * 4 / 3 + 1), JSON.stringify(overview));
         assert.ok(overview.every(flag => flag.offset >= -1 && Math.abs(flag.top - flag.pageTop) < 1));
         assert.equal(new Set(overview.map(flag => Math.round(flag.top))).size, 1, 'five flags share a wrapped overview row');
         console.log('PASS five PDF overview flags follow their page corners and inherit the reading-scale ratio');
