@@ -108,7 +108,7 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
             const flag = frame.locator('.motero-bookmark-indicator[data-page-index="'+pageIndex+'"]');
             await flag.waitFor({state:'visible'});
             const box = await flag.boundingBox();
-            assert.ok(box && box.width >= 18 && box.width <= 26 && box.height >= 25);
+            assert.ok(box && box.width >= 40 && box.height >= 35);
             const clip = {x:Math.ceil(box.x),y:Math.ceil(box.y),
                 width:Math.floor(box.width)-1,height:Math.floor(box.height)-1};
             async function pixels(first, second) {

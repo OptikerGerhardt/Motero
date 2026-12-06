@@ -79,7 +79,7 @@ export class PDFViewportIndicators {
         const topVisible = paper.top >= clip.top - 1 && paper.top < clip.bottom;
         let geometry = rect;
         if (!(rect?.width > 0) && page.viewport?.width && page.viewport.height) {
-            const [left, , right, height] = bookmarkFlagRect(page.viewport);
+            const [left, , right, height] = bookmarkFlagRect(page.viewport, this.isOverview());
             const sx = paper.width / page.viewport.width, sy = paper.height / page.viewport.height;
             geometry = {left: paper.left + left * sx, width: (right - left) * sx, height: height * sy};
         }
@@ -115,6 +115,10 @@ export class PDFViewportIndicators {
         const visible = this.bookmarked.size && !view._pageFitting?.editor
             ? v._getVisiblePages().views.map(page => page.id - 1) : [];
         const overview = this.isOverview();
+        if (this.overview !== overview) {
+            this.overview = overview;
+            if (visible.length) view._render(visible);
+        }
         const bounds = v.container.getBoundingClientRect();
         const current = overview || !visible.length ? undefined
             : view._pageFitting?.centeredPageIndex(visible) ?? v.currentPageNumber - 1;

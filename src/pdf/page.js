@@ -235,7 +235,7 @@ export default class Page {
 		let viewRect = position.rects[0];
         const cornerBookmark = isReaderBookmark(annotation);
         if (cornerBookmark && this._layer._options?.platform === 'android') {
-            viewRect = bookmarkFlagRect(this._originalPage.viewport);
+            viewRect = bookmarkFlagRect(this._originalPage.viewport, this._layer._booxReader?.indicators?.isOverview());
         }
 		items.push({
 			kind: 'noteIcon',
