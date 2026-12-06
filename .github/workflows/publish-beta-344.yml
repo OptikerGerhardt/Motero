@@ -1,0 +1,140 @@
+name: Publish verified Motero Beta 344
+on:
+  push:
+    branches: [ops/publish-beta-344]
+    paths: ['.github/workflows/publish-beta-344.yml', '.github/release/beta-344-gate.py']
+permissions:
+  contents: write
+  actions: read
+concurrency: publish-motero-beta-344
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      SOURCE: 983d5a22bc073ca6aceeebd91dc8f9ab26d544bf
+      TAG: v1.1.11-beta.344
+    steps:
+      - name: Confirm Beta signing binding
+        env:
+          CONFIGURED: ${{ (secrets.MOTERO_BETA_RELEASE_SIGNING != '' || secrets.MOTERO_BETA_SIGNING != '' || secrets.MOTERO_BETA_RELEASE != '') && 'yes' || 'no' }}
+        run: |
+          if [[ "$CONFIGURED" != yes ]]; then
+            echo '::error::Beta signing binding is unavailable'
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: ops
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.SOURCE }}
+          path: source
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android tools and update test images
+        run: |
+          sdk=$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)
+          test -x "$sdk"
+          dirname "$sdk" >> "$GITHUB_PATH"
+          (yes || true) | "$sdk" --licenses >/dev/null
+          "$sdk" 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' 'emulator' 'system-images;android-31;default;x86_64' 'system-images;android-35;default;x86_64'
+          sudo chmod a+rw /dev/kvm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Build exact Beta 344 sources
+        working-directory: source
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          python3 scripts/prepare_reader_assets.py
+          (cd reader && npm ci --no-audit --no-fund && npm test && npx webpack --config-name android)
+          python3 scripts/package_reader_assets.py
+          ./gradlew -PmoteroBetaBuild=344 :app:testDevReleaseUnitTest :app:assembleDevRelease --init-script scripts/test_jvm_agent.gradle --no-daemon --max-workers=4
+      - name: Sign with pinned Beta identity
+        working-directory: source
+        env:
+          MOTERO_BETA_SIGNING: ${{ secrets.MOTERO_BETA_RELEASE_SIGNING || secrets.MOTERO_BETA_SIGNING || secrets.MOTERO_BETA_RELEASE }}
+        run: |
+          python3 scripts/sign_release.py --beta-build 344 --apk app/build/outputs/apk/dev/release/app-dev-release-unsigned.apk --build-tools "$ANDROID_HOME/build-tools/36.0.0" --output "$RUNNER_TEMP/Motero_Beta_344.apk"
+      - name: Package and verify updates from published Beta 343
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p "$RUNNER_TEMP/prior"
+          gh release download v1.1.11-beta.343 --pattern Motero_Beta_343.apk -D "$RUNNER_TEMP/prior"
+          gh release download v1.1.9-335 --pattern Motero_Build335.apk -D "$RUNNER_TEMP/prior"
+          (cd "$RUNNER_TEMP/prior" && sha256sum -c <<'CHECKSUMS'
+          ed8aa94cb79fa3d7d739cf9d19d56a21e35fc29b3d6c5a96e10e93898394763b  Motero_Beta_343.apk
+          309202b4783a2a536cda1ef47aeefe7b989f489bfa8bb6adfb84da5bea64f902  Motero_Build335.apk
+          CHECKSUMS
+          )
+          python3 scripts/prepare_release.py --beta-build 344 --build-tools "$tools" --apk "$RUNNER_TEMP/Motero_Beta_344.apk" --output dist
+          python3 scripts/verify_release.py --beta-build 344 --build-tools "$tools" --apk dist/Motero_Beta_344.apk --output dist/Motero_Beta_344_Verification.json
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/beta-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          for api in 31 35; do
+            printf 'no\n' | avdmanager create avd --name "motero-beta-$api" --package "system-images;android-$api;default;x86_64"
+            port=$((5554 + (api == 35) * 2))
+            serial="emulator-$port"
+            adb="$ANDROID_HOME/platform-tools/adb"
+            "$ANDROID_HOME/emulator/emulator" -avd "motero-beta-$api" -port "$port" -wipe-data -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan >"$RUNNER_TEMP/avd-$api.log" 2>&1 &
+            trap '"$adb" -s "$serial" emu kill || true' EXIT
+            python3 ../ops/.github/release/beta-344-gate.py --adb "$adb" --serial "$serial" --build-tools "$tools" --stable-apk "$RUNNER_TEMP/prior/Motero_Build335.apk" --prior-beta "$RUNNER_TEMP/prior/Motero_Beta_343.apk" --beta-apk dist/Motero_Beta_344.apk --beta-build 344 --output "dist/beta-api$api-verification.json"
+            "$adb" -s "$serial" emu kill
+            trap - EXIT
+          done
+          (cd dist && sha256sum Motero_Beta_344.apk Motero_Beta_344_Source.zip Motero_Beta_344_Verification.json beta-api{31,35}-verification.json > SHA256SUMS.txt)
+      - name: Publish only the verified draft
+        working-directory: source/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The source checks and this signed build run in parallel.
+          for attempt in {1..30}; do
+            checks=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SOURCE/check-runs")
+            verified=true
+            for name in build instrumentation 'Release baseline parity'; do
+              status=$(jq -r --arg name "$name" '.check_runs | map(select(.name == $name)) | first | .conclusion // "pending"' <<<"$checks")
+              case "$status" in
+                success) ;;
+                pending) verified=false ;;
+                *) echo "::error::$name concluded $status for $SOURCE"; exit 1 ;;
+              esac
+            done
+            if "$verified"; then break; fi
+            sleep 20
+          done
+          if ! "$verified"; then
+            echo "::error::Timed out waiting for the required exact-source checks for $SOURCE"
+            exit 1
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish,assets |
+            jq -e --arg src "$SOURCE" '.isDraft and .isPrerelease and .targetCommitish == $src and (.assets | length == 0)' >/dev/null
+          sha256sum -c SHA256SUMS.txt
+          files=(Motero_Beta_344.apk Motero_Beta_344_Source.zip Motero_Beta_344_Verification.json beta-api{31,35}-verification.json SHA256SUMS.txt)
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}"
+          api_url=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json apiUrl --jq .apiUrl)
+          manifest=$(gh api "$api_url")
+          for file in "${files[@]}"; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg file "$file" --arg digest "$digest" '.assets | any(.name == $file and .digest == $digest)' <<<"$manifest" >/dev/null
+          done
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: beta-344-diagnostics
+          path: ${{ runner.temp }}/avd-*.log
+          if-no-files-found: ignore
