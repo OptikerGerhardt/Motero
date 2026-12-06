@@ -46,7 +46,87 @@ function decodeBase64(base64) {
 	return decoder.decode(base64ToBytes(base64));
 }
 
+let edgeListeners;
+let edgeFrame;
+let lastEdgeState;
+let editPointer;
+let cancelledEdgeGesture = false;
+let edgeView;
+
+function updateReaderEdgeState(cancelled = false) {
+    cancelledEdgeGesture ||= cancelled;
+    if (edgeFrame != null) return;
+    edgeFrame = requestAnimationFrame(() => {
+        edgeFrame = null;
+        const view = window._view?._activeView;
+        const win = view?._iframeWindow;
+        if (!win?.innerHeight || !view._iframe) return;
+        const doc = win.document;
+        const overlay = view._annotationShadowRoot || doc;
+        const frame = view._iframe.getBoundingClientRect();
+        const active = !!editPointer && (view.action?.type === 'updateAnnotationRange'
+            || !!view._resizingAnnotationID || !!view._directHighlight?.gesture.active);
+        if (active) editPointer.editing = true;
+        const grips = [...overlay.querySelectorAll('[data-reader-range-grip], .resizer')]
+            .filter(node => win.getComputedStyle(node).visibility !== 'hidden')
+            .map(node => node.getBoundingClientRect())
+            .filter(r => r.bottom > 0 && r.top < win.innerHeight
+                && r.right >= -16 && r.left <= win.innerWidth + 16
+                && (r.left < 48 || r.right > win.innerWidth - 48))
+            .map(r => ({
+                x: Math.round(frame.left + (r.left + r.right) / 2),
+                y: Math.round(frame.top + (r.top + r.bottom) / 2),
+            }));
+        const state = { grips, active, cancelled: cancelledEdgeGesture,
+            y: active ? Math.round(frame.top + editPointer.y) : null,
+            width: window.innerWidth, height: window.innerHeight };
+        cancelledEdgeGesture = false;
+        const key = JSON.stringify(state);
+        if (key !== lastEdgeState) {
+            lastEdgeState = key;
+            postMessage('onReaderEdgeState', state);
+        }
+    });
+}
+
+function installReaderEdgeEvents(view) {
+    if (edgeView === view) return;
+    edgeView = view;
+    editPointer = null;
+    edgeListeners?.abort();
+    edgeListeners = new AbortController();
+    const win = view?._iframeWindow;
+    if (!win) return;
+    const options = {capture:true, passive:true, signal:edgeListeners.signal};
+    win.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || !['touch','pen'].includes(event.pointerType)) return;
+        editPointer = {id:event.pointerId, y:event.clientY, editing:false,
+            edge:event.clientX < 32 || event.clientX > win.innerWidth - 32};
+        updateReaderEdgeState();
+    }, options);
+    win.addEventListener('pointermove', event => {
+        if (editPointer?.id !== event.pointerId) return;
+        editPointer.y = event.clientY;
+        updateReaderEdgeState();
+    }, options);
+    for (const type of ['pointerup', 'pointercancel']) win.addEventListener(type, event => {
+        if (editPointer?.id !== event.pointerId) return;
+        const cancelled = type === 'pointercancel' && editPointer.editing
+            && (editPointer.edge || event.clientX < 32 || event.clientX > win.innerWidth - 32);
+        editPointer = null;
+        updateReaderEdgeState(cancelled);
+    }, options);
+    win.addEventListener('scroll', () => updateReaderEdgeState(), options);
+}
+
 window.createView = (encodedOptions) => {
+    edgeListeners?.abort();
+    if (edgeFrame != null) cancelAnimationFrame(edgeFrame);
+    edgeFrame = null;
+    editPointer = null;
+    edgeView = null;
+    cancelledEdgeGesture = false;
+    lastEdgeState = null;
 	window._readingProgress?.destroy();
 	const options = JSON.parse(decodeBase64(encodedOptions));
 	log("Create " + options.type + " view");
@@ -70,7 +150,8 @@ window.createView = (encodedOptions) => {
 		penActive: false,
 		data: { url },
 		onInitialized: () => {
-			postMessage('onViewContentInitialized');
+			if (options.deviceProfile?.protectReaderEdges) installReaderEdgeEvents(window._view?._activeView);
+            postMessage('onViewContentInitialized');
 		},
         onChangeHistory: ({ undoSteps, redoSteps }) => postMessage('onHistoryChanged', { canUndo: undoSteps.length > 0, canRedo: redoSteps.length > 0 }),
 		onSaveAnnotations: (annotations, {history = false} = {}) => {
@@ -146,6 +227,10 @@ window.createView = (encodedOptions) => {
 		onManualCropChanged: (params) => postMessage('onManualCropChanged', params),
 		onCropEditorChanged: (open) => postMessage('onCropEditorChanged', { open }),
         onCropEditorState: params => postMessage('onCropEditorState', params),
+        onReaderGripsChanged: options.deviceProfile?.protectReaderEdges ? () => {
+            installReaderEdgeEvents(window._view?._activeView);
+            updateReaderEdgeState();
+        } : undefined,
         onBookmarkColorsOpen: open => postMessage('onBookmarkColorsOpen', { open }),
         onBookmarkColorChosen: (id, color) => postMessage('onBookmarkColorChosen', { id, color }),
 	});
@@ -207,6 +292,14 @@ window.setReaderBookmarkColor = color => {
     if (!/^#[0-9a-f]{6}$/i.test(color || '')) return;
     if (window._view) window._view._options.bookmarkColor = color;
     if (window._view?._view) window._view._view._options.bookmarkColor = color;
+};
+window.setFloatingQuickTags = tags => {
+    const reader = window._view;
+    if (!reader) return;
+    reader._options.quickTags = tags;
+    for (const view of new Set([reader._view, reader._activeView])) {
+        if (view) view._options.quickTags = tags;
+    }
 };
 window.setReaderHighlightColor = color => {
     if (!/^#[0-9a-f]{6}$/i.test(color || '')) return;
@@ -322,7 +415,38 @@ window.navigate = (options) => {
 };
 
 let hardwareNavigationQueue = Promise.resolve();
-window.turnPageWithHardwareButton = (next, fraction = 2 / 3) => {
+let pageKeyRefreshID = 0;
+let pendingPageKeyRefresh;
+window.finishPageKeyRefresh = id => {
+    if (pendingPageKeyRefresh?.id === id) pendingPageKeyRefresh.done();
+};
+
+async function waitForPageKeyRefresh(owner, active) {
+    const viewer = active._iframeWindow?.PDFViewerApplication?.pdfViewer;
+    const deadline = performance.now() + 2200;
+    // PDF.js can move the viewport before its destination canvas is drawn.
+    while (true) {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (owner !== window._view || active !== owner._activeView || document.hidden
+                || performance.now() >= deadline) return;
+        const visible = viewer?._getVisiblePages().views;
+        if (!viewer || visible?.length && visible.every(({view}) =>
+                view.canvas && view.renderingState === 3)) break;
+    }
+    await new Promise(resolve => {
+        const id = ++pageKeyRefreshID;
+        const timeout = setTimeout(done, 1800);
+        function done() {
+            clearTimeout(timeout);
+            if (pendingPageKeyRefresh?.id === id) pendingPageKeyRefresh = null;
+            resolve();
+        }
+        pendingPageKeyRefresh = {id, done};
+        postMessage('onPageKeyRefreshReady', {request:id});
+    });
+}
+
+window.turnPageWithHardwareButton = (next, fraction = 2 / 3, fullRefresh = false) => {
     let owner = window._view;
     let active = owner?._activeView;
     hardwareNavigationQueue = hardwareNavigationQueue.catch(() => {}).then(async () => {
@@ -331,7 +455,10 @@ window.turnPageWithHardwareButton = (next, fraction = 2 / 3) => {
         let element = active?._iframeWindow?.document?.activeElement;
         if (element?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element?.tagName)) return 'ignored';
         let result = await navigateWithHardwareButton(active, next, fraction);
-        if (result === 'page' || result === 'scroll' || result === 'column') postMessage('onEdgePageTurnTap');
+        if (result === 'page' || result === 'scroll' || result === 'column') {
+            postMessage('onEdgePageTurnTap');
+            if (fullRefresh) await waitForPageKeyRefresh(owner, active);
+        }
         return result;
     });
     return hardwareNavigationQueue;

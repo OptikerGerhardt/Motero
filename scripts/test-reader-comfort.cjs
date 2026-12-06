@@ -88,6 +88,29 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
    }, first);
    console.log('PASS stable per-leaf bookmark flags in spread '+spreadMode);
   }
+  for (const [pageIndex,scrollMode,width,height] of [[5,0,600,850],[1,1,930,550],[10,1,930,550]]) {
+   await page.setViewportSize({width,height});
+   await open({pageIndex, scrollMode, navigation:'continuous', mode:'width', crop:[.1,0,.8,1]});
+   const originIndex = await page.evaluate(()=>window._view._view._pageFitting.viewer.currentPageNumber - 1);
+   await touch('touchStart',[{x:350,y:370},{x:550,y:370}]);
+   for (const scale of [.52,.34,.22]) {
+    await page.evaluate(scale=>{window._view._view._pageFitting.viewer.currentScale=scale;},scale);
+    await page.waitForFunction(index=>{
+     const f=window._view._view._pageFitting, c=f.viewer.container, viewport=f.viewportFrame();
+     const [frame]=f.pageFrames([index]);
+     const covered = frame.right>viewport.left && frame.left<viewport.right &&
+       frame.bottom>viewport.top && frame.top<viewport.bottom;
+     const axis = (actual, min, max, offset) => Math.abs(actual - Math.min(max,Math.max(min,actual+offset))) < 3;
+     return f.overviewZoomIndex===index && covered &&
+       axis(c.scrollLeft,0,c.scrollWidth-c.clientWidth,(frame.left+frame.right-viewport.left-viewport.right)/2) &&
+       axis(c.scrollTop,0,c.scrollHeight-c.clientHeight,(frame.top+frame.bottom-viewport.top-viewport.bottom)/2);
+    },originIndex);
+   }
+   await touch('touchEnd');
+   await page.waitForFunction(()=>window._view._view._pageFitting.overviewZoomIndex == null);
+  }
+  await page.setViewportSize({width:900,height:750});
+  console.log('PASS the original PDF page stays centered through multiple zoom reflows');
   await open({pageIndex:5, navigation:'continuous', mode:'width', crop:[.1,0,.8,1]});
   const cropped = await page.evaluate(async () => {
     const view = window._view._view;

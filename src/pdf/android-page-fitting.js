@@ -42,6 +42,7 @@ export class AndroidPageFitting {
         this.layoutEpoch = 0;
 		this.layout = new CroppedPageLayout(this);
 		this.touches = 0;
+        this.previousZoomScale = this.viewer.currentScale;
 		this.onDown = event => {
             if (event.pointerType === 'pen') {
                 this.work.pauseBackground(true);
@@ -57,6 +58,7 @@ export class AndroidPageFitting {
 			this.pointers.add(event.pointerId);
             if (event.pointerType==='touch') this.touchPointers.add(event.pointerId);
 			if (this.pointers.size > 1) this.beginPeek();
+            if (this.pointers.size === 1) { this.clearOverviewAnchor(); this.peekStartIndex = null; }
 			if (this.pointers.size === 1) this.panStart = { x: event.clientX, y: event.clientY };
 			this.inputEpoch++;
 			this.token++;
@@ -85,7 +87,7 @@ export class AndroidPageFitting {
 				this.win.clearTimeout(this.timer);
 				return;
 			}
-			if (!this.pointers.size && !this.touches && !this.penPointers.size && (this.pendingPage || this.zooming)) {
+			if (!this.pointers.size && !this.touches && !this.penPointers.size && (this.pendingPage || this.zooming || this.overviewZoomIndex != null)) {
                 if (this.view.action?.type === 'ink') this.win.setTimeout(() => this.finishGesture(), 0);
                 else this.finishGesture();
             }
@@ -98,7 +100,7 @@ export class AndroidPageFitting {
                 for (const id of this.touchPointers) this.pointers.delete(id);
                 this.touchPointers.clear();
 				this.touchZoom = false;
-				if (this.zooming || this.pendingPage) this.finishGesture();
+				if (this.zooming || this.pendingPage || this.overviewZoomIndex != null) this.finishGesture();
 			}
 		};
 
@@ -122,7 +124,18 @@ export class AndroidPageFitting {
 		};
 		this.onScroll = () => this.prefetchVisible();
 		this.viewer.container.addEventListener('scroll', this.onScroll, { passive: true });
-		this.onScale = () => {
+		this.onScale = ({scale} = {}) => {
+            const previousScale = this.previousZoomScale;
+            const currentScale = scale ?? this.viewer.currentScale;
+            this.previousZoomScale = currentScale;
+            if (!this.applying && !this.editor && !this.inkActive() && previousScale > 0
+                    && (currentScale < previousScale - .002 || this.overviewZoomIndex != null)) {
+                if (currentScale < previousScale - .002 && this.overviewZoomIndex == null) {
+                    const index = this.peekStartIndex ?? this.viewer.currentPageNumber - 1;
+                    if (index >= 0) this.overviewZoomIndex = index;
+                }
+                this.scheduleOverviewAnchor();
+            }
 			if (this.active && !this.applying && (!this.applied
 					|| Math.abs(this.viewer.currentScale - this.applied.scale) > 0.002)) {
 				if (this.pointers.size || this.touchZoom || this.zooming) {
@@ -228,7 +241,34 @@ export class AndroidPageFitting {
         return getReadingFrame(profile ? rotateReadingBounds(profile, this.viewer.pagesRotation) : [0,0,1,1], this.options);
 	}
 
+    scheduleOverviewAnchor() {
+        if (this.overviewZoomIndex == null || this.overviewAnchorFrame) return;
+        this.overviewAnchorFrame = this.win.requestAnimationFrame(() => {
+            this.overviewAnchorFrame = null;
+            this.centerOverviewAnchor();
+            if (!this.pointers.size && !this.touches) this.overviewZoomIndex = null;
+        });
+    }
+
+    centerOverviewAnchor() {
+        const index = this.overviewZoomIndex;
+        if (index == null || !this.viewer.getPageView(index)?.div) return;
+        this.view._pageNavigation?.sync();
+        const [page] = this.pageFrames([index]);
+        const viewport = this.viewportFrame();
+        const c = this.viewer.container;
+        c.scrollLeft += (page.left + page.right - viewport.left - viewport.right) / 2;
+        c.scrollTop += (page.top + page.bottom - viewport.top - viewport.bottom) / 2;
+    }
+
+    clearOverviewAnchor() {
+        if (this.overviewAnchorFrame) this.win.cancelAnimationFrame(this.overviewAnchorFrame);
+        this.overviewAnchorFrame = null;
+        this.overviewZoomIndex = null;
+    }
+
 	beginPeek() {
+        if (this.peekStartIndex == null) this.peekStartIndex = this.viewer.currentPageNumber - 1;
 		if ((!this.active && this.presentation !== 'overview') || this.zooming || this.editor || this.inkActive()) return;
 		const c = this.viewer.container, index = this.centeredPageIndex(), d = this.viewer.getPageView(index)?.div;
 		if (!d) return;
@@ -267,12 +307,16 @@ export class AndroidPageFitting {
     }
     finishGesture() {
         if (this.touches || this.pointers.size || this.inkActive() || this.editor) return;
+        this.centerOverviewAnchor();
+        this.clearOverviewAnchor();
+        this.peekStartIndex = null;
         if (this.zooming && this.gestureOrigin) {
             const changed = Math.abs(this.viewer.currentScale-this.gestureOrigin.scale)>0.002;
             if (changed && this.viewer.currentScale < (this.view._booxReader?.readingScale || this.gestureOrigin.scale)
                     && completeReadingUnits(this.pageFrames(),this.viewportFrame(),this.viewer.spreadMode) >= 2
                     || !changed && this.gestureOrigin.presentation === 'overview') {
                 this.presentation='overview'; this.active=false; this.zooming=false; this.pendingPage=false;
+                this.view._pageNavigation?.sync();
                 this.peekAnchor=null;
                 this.win.clearTimeout(this.timer);
                 this.view._booxReader?.scheduleIndicators();
@@ -1008,6 +1052,7 @@ export class AndroidPageFitting {
 	clearClips() { this.setStableColumnRaster(false); this.layout.clear(); }
 
 	destroy() {
+        this.clearOverviewAnchor();
 		this.editor?.close();
         this.win.clearTimeout(this.workResumeTimer);
 		this.analysisWorker.close(); this.work.close(); this.win.clearTimeout(this.refineTimer); this.win.cancelAnimationFrame(this.layoutFrame); for(const task of this.analysisTasks) task.cancel();

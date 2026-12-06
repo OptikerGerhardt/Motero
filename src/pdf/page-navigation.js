@@ -196,7 +196,7 @@ export class PDFPageNavigation {
         const root=this.win?.document.documentElement;
         const fitting=this.view._pageFitting;
         const overview = !!this.view._booxReader?.isOverview();
-        const pack = this.mode === 'continuous' || overview;
+        const pack = this.mode === 'continuous' || overview || fitting?.overviewZoomIndex != null;
         root?.classList.toggle('motero-continuous-layout-x', pack && this.viewer.scrollMode === 1);
         root?.classList.toggle('motero-continuous-layout-y', pack && this.viewer.scrollMode !== 1);
         // Page reflow may swallow touchend while both pointerup events still

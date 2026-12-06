@@ -138,6 +138,38 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   assert.ok(loupeColors.resizing.includes('#a28ae5') && loupeColors.resizing.includes('#2ea8e5'));
   assert.ok(!loupeColors.resizing.includes('#5fb236'), 'the active range replaces its saved shape');
   console.log('PASS the PDF lens shows saved colors during creation and handle editing');
+  await open('/fixture.pdf', {quickTags:[{name:'Review',color:'#a28ae5'}], deviceProfile:{protectReaderEdges:true}});
+  await touch('touchStart',[points[0]]);
+  await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);
+  await touch('touchMove',[{x:points[0].x+40,y:points[0].y}]);
+  await page.waitForFunction(()=>window.testMessages.some(m=>m.message?.event==='onReaderEdgeState' && m.message.params.active));
+  await touch('touchEnd',[]);
+  const quickTag = page.frameLocator('#view iframe').getByRole('button',{name:'Review',exact:true});
+  await quickTag.tap();
+  assert.equal(await quickTag.getAttribute('aria-pressed'),'true');
+  await page.waitForFunction(()=>window.testMessages.some(m=>m.message?.event==='onSaveAnnotations'
+   && m.message.params.annotations.some(a=>a.tags?.some(tag=>tag.name==='Review'))));
+  await quickTag.tap();
+  assert.equal(await quickTag.getAttribute('aria-pressed'),'false');
+  await page.waitForFunction(()=>!window._view._view._annotations[0].tags.some(tag=>tag.name==='Review'));
+  console.log('PASS PDF Quick Tags use the normal save bridge and range editing claims gesture protection');
+
+  await open('/fixture.pdf', {pageNavigation:'jumped'});
+  await page.evaluate(()=>{window.turnPageWithHardwareButton(true,0,true).then(result=>window.pageKeyResult=result);});
+  const refresh = await (await page.waitForFunction(()=>window.testMessages.find(m=>m.message?.event==='onPageKeyRefreshReady')?.message.params.request)).jsonValue();
+  assert.equal(await page.evaluate(()=>window.pageKeyResult),undefined,'wait for the native refresh acknowledgement');
+  await page.evaluate(id=>window.finishPageKeyRefresh(id),refresh);
+  await page.waitForFunction(()=>window.pageKeyResult==='page');
+  assert.equal(await page.evaluate(()=>window.testMessages.filter(m=>m.message?.event==='onPageKeyRefreshReady').length),1);
+  await page.evaluate(async () => {
+   const v = window._view._view;
+   const viewer = v._iframeWindow.PDFViewerApplication.pdfViewer;
+   await v._navigateToPage({pageIndex:viewer.pagesCount-1});
+   window.pageKeyResult = await window.turnPageWithHardwareButton(true,0,true);
+  });
+  assert.equal(await page.evaluate(()=>window.pageKeyResult),'none');
+  assert.equal(await page.evaluate(()=>window.testMessages.filter(m=>m.message?.event==='onPageKeyRefreshReady').length),1);
+  console.log('PASS hardware navigation acknowledges one refresh and skips it at the document boundary');
   assert.deepEqual(errors,[]);
   console.log('PASS PDF direct-highlight first/update frames, lens paint, save, next color and cancel');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

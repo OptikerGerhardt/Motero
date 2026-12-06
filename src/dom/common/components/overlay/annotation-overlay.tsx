@@ -42,6 +42,7 @@ export type DisplayedAnnotation = {
 export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 	let { iframe, annotations, selectedAnnotationIDs, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd } = props;
 
+    useEffect(() => props.onGripsChanged?.(), [props.onGripsChanged, annotations, selectedAnnotationIDs]);
 	let [isResizing, setResizing] = useState(false);
 	let [isPointerDownOutside, setPointerDownOutside] = useState(false);
 	let [isAltDown, setAltDown] = useState(false);
@@ -221,6 +222,7 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 AnnotationOverlay.displayName = 'AnnotationOverlay';
 
 type AnnotationOverlayProps = {
+    onGripsChanged?: () => void;
 	iframe: HTMLIFrameElement;
 	annotations: DisplayedAnnotation[];
 	selectedAnnotationIDs: string[];

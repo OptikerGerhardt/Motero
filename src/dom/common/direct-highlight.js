@@ -16,6 +16,7 @@ export class DOMDirectHighlight {
 		const adapter = {
 			get _annotations() { return view._annotations; },
 			get _readOnly() { return view._options.readOnly; },
+            get _options() { return view._options; },
 			_onSelectAnnotations: ids => view._options.onSelectAnnotations(ids),
 			_onSetAnnotationPopup: value => view._options.onSetAnnotationPopup(value),
 			_onUpdateAnnotations: value => view._options.onUpdateAnnotations(value),

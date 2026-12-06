@@ -18,7 +18,7 @@ const root=path.resolve(__dirname,'../build/android');
   async function open(flow){
    await page.goto(origin+'/view.html');await page.evaluate(()=>{window.messages=[];const c=new MessageChannel();c.port1.onmessage=e=>window.messages.push(JSON.parse(e.data));window.postMessage('initPort','*',[c.port2]);});
    await page.waitForFunction(()=>window.messages.some(x=>x.message?.event==='onInitialized'));
-   await page.evaluate(o=>window.createView(btoa(JSON.stringify(o))),{type:'epub',url:origin+'/navigation.epub',annotations:[],directHighlight:true,viewState:{flowMode:flow,spreadMode:0,appearance:{lineHeight:1.2,wordSpacing:0,letterSpacing:0,pageWidth:0,margins:8,fontFamily:'serif'}}});
+   await page.evaluate(o=>window.createView(btoa(JSON.stringify(o))),{type:'epub',url:origin+'/navigation.epub',annotations:[],directHighlight:true,quickTags:[{name:'Review',color:'#a28ae5'}],viewState:{flowMode:flow,spreadMode:0,appearance:{lineHeight:1.2,wordSpacing:0,letterSpacing:0,pageWidth:0,margins:8,fontFamily:'serif'}}});
    await page.waitForFunction(()=>window._view?._view?.initialized&&window._view._view.flow?.startRange);
   }
   const point=()=>page.evaluate(()=>{
@@ -43,6 +43,14 @@ const root=path.resolve(__dirname,'../build/android');
    assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations[0].color),'#c44eff',
     'EPUB preview and saved annotation use the same color throughout a drag');
    console.log('PASS '+flow+': real touch hold/drag creates a CFI highlight with the shared PDF palette, without Android selection');
+   const quickTag = page.frameLocator('#view iframe').getByRole('button',{name:'Review',exact:true});
+   await quickTag.tap();
+   assert.equal(await quickTag.getAttribute('aria-pressed'),'true');
+   await page.waitForFunction(()=>window.messages.some(m=>m.message?.event==='onSaveAnnotations'
+     && m.message.params.annotations.some(a=>a.tags?.some(tag=>tag.name==='Review'))));
+   await quickTag.tap();
+   assert.equal(await quickTag.getAttribute('aria-pressed'),'false');
+   await page.waitForFunction(()=>!window._view._view._annotations[0].tags.some(tag=>tag.name==='Review'));
    const original=await page.evaluate(()=>{const v=window._view._view,a=window._view._annotationManager._annotations[0];v._directHighlight.closePalette();return{id:a.id,position:JSON.stringify(a.position),text:a.text};});
    await hold(p);
    const endHandle=await page.evaluate(()=>{const v=window._view._view;const h=v._annotationShadowRoot.querySelectorAll('.resizer');if(h.length!==2)throw Error('Missing EPUB selection handles');const r=h[1].getBoundingClientRect(),f=v._iframe.getBoundingClientRect();if(parseFloat(getComputedStyle(h[1]).strokeWidth)<44)throw Error('Touch endpoint target is too narrow');return{x:f.left+r.left+r.width/2+18,y:f.top+r.top+r.height/2+14};});

@@ -43,14 +43,56 @@ export function showAnnotationPalette(annotations) {
 			colors.append(button);
 		});
 		box.append(colors);
+		const getEditable = () => annotations.map(({ id }) =>
+			this.view._annotations.find(a => a.id === id && !a.readOnly && !a.isExternal)).filter(Boolean);
+		const quickTags = this.view._options?.quickTags ?? [];
+		if (quickTags.length) {
+			colors.style.cssText += 'height:44px;padding:0 4px;align-items:center;';
+			const row = this.doc.createElement('div');
+			row.className = 'motero-palette-quick-tags';
+			row.style.cssText = colors.style.cssText + 'border-top:1px solid var(--color-border,#ddd);';
+			for (const tag of quickTags.slice(0, 9)) {
+				const button = this.doc.createElement('button');
+				button.type = 'button';
+				button.setAttribute('aria-label', tag.name);
+				button.title = tag.name;
+				button.textContent = '#';
+				button.style.cssText = 'flex:1 0 34px;min-width:0;height:40px;padding:0;border:0;border-radius:8px;font:26px sans-serif;';
+				button.style.color = tag.color;
+				const hasTag = annotation => annotation.tags?.some(item => item.name === tag.name);
+				const setPressed = checked => {
+					button.setAttribute('aria-pressed', String(checked));
+					button.style.background = checked ? 'var(--fill-quinary,#0002)' : 'transparent';
+				};
+				setPressed(getEditable().every(hasTag));
+				button.addEventListener('click', event => {
+					event.preventDefault();
+					event.stopPropagation();
+					const current = getEditable();
+					if (this.view._readOnly || !current.length) return;
+					const remove = current.every(hasTag);
+					this.view._onUpdateAnnotations(current.map(a => ({
+						id: a.id,
+						tags: remove ? a.tags.filter(item => item.name !== tag.name)
+							: hasTag(a) ? a.tags : [...(a.tags ?? []), tag],
+					})));
+					setPressed(!remove);
+				});
+				row.append(button);
+			}
+			box.append(row);
+		}
+
 		let tools = this.doc.createElement('div');
 		tools.style.cssText = 'display:flex;align-items:stretch;width:100%;border-top:1px solid var(--color-border,#ddd);box-sizing:border-box;';
+		if (quickTags.length) tools.style.height = '44px';
 		for (let [type, icon, label] of [['highlight', highlightIcon, this.de ? 'Hervorheben' : 'Highlight'], ['delete', '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2.5" y="2.5" width="15" height="15" rx="3"/><path d="M7 7l6 6m0-6l-6 6"/></svg>', this.de ? 'Markierung löschen' : 'Delete annotation'], ['underline', underlineIcon, this.de ? 'Unterstreichen' : 'Underline']]) {
 			let button = this.doc.createElement('button'); button.type = 'button'; button.dataset.type = type;
 			button.setAttribute('aria-label', label);
 			if (type !== 'delete') button.setAttribute('aria-pressed', String(annotations[0].type === type));
 			button.disabled = type !== 'delete' && !annotations.every(a => ['highlight','underline'].includes(a.type));
 			button.style.cssText = `display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;height:44px;padding:0;border:0;color:inherit;background:${annotations[0].type === type ? 'var(--fill-quinary,#0001)' : 'transparent'};`;
+			if (quickTags.length) button.style.height = '100%';
 			button.style.borderRadius = type === 'highlight' ? '0 0 0 6px' : type === 'underline' ? '0 0 6px 0' : '0';
 			if (button.disabled) button.style.opacity = '0.4';
 			button.innerHTML = icon; let svg = button.querySelector('svg'); svg.style.width = svg.style.height = '20px';

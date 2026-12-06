@@ -587,7 +587,7 @@ export default class Page {
 		};
         const pushGrip = (chars,pdfRect,viewRect,end) => {
             const rect=gripperRect(chars,pdfRect,viewRect,end);
-            this._pushRect(items,rect,{...style,radius:1});
+            this._pushRect(items,rect,{...style,radius:1,rangeGrip:true});
             const rotation=normalizeDegrees(this._getTextRotation(chars,pdfRect)+(end?180:0));
             const x=rotation===0?(rect[0]+rect[2])/2:rotation===180?(rect[0]+rect[2])/2:rotation===90?rect[2]:rect[0];
             const y=rotation===0?rect[1]:rotation===180?rect[3]:(rect[1]+rect[3])/2;
@@ -862,6 +862,7 @@ export default class Page {
 	_createRectElement(doc, item) {
 		let div = doc.createElement('div');
 		div.className = 'overlayRect';
+        if (item.rangeGrip) div.dataset.readerRangeGrip = '';
 		if (item.marginalia) div.classList.add('boox-marginalia-mask');
 		let { scale } = this._originalPage.viewport;
 		let s = value => round(value / scale);
