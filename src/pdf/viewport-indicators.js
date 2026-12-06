@@ -45,8 +45,10 @@ export class PDFViewportIndicators {
         if (topVisible) {
             const width = Math.min(rect?.width || BOOKMARK_FLAG_WIDTH, clip.right - clip.left);
             const top = Math.max(paper.top, clip.top);
+            const inset = rect ? Math.max(0, paper.right - rect.left - rect.width) : 0;
+            const right = clip.right - Math.min(inset, Math.max(0, clip.right - clip.left - width));
             return {
-                left: Math.max(clip.left, Math.min(rect?.left ?? clip.right - width, clip.right - width)),
+                left: Math.max(clip.left, Math.min(rect?.left ?? right - width, right - width)),
                 top, width, height: Math.min(rect?.height || PDF_BOOKMARK_FLAG_HEIGHT, clip.bottom - top)
             };
         }

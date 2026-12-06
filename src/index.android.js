@@ -408,10 +408,29 @@ window.select = async (options) => {
 	}
 };
 
-window.navigate = (options) => {
+window.navigate = async (options) => {
 	const decodedLocation = JSON.parse(decodeBase64(options.location));
 	log("Show location: " + JSON.stringify(decodedLocation));
-	window._view.navigate(decodedLocation);
+	if (decodedLocation.pdfOutlineDestination) {
+		const view = window._view?._activeView;
+		if (!view) return false;
+		try {
+			const position = decodedLocation.position
+				?? (decodedLocation.dest ? await view._getPositionFromDestination(decodedLocation.dest) : null);
+			if (view !== window._view?._activeView) return false;
+			if (Number.isInteger(position?.pageIndex)) {
+				const completed = await navigateReaderAnnotation(view, { position });
+				if (completed) view._pushHistoryPoint();
+				return completed;
+			}
+			if (!Number.isInteger(decodedLocation.pageIndex)) return false;
+		}
+		catch (error) {
+			console.warn('Unable to resolve PDF outline destination', error);
+			return false;
+		}
+	}
+	return window._view?.navigate(decodedLocation);
 };
 
 let hardwareNavigationQueue = Promise.resolve();

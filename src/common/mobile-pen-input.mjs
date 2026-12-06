@@ -186,7 +186,7 @@ export function routeReadingPen(view, event) {
     const armed = options.isPenHighlighting?.();
     if (event.type === 'pointerdown') {
         view._readingPen = null;
-        if (!options.isPointerPen?.()) return false;
+        if (!options.isPointerPen?.() || armed && view._directHighlight?.isRangeHandle?.(event)) return false;
         view._readingPen = { id: event.pointerId, consumed: options.isReadingPen?.(), start: null, last: null, moved: false };
     }
     const contact = view._readingPen;
@@ -197,7 +197,7 @@ export function routeReadingPen(view, event) {
         return contact.consumed;
     }
     if (event.type === 'pointerup') {
-        if (contact.start && !contact.moved && event.timeStamp - contact.start.timeStamp < 350
+        if (contact.start && !gesture?.active && !contact.moved && event.timeStamp - contact.start.timeStamp < 350
                 && Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) <= 8) {
             gesture?.reset();
             view._handleBarrelTap?.(event);
@@ -215,10 +215,16 @@ export function routeReadingPen(view, event) {
                 contact.start = event;
                 contact.moved = false;
                 gesture?.reset();
-                gesture?.down(event, true);
+                contact.waitingOnHighlight = !!view._directHighlight?.editableHighlightAt?.(event);
+                gesture?.down(event, !contact.waitingOnHighlight, true);
             }
             else {
                 contact.moved ||= Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) > 8;
+                if (contact.waitingOnHighlight && contact.moved && !gesture?.active) {
+                    contact.waitingOnHighlight = false;
+                    gesture?.reset();
+                    gesture?.down(contact.start, true, true);
+                }
                 gesture?.move(event);
             }
             contact.last = event;

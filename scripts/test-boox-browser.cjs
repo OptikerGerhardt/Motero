@@ -22,6 +22,7 @@ const types = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascri
   page.setDefaultTimeout(60000);page.setDefaultNavigationTimeout(60000);
   page.on('requestfailed',r=>console.log('REQUEST FAILED',r.url(),r.failure()));
   page.on('pageerror',e=>console.log('PAGE ERROR',e.stack));
+  async function openFixture(){
   await page.goto(origin+'/view.html',{waitUntil:'domcontentloaded'});console.log('View HTML loaded');
   await page.evaluate(()=>{
    window.testMessages=[];
@@ -37,18 +38,26 @@ const types = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascri
   await page.waitForFunction(()=>window._view?._view?._resolveInitializedPromise===null,{timeout:60000});
   await page.evaluate(async()=>{await window._view._view._ensureBasicPageData(0);});
   await page.waitForTimeout(300);
+  }
+  await openFixture();
   const stats=await page.evaluate(()=>{
    let v=window._view._view,viewer=v._iframeWindow.PDFViewerApplication.pdfViewer;
    return {scale:viewer.currentScaleValue,width:viewer.getPageView(0).div.clientWidth,viewport:viewer.container.clientWidth,native:v._nativeTextSelection.enabled,chars:v._pdfPages[0].chars.length};
   });
   console.log('Initial reader',stats);
   assert.equal(stats.scale,'page-width');assert.equal(stats.native,false);assert.ok(Math.abs(stats.width-stats.viewport)<=42);
-  async function points(){return await page.evaluate(()=>{
+  async function points(line=0){return await page.evaluate(line=>{
    let v=window._view._view,viewer=v._iframeWindow.PDFViewerApplication.pdfViewer,page=viewer.getPageView(0),outer=v._iframe.getBoundingClientRect(),r=page.div.getBoundingClientRect();
    let chars=v._pdfPages[0].chars;
    function at(i){let c=chars[i],p=page.viewport.convertToViewportPoint((c.rect[0]+c.rect[2])/2,(c.rect[1]+c.rect[3])/2);return {x:r.left+outer.left+p[0],y:r.top+outer.top+p[1]};}
-   return {a:at(1),b:at(17),scroll:viewer.container.scrollTop};
-  });}
+   let start=0;
+   for(let row=0;row<line;row++) {
+    const end=chars.findIndex((c,i)=>i>=start && c.lineBreakAfter);
+    if(end<0) throw Error('Missing fixture line '+line);
+    start=end+1;
+   }
+   return {a:at(start+1),b:at(start+17),scroll:viewer.container.scrollTop};
+  },line);}
   const cdp=await page.context().newCDPSession(page);
   const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((p,i)=>({...p,id:i+1,radiusX:2,radiusY:2}))});
   let p=await points();console.log('Gesture coordinates',p);
@@ -80,16 +89,23 @@ const types = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascri
   for(let direct of [false,true]){await page.evaluate(d=>window.setDirectHighlight(d),direct);await touch('touchStart',[{x:200,y:400},{x:350,y:550}]);for(let i=1;i<=8;i++){await touch('touchMove',[{x:200-i*5,y:400-i*5},{x:350+i*8,y:550+i*8}]);await page.waitForTimeout(30);}await touch('touchEnd',[]);await page.waitForTimeout(200);console.log('Pinch mode',direct,await page.evaluate(()=>({calls:window.pinchCalls,scale:window._view._view._iframeWindow.PDFViewerApplication.pdfViewer.currentScale})));}
   const toggle=await page.evaluate(()=>{window.setDirectHighlight(false);let native=window._view._view._nativeTextSelection.enabled;window.setDirectHighlight(true);return {native,direct:!window._view._view._nativeTextSelection.enabled};});
   assert.deepEqual(toggle,{native:true,direct:true});
-  await page.evaluate(()=>{window.fitToWidth();window._view._view._iframeWindow.PDFViewerApplication.pdfViewer.container.scrollTop=0;});await page.waitForTimeout(300);
-  p=await points();
-  let lineHeight=await page.evaluate(()=>window._view._view._iframeWindow.PDFViewerApplication.pdfViewer.currentScale*96/72*27);
-  let penA={x:p.a.x,y:p.a.y+lineHeight},penB={x:p.b.x,y:p.b.y+lineHeight};
+  // The pen case starts from the same fitted viewport as the finger case.
+  await openFixture();
+  const {a:penA,b:penB}=await points();
   await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',...penA,button:'left',buttons:1,pointerType:'pen'});await page.waitForTimeout(600);
-  assert.equal(await page.evaluate(()=>window._view._view._directHighlight.gesture.active),true);
+  const penState=await page.evaluate(({x,y})=>{
+   const v=window._view._view,f=v._iframe.getBoundingClientRect(),d=v._iframeWindow.document;
+   const event={clientX:x-f.left,clientY:y-f.top,target:d.elementFromPoint(x-f.left,y-f.top)};
+   const gesture=v._directHighlight.gesture;
+   return {active:gesture.active,point:event.clientX+','+event.clientY,target:event.target?.className,
+    position:v.pointerEventToPosition(event),page:v._pageFitting.viewer.currentPageNumber,
+    scrolling:v._scrolling,selection:v.getSelectedAnnotations().map(a=>a.id)};
+  },penA);
+  assert.equal(penState.active,true,JSON.stringify(penState));
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',...penB,button:'left',buttons:1,pointerType:'pen'});
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',...penB,button:'left',buttons:0,pointerType:'pen'});await page.waitForTimeout(250);
   let penSaved=await page.evaluate(()=>window.testMessages.filter(x=>x.message?.event==='onSaveAnnotations').flatMap(x=>x.message.params.annotations));
-  assert.equal(penSaved.length,2);assert.equal(penSaved[1].text,'Alpha beta gamma delta.');console.log('Pen highlight',penSaved[1].text);
+  assert.equal(penSaved.length,1);assert.equal(penSaved[0].text,'Alpha beta gamma delta.');console.log('Pen highlight',penSaved[0].text);
   await page.setViewportSize({width:800,height:800});await page.waitForTimeout(500);
   let resized=await page.evaluate(()=>{let v=window._view._view._iframeWindow.PDFViewerApplication.pdfViewer;return {width:v.getPageView(0).div.clientWidth,viewport:v.container.clientWidth,scale:v.currentScaleValue};});
   assert.equal(resized.scale,'page-width');assert.ok(resized.width>stats.width+150);assert.ok(resized.viewport-resized.width<=42);console.log('Width after resize',resized);

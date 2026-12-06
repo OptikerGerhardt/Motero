@@ -40,8 +40,14 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   console.log('PASS uncropped native PDF wraps by scroll direction and migrates legacy Wrapped to Vertical');
   for(const spreadMode of [1,2]){
    const first=spreadMode===1?4:5;await open({spreadMode,pageIndex:first,navigation:'continuous',mode:'width',crop:[0,0,1,1]});
-   await page.evaluate(i=>{
+   await page.evaluate(async i=>{
     const v=window._view._view;
+    const viewer=v._pageFitting.viewer;
+    for(const index of [i,i+1]) {
+     const leaf=viewer.getPageView(index);
+     if(!leaf.pdfPage) leaf.setPdfPage(await viewer.pdfDocument.getPage(index+1));
+     await v._ensureBasicPageData(index);
+    }
     for(const [n,color,tags] of [[i,'#000000',[]],[i+1,'#2ea8e5',[{name:'Bookmark'}]]]){
      v._onAddAnnotation({type:'note',color,tags,pageLabel:String(n+1),
       sortIndex:String(n).padStart(5,'0')+'|00001',comment:'Bookmark · fixture',
@@ -55,7 +61,10 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
       const frame = viewer.getPageView(index).div.getBoundingClientRect();
       viewer.container.scrollTop += frame.top - top;
       viewer.update();
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      for(let attempt=0;attempt<30;attempt++){
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if([index,index+1].every(i=>viewer.getPageView(i).div.querySelector('[data-reader-bookmark]')))break;
+      }
       indicators.update();
       const bounds = viewer.container.getBoundingClientRect();
       return [index,index+1].map(i => {

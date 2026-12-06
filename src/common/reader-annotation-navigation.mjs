@@ -26,6 +26,8 @@ export function navigateReaderAnnotation(view, annotation) {
         if (!Number.isInteger(index)) {
             await view.navigate({position:annotation.position});
         } else {
+            const viewer = view._iframeWindow?.PDFViewerApplication?.pdfViewer;
+            if (viewer && !viewer.getPageView(index)) return false;
             if (view._booxReader?.isOverview()) await view._booxReader.enterPage(index);
             else await view._navigateToPage({pageIndex:index});
             if (view._destroyed || view._readerAnnotationNavigation!==request)return false;

@@ -175,6 +175,15 @@ export class DOMDirectHighlight {
         const id = this.view._getAnnotationsAtPoint(event.clientX, event.clientY)[0];
 		return this.view._annotationsByID.get(id);
 	}
+    isRangeHandle(event) {
+        return event.composedPath().some(el => el?.matches?.('.resizer'));
+    }
+
+    editableHighlightAt(event) {
+        const annotation = this.annotationAt(event);
+        return !annotation?.readOnly && ['highlight', 'underline'].includes(annotation?.type);
+    }
+
 	canStart(event, immediate = false) {
 		const view = this.view;
 		if (!view.initialized || view._options.readOnly || this.inControls(event) || !['pointer', 'highlight', 'underline'].includes(view._tool.type)) return false;
