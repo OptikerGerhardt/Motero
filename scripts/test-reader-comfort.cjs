@@ -67,6 +67,8 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
       }
       indicators.update();
       const bounds = viewer.container.getBoundingClientRect();
+      const insets = window._view._view._options.indicatorInsets || {};
+      const inset = Math.max(24, insets.top || 0, insets.right || 0) + 8;
       return [index,index+1].map(i => {
         const page = viewer.getPageView(i);
         const physical = page.div.querySelector('[data-reader-bookmark]');
@@ -76,7 +78,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
         const sheet = page.div.getBoundingClientRect();
         return {exists:!!actual, fallback:!!fallback, anchorTop:anchor?.top, top:actual?.top,
           shape:actual?.width / actual?.height, offset:sheet.right - actual?.right,
-          pageTop:sheet.top, viewportTop:bounds.top, suppressed:physical?.hasAttribute('data-reader-bookmark-suppressed'),
+          pageTop:sheet.top, viewportTop:bounds.top, inset, suppressed:physical?.hasAttribute('data-reader-bookmark-suppressed'),
           hit:anchor && indicators.pageAtFlag(anchor.left + anchor.width / 2, anchor.top + 5), index:i};
       });
     }, {index:first, top});
@@ -86,7 +88,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
       assert.ok(Math.abs(flag.shape - 14 / 20) < .02, JSON.stringify(flag));
       assert.equal(flag.fallback, true, JSON.stringify(flag));
       assert.equal(flag.suppressed, true, JSON.stringify(flag));
-      assert.ok(Math.abs(flag.anchorTop - flag.viewportTop - 32) < 1, JSON.stringify(flag));
+      assert.ok(Math.abs(flag.anchorTop - flag.viewportTop - flag.inset) < 1, JSON.stringify(flag));
       assert.equal(flag.hit, flag.index);
     }
    }
@@ -132,11 +134,13 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     indicators.update();
     const flag = indicators.flags.get(index)?.getBoundingClientRect();
-    return { top: flag?.top, paperTop: paper.getBoundingClientRect().top, viewportTop: bounds.top,
+    const insets = view._options.indicatorInsets || {};
+    const inset = Math.max(24, insets.top || 0, insets.right || 0) + 8;
+    return { top: flag?.top, inset, paperTop: paper.getBoundingClientRect().top, viewportTop: bounds.top,
       right: flag?.right, cropRight: view._pageFitting.layout.frames.get(index).getBoundingClientRect().right };
   });
   assert.ok(cropped.paperTop > cropped.viewportTop + 10, JSON.stringify(cropped));
-  assert.ok(Math.abs(cropped.top - cropped.viewportTop - 32) < 1, JSON.stringify(cropped));
+  assert.ok(Math.abs(cropped.top - cropped.viewportTop - cropped.inset) < 1, JSON.stringify(cropped));
   console.log('PASS horizontal cropping keeps the reading ribbon at the viewport inset');
   for(const scrollMode of [0,1,2])for(const mode of ['content','height']){
    await open({scrollMode,mode});
