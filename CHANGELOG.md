@@ -2,7 +2,7 @@
 
 ## Nächste Beta
 
-- Das PDF-Lesezeichen-Fähnchen ist in der Zoomübersicht halb so breit und in beiden Ansichten kürzer (#53).
+- PDF-Lesezeichen verwenden die Darstellung aus Main mit Bildschirmanker beim Lesen und Seitenanker in der Zoomübersicht. Die Beta-Farbwahl bleibt verfügbar (#53).
 
 ## 1.1.11-beta.344 — Motero Beta
 
