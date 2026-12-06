@@ -49,6 +49,17 @@ export class PDFDirectHighlight {
 		return (view.getSelectableAnnotations(position) || []).find(a => !a.readOnly && !a.isExternal) || null;
 	}
 
+    isRangeHandle(event) {
+        const [selected] = this.view.getSelectedAnnotations();
+        const position = this.view.pointerEventToPosition(event);
+        return !!(selected && position && this.view.getSelectedAnnotationAction(selected, position)?.type === 'updateAnnotationRange');
+    }
+
+    editableHighlightAt(event) {
+        const annotation = this.quickAnnotation(event);
+        return ['highlight', 'underline'].includes(annotation?.type);
+    }
+
 	canStart(event, immediate = false) {
 		if (this.view._readOnly || (!immediate && !this.enabled && !this.quickAnnotation(event)) || !event.target.closest?.('.page')
 				|| event.target.closest?.('textarea, input, [contenteditable="true"], .textAnnotation')) return false;

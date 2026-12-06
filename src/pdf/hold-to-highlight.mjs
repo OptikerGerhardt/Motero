@@ -16,7 +16,7 @@ export class HoldToHighlight {
 		return !!this.state?.active;
 	}
 
-	down(event, immediate = false) {
+	down(event, immediate = false, barrel = false) {
 		if (!['touch', 'pen'].includes(event.pointerType)) {
 			return false;
 		}
@@ -26,7 +26,7 @@ export class HoldToHighlight {
 			this.multitouch = true;
 			return true;
 		}
-		if (this.multitouch || (event.button !== 0 && !(immediate && (event.buttons & 1 || event.pressure > 0)))
+		if (this.multitouch || (event.button !== 0 && !((immediate || barrel) && (event.buttons & 1 || event.pressure > 0)))
 				|| !this.canStart(event, immediate)) {
 			return this.multitouch;
 		}

@@ -846,6 +846,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 				onPointerUp={this._handleAnnotationPointerUp}
 				onContextMenu={this._handleAnnotationContextMenu}
 				onDragStart={this._handleAnnotationDragStart}
+				onGripsChanged={this._options.onReaderGripsChanged}
 				onResizeStart={this._handleAnnotationResizeStart}
 				onResizeEnd={this._handleAnnotationResizeEnd}
 			/>
@@ -2638,6 +2639,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 }
 
 export type DOMViewOptions<State extends DOMViewState, Data> = {
+    onReaderGripsChanged?: () => void;
 	primary?: boolean;
 	mobile?: boolean;
     viewportInset?: number;

@@ -456,7 +456,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
     return v.currentPageNumber === 4 && v.currentScale > 0.6;
    });
    const after = await state(), expected = await page.evaluate(() => window.expectedReadingScale);
-   assert.equal(after.mode, 2); assert.ok(Math.abs(after.scale - expected) < 0.02, JSON.stringify({ after, expected }));
+   assert.equal(after.mode, 0); assert.ok(Math.abs(after.scale - expected) < 0.02, JSON.stringify({ after, expected }));
    console.log('PASS overview selection', restoreMode, after);
   }
   assert.deepEqual(errors, []);

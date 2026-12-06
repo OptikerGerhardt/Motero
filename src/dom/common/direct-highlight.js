@@ -16,6 +16,7 @@ export class DOMDirectHighlight {
 		const adapter = {
 			get _annotations() { return view._annotations; },
 			get _readOnly() { return view._options.readOnly; },
+            get _options() { return view._options; },
 			_onSelectAnnotations: ids => view._options.onSelectAnnotations(ids),
 			_onSetAnnotationPopup: value => view._options.onSetAnnotationPopup(value),
 			_onUpdateAnnotations: value => view._options.onUpdateAnnotations(value),
@@ -174,6 +175,15 @@ export class DOMDirectHighlight {
         const id = this.view._getAnnotationsAtPoint(event.clientX, event.clientY)[0];
 		return this.view._annotationsByID.get(id);
 	}
+    isRangeHandle(event) {
+        return event.composedPath().some(el => el?.matches?.('.resizer'));
+    }
+
+    editableHighlightAt(event) {
+        const annotation = this.annotationAt(event);
+        return !annotation?.readOnly && ['highlight', 'underline'].includes(annotation?.type);
+    }
+
 	canStart(event, immediate = false) {
 		const view = this.view;
 		if (!view.initialized || view._options.readOnly || this.inControls(event) || !['pointer', 'highlight', 'underline'].includes(view._tool.type)) return false;

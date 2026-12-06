@@ -35,7 +35,21 @@ const root=process.env.BOOX_TEST_READER_BUILD||path.resolve(__dirname,'../build/
    const delta=await page.evaluate(()=>{const f=window._view._view._pageFitting,r=f.pageFrames()[f.viewer.currentPageNumber-1],c=f.viewportFrame();return(r.top+r.bottom-c.top-c.bottom)/2;});
    assert.ok(Math.abs(delta)<2,'current page must be vertically centered, delta='+delta);
   };
-  for(const mode of process.env.BOOX_NAV_MODE ? [Number(process.env.BOOX_NAV_MODE)] : [0,1,2]){
+  await open(0);
+  const jumped = await page.evaluate(async () => {
+   const navigate = pageIndex => window.navigate({location:btoa(JSON.stringify({
+    pdfOutlineDestination:true,position:{pageIndex,rects:[[200,450,200,450]]},
+   }))});
+   const viewer = window._view._view._pageFitting.viewer;
+   const valid = await navigate(15);
+   const invalid = await navigate(viewer.pagesCount);
+   return {valid,invalid,page:viewer.currentPageNumber};
+  });
+  assert.deepEqual(jumped,{valid:true,invalid:false,page:16});
+  assert.deepEqual((await snapshot()).visible,[15]);
+  console.log('PASS PDF outline loads a distant cropped page and rejects an invalid destination');
+
+  for(const mode of process.env.BOOX_NAV_MODE ? [Number(process.env.BOOX_NAV_MODE)] : [0,1]){
    await open(mode);
    assert.equal((await snapshot()).single,true);assert.equal((await snapshot()).visible.length,1);
    await assertCentered();

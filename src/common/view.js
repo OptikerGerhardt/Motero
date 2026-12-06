@@ -194,6 +194,8 @@ class View {
 			onManualCropChanged: this._options.onManualCropChanged,
 			onCropEditorChanged: this._options.onCropEditorChanged,
             onCropEditorState: this._options.onCropEditorState,
+            quickTags: this._options.quickTags,
+            onReaderGripsChanged: this._options.onReaderGripsChanged,
             onBookmarkColorsOpen: this._options.onBookmarkColorsOpen,
             onBookmarkColorChosen: this._options.onBookmarkColorChosen,
 		};

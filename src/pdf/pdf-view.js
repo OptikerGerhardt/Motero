@@ -1372,6 +1372,7 @@ class PDFView {
 				page.render();
 			}
 		}
+        this._options.onReaderGripsChanged?.();
 	}
 
 	destroy() {
