@@ -2,7 +2,7 @@
 
 ## Nächste Beta
 
-- Das PDF-Lesezeichen-Fähnchen ist halb so breit und kürzer (#53).
+- Das PDF-Lesezeichen-Fähnchen ist in der Zoomübersicht halb so breit und in beiden Ansichten kürzer (#53).
 
 ## 1.1.11-beta.344 — Motero Beta
 
