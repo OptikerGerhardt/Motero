@@ -62,7 +62,7 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
                         val previewModifier = Modifier.align(Alignment.Center)
                             .graphicsLayer { translationY = -travelPx * slide }
                         if (profile.pdfProgressTrack) {
-                            val count = previews.thumbnailCache.size
+                            val count = state.pdfPageCount.takeIf { it > 0 } ?: previews.thumbnailCache.size
                             val index = previews.selectedPage ?: 0
                             val markers = remember(count, state.outlineSnapshot, state.annotationsUpdatedCounter, state.sortedKeys) {
                                 viewModel.pdfTrackMarkers(count)

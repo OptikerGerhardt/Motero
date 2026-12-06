@@ -943,9 +943,13 @@ class ReaderViewModel @Inject constructor(
         val isHistoryChange = params["history"]?.takeIf { !it.isJsonNull }?.asBoolean ?: false
         val keysWithTags = rawAnnotations.mapNotNull { entry ->
             val data = entry.asJsonObject
-            data["id"]?.asString?.takeIf { data["tags"]?.isJsonArray == true }
+            data["id"]?.asString?.takeIf { AnnotationConverterV2.requestedTags(data) != null }
         }.toSet()
-        for (editedAnnotation in editedAnnotations) {
+        for (incoming in editedAnnotations) {
+            val existing = this.annotations[incoming.key]
+            val editedAnnotation = if (incoming is PDFDocumentAnnotation && existing is PDFDocumentAnnotation
+                && incoming.key !in keysWithTags
+            ) incoming.copy(tags = existing.tags) else incoming
             try {
                 if (editedAnnotation is PDFDocumentAnnotation) {
                     updatePdfDatabaseAnnotation(editedAnnotation, editedAnnotation.key in keysWithTags)
@@ -1807,6 +1811,9 @@ class ReaderViewModel @Inject constructor(
                 load()
             }
 
+            is ReaderWebData.onSetPageLabels -> {
+                updateState { copy(pdfPageCount = successValue.pageLabelsJsonArray.size()) }
+            }
             is ReaderWebData.parseOutline -> {
                 parseOutline(successValue.params)
                 loadOutlines()
@@ -2448,6 +2455,10 @@ class ReaderViewModel @Inject constructor(
     fun onOutlineItemTapped(outline: ReaderWrapperOutline) {
         viewModelScope.launch {
             if (!outline.isActive || outline.location.isEmpty()) {
+                return@launch
+            }
+            if (viewState.fileType == ReaderFileType.PDF) {
+                navigatePdfOutline(outline.location)
                 return@launch
             }
             focus(location = outline.location)
@@ -3136,10 +3147,7 @@ class ReaderViewModel @Inject constructor(
             }
             addOutline(outlines, 0)
             for (note in annotations.values.filterIsInstance<PDFDocumentAnnotation>()) {
-                if (note.type != AnnotationType.note || note.page !in 0 until pageCount) continue
-                if (note.tags.none { it.name.trim().equals("Bookmark", ignoreCase = true) } &&
-                    !note.comment.startsWith("Bookmark ·", ignoreCase = true) &&
-                    !note.comment.startsWith("Lesezeichen ·", ignoreCase = true)) continue
+                if (!note.isReaderBookmark() || note.page !in 0 until pageCount) continue
                 add(org.zotero.android.screens.reader.data.EpubProgressMarker(
                     "bookmark", note.key, note.comment, note.page.toFloat() / divisor, note.displayColor))
             }
@@ -3159,7 +3167,26 @@ class ReaderViewModel @Inject constructor(
             return null
         }
         val destination = find(outlines)?.location ?: return
-        viewModelScope.launch { readerWebCallChainExecutor.show(destination) }
+        navigatePdfOutline(destination)
+    }
+
+    private fun navigatePdfOutline(destination: Map<String, Any>) {
+        annotationFocusJob?.cancel()
+        val resize = if (viewState.showSideBar && isTablet)
+            kotlinx.coroutines.CompletableDeferred<Unit>() else null
+        annotationViewportWaiter = resize
+        if (viewState.showSideBar) {
+            updateState { copy(showSideBar = false) }
+            previousSidebarVisibilityState = false
+        }
+        annotationFocusJob = viewModelScope.launch {
+            try {
+                if (resize != null) kotlinx.coroutines.withTimeoutOrNull(600) { resize.await() }
+                readerWebCallChainExecutor.show(destination + ("pdfOutlineDestination" to true))
+            } finally {
+                if (annotationViewportWaiter === resize) annotationViewportWaiter = null
+            }
+        }
     }
 
     fun navigatePdfTrackPage(page: Int) {
@@ -3430,6 +3457,7 @@ data class ReaderViewState(
     val outlineSearchTerm: String = "",
     val outlineExpandedNodes: Set<String> = emptySet(),
     val outlineSnapshot: List<ReaderWrapperOutline> = emptyList(),
+    val pdfPageCount: Int = 0,
     val readerAnnotationMoreArgs: ReaderAnnotationMoreArgs? = null,
     val readerAnnotationArgs: ReaderAnnotationArgs? = null,
     val readerSettingsArgs: ReaderSettingsArgs? = null,

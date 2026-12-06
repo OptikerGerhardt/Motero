@@ -1,6 +1,11 @@
 # Änderungen
 
-## Nächste Beta
+## 1.1.11-beta.344 — Motero Beta
+
+- PDF-Gliederung und Lesezeichen in der Dot-Bar verwenden die Reader-Navigation. Der Gliederungssprung bereitet die Zielseite auch im zugeschnittenen Einzelseitenmodus vor (#100, #117).
+- Die PDF-Fahne behält bei seitlichem Zuschnitt ihren Abstand zur sichtbaren Papierkante (#53).
+- Im Pointer-Modus wählt ein Stift-Langdruck mit gehaltener Taste vorhandene Highlights aus. Die Auswahlgriffe lassen sich anschließend mit der Stiftspitze ziehen (#82).
+- Das Tablet-Annotationsfenster schließt beim Löschen seiner Annotation. Die EPUB-Auswahlgriffe berücksichtigen Satzzeichen an Inline-Grenzen. Fehlerhafte PDF-Tag-Daten lassen die bisherigen Tags bestehen (#71, #61, #22).
 
 - Protect Reader berücksichtigt die sichtbaren Auswahlgriffe am Bildschirmrand und hält die Auswahl bei einem abgefangenen Android-Zurücksignal während der Bearbeitung.
 - Die PDF-Übersicht hält die Ausgangsseite beim Herauszoomen in der Mitte, soweit der Scrollbereich das zulässt.
