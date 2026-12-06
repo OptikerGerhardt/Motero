@@ -282,6 +282,9 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 
         if (this._options.platform === 'android') {
             const win = this._iframeWindow, doc = this._iframeDocument;
+            const paletteStyle = doc.createElement('style');
+            const bookmarkFlagSelector = (id: string) =>
+                `svg[data-bookmark-flag][data-annotation-id="${CSS.escape(id)}"]`;
             this.bookmarkColors = new BookmarkColorPicker({
                 win, doc, view: this, de: win.navigator.language.startsWith('de'),
                 viewer: { container: doc.documentElement },
@@ -305,12 +308,23 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
                 indicators: {
                     anchor: (target: number | string) => {
                         if (typeof target === 'string') {
-                            const flag = this._annotationShadowRoot?.querySelector(`svg[data-bookmark-flag][data-annotation-id="${CSS.escape(target)}"]`);
+                            const flag = this._annotationShadowRoot?.querySelector(bookmarkFlagSelector(target));
                             return flag?.getBoundingClientRect();
                         }
                         return bookmarkFrameAnchor({ top: 0, left: 0, right: win.innerWidth });
                     },
-                    setPalettePage: () => {},
+                    setPalettePage: (target: number | string | null) => {
+                        if (typeof target === 'string') {
+                            const hitTarget = `foreignObject[data-annotation-id="${CSS.escape(target)}"]`;
+                            paletteStyle.textContent = `${bookmarkFlagSelector(target)}, ${hitTarget} {
+                                visibility: hidden !important;
+                                pointer-events: none !important;
+                            }`;
+                            this._annotationShadowRoot?.append(paletteStyle);
+                        } else {
+                            paletteStyle.remove();
+                        }
+                    },
                 },
             });
         }

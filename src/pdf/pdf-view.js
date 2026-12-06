@@ -4669,7 +4669,8 @@ class PDFView {
         const position=this.pointerEventToPosition(event);
         const overlay=position && this._getSelectableOverlay(position);
         const rect=this._iframeWindow.PDFViewerApplication.pdfViewer.container.getBoundingClientRect();
-        const bookmark=readerBookmarkCorner(rect,this._options.indicatorInsets,event.clientX,event.clientY);
+        const bookmark = this._booxReader?.indicators?.pageAtFlag(event.clientX, event.clientY) != null
+            || readerBookmarkCorner(rect, this._options.indicatorInsets, event.clientX, event.clientY);
         const overview=this._booxReader?.isOverview();
         const direction=this._getEdgePageTurnDirection(event,down.x);
         if (!overview && !bookmark && (!direction || overlay)) return false;

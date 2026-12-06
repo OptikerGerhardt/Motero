@@ -175,7 +175,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     const reader=window._view._view._booxReader;
     await reader.addBookmark(reader.bookmarkPageIndex());
   });
-  const flag = page.frameLocator('#view iframe').locator('.motero-bookmark-indicator');
+  const flag = page.frameLocator('#view iframe').locator('.motero-bookmark-indicator:visible, [data-reader-bookmark]:not([data-reader-bookmark-suppressed]):visible');
   await flag.waitFor({state:'visible'});
   const bounds = await flag.boundingBox();
   await page.evaluate(()=>window.setPenEraser(true,'native',true));

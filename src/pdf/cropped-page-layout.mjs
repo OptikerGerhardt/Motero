@@ -71,8 +71,10 @@ export class CroppedPageLayout {
 	}
 	apply(preparedPages, { preservePosition = false } = {}) {
         const v = this.viewer, c = v.container, host = v.viewer;
+        const continuous = this.fitting.view?._pageNavigation?.mode === 'continuous';
         const signature = [this.fitting.layoutEpoch, c.clientWidth, c.clientHeight,
-            v.currentScale, v.pagesRotation, v.scrollMode, v.spreadMode, this.fitting.options.margin, !!this.fitting.columnLayout];
+            v.currentScale, v.pagesRotation, v.scrollMode, v.spreadMode, this.fitting.options.margin, !!this.fitting.columnLayout,
+            continuous];
         // PDF.js replaces PageViewport when a page's real dimensions or scale
         // changes. Reuse the entire layout only while both frames and viewports
         // are unchanged; scrolling alone does not require rebuilding all pages.
@@ -85,7 +87,9 @@ export class CroppedPageLayout {
         this.lastViewports = v._pages.map(page => page.viewport);
         this.rebuildCount = (this.rebuildCount || 0) + 1;
 		const previousBox = preservePosition && this.boxes?.[v.currentPageNumber - 1];
-        const before = previousBox && {left:previousBox.x-previousBox.left,top:previousBox.y-previousBox.top,
+        const verticalContinuous = v.scrollMode === 0 && continuous;
+        const before = previousBox && {left:verticalContinuous ? this.width / 2 : previousBox.x - previousBox.left,
+            top:previousBox.y-previousBox.top,
             scrollLeft:c.scrollLeft,scrollTop:c.scrollTop};
 		if (!this.hostBefore) {
 			this.hostBefore = {};
@@ -109,7 +113,7 @@ export class CroppedPageLayout {
 			const right = Math.min(w, bounds[2] * w + pad), bottom = Math.min(h, bounds[3] * h + pad);
 			return { index, width: right - left, height: bottom - top, left, top, right: w - right, bottom: h - bottom, ready: !!prepared };
 		});
-        const result = layoutReadingPages(pages, { width: c.clientWidth, height: c.clientHeight, mode: v.scrollMode, spreadMode:v.spreadMode, pageGap:this.fitting.view?._pageNavigation?.mode==='continuous'?16:8, sidePadding:this.fitting.columnLayout ? c.clientWidth/2 : 0 });
+        const result = layoutReadingPages(pages, { width: c.clientWidth, height: c.clientHeight, mode: v.scrollMode, spreadMode:v.spreadMode, pageGap:continuous ? 16 : 8, sidePadding:this.fitting.columnLayout ? c.clientWidth/2 : 0 });
 		setStyles(host, { position: 'relative', width: result.width + 'px', height: result.height + 'px', overflow: 'clip', padding: '0', margin: '0' });
         let changed = !this.boxes || result.width !== this.width || result.height !== this.height;
         const ready = new Set(result.boxes.filter(box=>box.ready).map(box=>box.index));
@@ -148,7 +152,8 @@ export class CroppedPageLayout {
 			const after=this.boxes[v.currentPageNumber-1];
             // Changing the host extent may already clamp the live scroll value.
             // Restore from the pre-layout snapshot, not that clamped value.
-            c.scrollLeft = before.scrollLeft + after.x-after.left-before.left;
+            const left = verticalContinuous ? result.width / 2 : after.x - after.left;
+            c.scrollLeft = before.scrollLeft + left - before.left;
             c.scrollTop = before.scrollTop + after.y-after.top-before.top;
 		}
         return changed;

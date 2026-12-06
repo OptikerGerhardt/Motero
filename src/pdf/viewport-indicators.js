@@ -2,7 +2,7 @@ import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnc
 
 import { readingUnit } from './reading-unit.mjs';
 
-/** Pin the reading spread to the viewport; attach overview flags to their pages. */
+/** Use the page flag whenever visible, with a viewport fallback for the reading spread. */
 export class PDFViewportIndicators {
     constructor(view) {
         this.view=view; this.win=view._iframeWindow; this.doc=this.win.document;
@@ -11,7 +11,8 @@ export class PDFViewportIndicators {
         this.flags=new Map();
         this.visibleAnchors=new Map();
         this.hidePageFlags=this.doc.createElement('style');
-        this.hidePageFlags.textContent='[data-reader-bookmark] { visibility: hidden }';
+        this.hidePageFlags.textContent = '[data-reader-bookmark-suppressed] { visibility: hidden }';
+        this.suppressed = new Set();
         this.doc.head.append(this.hidePageFlags);
         this.schedule=()=>{if (!this.frame) this.frame=this.win.requestAnimationFrame(()=>{this.frame=null;this.update();});};
         this.viewer.container.addEventListener('scroll',this.schedule,{passive:true});
@@ -33,30 +34,36 @@ export class PDFViewportIndicators {
     }
 
     anchor(index) {
-        if (this.bookmarked?.has(index)) return this.visibleAnchors.get(index);
-        return this.measureAnchor(index, this.isOverview());
+        const anchor = this.visibleAnchors.get(index);
+        if (anchor || this.bookmarked?.has(index) || this.isOverview() || this.view._pageFitting?.editor) return anchor;
+        const bounds = this.viewer.container.getBoundingClientRect();
+        const page = this.pageFlag(index, null, bounds);
+        if (page) return this.fallbackAnchor(bounds, page.frame);
     }
 
-    measureAnchor(index, overview, bounds = this.viewer.container.getBoundingClientRect()) {
+    fallbackAnchor(bounds, frame) {
+        return {
+            ...bookmarkFrameAnchor(bounds, this.viewer.spreadMode ? frame : bounds),
+            width: BOOKMARK_FLAG_WIDTH, height: BOOKMARK_FLAG_HEIGHT
+        };
+    }
+
+    pageFlag(index, id, bounds) {
         const page = this.viewer.getPageView(index);
         if (!page?.div.isConnected || page.div.style.visibility === 'hidden') return;
         const crop = this.view._pageFitting?.layout?.frames?.get(index);
         const frame = (crop?.isConnected && crop.style.visibility !== 'hidden' ? crop : page.div).getBoundingClientRect();
-        if (frame.width <= 0 || frame.height <= 0 || frame.right <= bounds.left || frame.left >= bounds.right
-                || frame.top >= bounds.bottom || frame.bottom <= bounds.top) return;
-        const reader = this.view._booxReader;
-        const fitting = this.view._pageFitting;
-        const zooming = fitting?.zooming || fitting?.presentation === 'peek';
-        if (overview || zooming) {
-            const reference = fitting?.gestureOrigin?.presentation === 'reading' ? fitting.gestureOrigin.scale
-                : reader?.zoomOrigin?.scale || reader?.readingScale || this.viewer.currentScale;
-            const ratio = reference > 0 ? this.viewer.currentScale / reference : 1;
-            const width = Math.min(frame.width, BOOKMARK_FLAG_WIDTH * ratio);
-            const height = BOOKMARK_FLAG_HEIGHT * width / BOOKMARK_FLAG_WIDTH;
-            return { left: frame.right - width, top: frame.top, width, height };
-        }
-        const readingFrame = this.viewer.spreadMode ? frame : bounds;
-        return { ...bookmarkFrameAnchor(bounds, readingFrame), width: BOOKMARK_FLAG_WIDTH, height: BOOKMARK_FLAG_HEIGHT };
+        const clip = {
+            left: Math.max(frame.left, bounds.left), right: Math.min(frame.right, bounds.right),
+            top: Math.max(frame.top, bounds.top), bottom: Math.min(frame.bottom, bounds.bottom)
+        };
+        if (clip.right <= clip.left || clip.bottom <= clip.top) return;
+        const nodes = [...page.div.querySelectorAll('[data-reader-bookmark]')];
+        const node = nodes.find(node => node.getAttribute('data-reader-bookmark') === id);
+        const rect = node?.getBoundingClientRect();
+        const visible = rect?.width > 0 && rect.height > 0 && rect.left >= clip.left - 1
+            && rect.right <= clip.right + 1 && rect.top >= clip.top - 1 && rect.bottom <= clip.bottom + 1;
+        return { frame, nodes, node, anchor: visible ? rect : null };
     }
 
     pageAtFlag(x,y) {
@@ -70,9 +77,8 @@ export class PDFViewportIndicators {
     }
 
     setPalettePage(pageIndex) {
-        if (this.palettePage != null) this.flags.get(this.palettePage)?.style.removeProperty('visibility');
         this.palettePage = pageIndex;
-        if (pageIndex != null) this.flags.get(pageIndex)?.style.setProperty('visibility', 'hidden');
+        this.schedule();
     }
     update() {
         const view=this.view,v=this.viewer;
@@ -95,28 +101,43 @@ export class PDFViewportIndicators {
         const active = current == null ? visible : readingUnit(visible.includes(current) ? current : visible[0],
             v.pagesCount, v.spreadMode);
         const positioned = new Map();
+        const fallback = new Set();
+        const suppressed = new Set();
         for (const i of visible) {
-            if (!active.includes(i) || !this.bookmarked.has(i)) continue;
-            const anchor = this.measureAnchor(i, overview, bounds);
-            if (!anchor) continue;
-            // A sliver of another page at the edge must never cover the
-            // more visible page's flag or steal its hit target.
+            const annotation = this.bookmarked.get(i);
+            if (!annotation) continue;
+            const page = this.pageFlag(i, annotation.id, bounds);
+            if (!page) continue;
+            for (const node of page.nodes) {
+                if (node !== page.node || i === this.palettePage) suppressed.add(node);
+            }
+            if (page.anchor) {
+                positioned.set(i, page.anchor);
+                continue;
+            }
+            if (page.node) suppressed.add(page.node);
+            if (overview || view._pageFitting?.zooming || !active.includes(i)) continue;
+            const anchor = this.fallbackAnchor(bounds, page.frame);
             if ([...positioned.values()].some(other =>
                 anchor.left < other.left + other.width && other.left < anchor.left + anchor.width
                 && anchor.top < other.top + other.height && other.top < anchor.top + anchor.height)) continue;
             positioned.set(i, anchor);
+            fallback.add(i);
             const flag = this.flags.get(i) || this.create(i);
             flag.style.left = anchor.left + 'px';
             flag.style.top = anchor.top + 'px';
-            flag.style.width = anchor.width + 'px';
-            flag.style.height = anchor.height + 'px';
             flag.style.display = 'block';
             flag.style.visibility = i === this.palettePage ? 'hidden' : '';
-            const color = bookmarkColor(this.bookmarked.get(i));
+            const color = bookmarkColor(annotation);
             flag.style.color = color === '#000000' && view._themeColorScheme === 'dark' ? '#ddd' : color;
         }
+        for (const node of this.suppressed) {
+            if (!suppressed.has(node)) node.removeAttribute('data-reader-bookmark-suppressed');
+        }
+        for (const node of suppressed) node.setAttribute('data-reader-bookmark-suppressed', '');
+        this.suppressed = suppressed;
         this.visibleAnchors = positioned;
-        for (const [i, flag] of this.flags) if (!positioned.has(i)) {
+        for (const [i, flag] of this.flags) if (!fallback.has(i)) {
             flag.remove();
             this.flags.delete(i);
         }
@@ -124,6 +145,8 @@ export class PDFViewportIndicators {
     }
     destroy() {
         this.hidePageFlags.remove();
+        for (const node of this.suppressed) node.removeAttribute('data-reader-bookmark-suppressed');
+        this.suppressed.clear();
         if(this.frame)this.win.cancelAnimationFrame(this.frame);
         this.viewer.container.removeEventListener('scroll',this.schedule);
         for (const event of this.events)this.bus.off(event,this.schedule);

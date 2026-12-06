@@ -82,7 +82,8 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
             await ribbon.waitFor({state:'detached'});
         }
 
-        await open();
+        await open({pageFitting:{mode:'width',reference:'cropped-content',margin:0,
+            cropMode:'manual',manualCrop:{all:[0,.08,1,.95]}}});
         const pageIndex = await centered();
         await longPress();
         assert.deepEqual(await ribbon.locator('button').evaluateAll(items => items.map(item => item.dataset.color)), palette);
@@ -271,37 +272,36 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
         assert.equal((await annotations()).length, 0);
         await page.setViewportSize({width:800,height:900});
         await open({viewState:{pageIndex:0,scale:'page-width',scrollMode:2,spreadMode:0}});
-        const reading = await page.evaluate(async () => {
+        const scale = await page.evaluate(async () => {
             const view = window._view._view, reader = view._booxReader, viewer = reader.viewer;
             for (let index = 0; index < 5; index++) await reader.addBookmark(index, {color:'#5fb236'});
             reader.indicators.update();
-            const flag = reader.indicators.flags.get(0)?.getBoundingClientRect();
-            const boundary = viewer.container.getBoundingClientRect();
-            return { scale: viewer.currentScale, width: flag?.width, right: boundary.right - flag?.right, top: flag?.top };
+            return viewer.currentScale;
         });
-        assert.ok(reading.width > 40);
-        assert.ok(Math.abs(reading.right - 32) < 1);
-        assert.ok(Math.abs(reading.top) < 1);
-        const zoom = scale => page.evaluate(scale => {
+        await page.evaluate(scale => {
             const reader = window._view._view._booxReader;
             reader.viewer.currentScale = scale;
             reader.viewer.container.scrollTo(0,0);
-        }, scale);
-        await zoom(reading.scale * .16);
+        }, scale * .16);
         await page.waitForFunction(() => {
             const reader = window._view._view._booxReader;
-            return reader.indicators.isOverview() && reader.indicators.flags.size >= 5;
+            return reader.indicators.isOverview() && reader.indicators.visibleAnchors.size >= 5;
         });
         const overview = await page.evaluate(() => {
             const reader = window._view._view._booxReader;
-            return Array.from(reader.indicators.flags).map(([index, flag]) => {
-                const f = flag.getBoundingClientRect();
-                const page = reader.viewer.getPageView(index).div.getBoundingClientRect();
-                return {width:f.width, right:f.right, top:f.top, pageRight:page.right, pageTop:page.top};
+            const assertPhysical = reader.indicators.flags.size === 0;
+            return Array.from(reader.indicators.visibleAnchors).map(([index, flag]) => {
+                const page = reader.viewer.getPageView(index).div;
+                const frame = page.getBoundingClientRect();
+                const physical = page.querySelector('[data-reader-bookmark]');
+                return {width:flag.width, offset:frame.right-flag.right, top:flag.top, pageTop:frame.top,
+                    physical:!!physical && !physical.hasAttribute('data-reader-bookmark-suppressed'),
+                    scale:reader.viewer.currentScale, assertPhysical};
             });
         });
-        assert.ok(overview.every(flag => Math.abs(flag.width - reading.width * .16) < 1));
-        assert.ok(overview.every(flag => Math.abs(flag.right - flag.pageRight) < 1 && Math.abs(flag.top - flag.pageTop) < 1));
+        assert.ok(overview.every(flag => flag.physical && flag.assertPhysical));
+        assert.ok(overview.every(flag => Math.abs(flag.width - 44 * flag.scale * 4 / 3) < 1));
+        assert.ok(overview.every(flag => flag.offset > 0 && Math.abs(flag.top - flag.pageTop) < 1));
         assert.equal(new Set(overview.map(flag => Math.round(flag.top))).size, 1, 'five flags share a wrapped overview row');
         console.log('PASS five PDF overview flags follow their page corners and inherit the reading-scale ratio');
 

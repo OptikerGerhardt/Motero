@@ -46,9 +46,14 @@ const marginalReference = text => editionReference(text) || romanReference(text)
 function splitOuterReference(item, viewport) {
 	if (!item.chars?.length) return null;
 	let text = item.str.trim(), pattern = '(?:' + editionMarker + '|' + romanFolio + '|\\d{1,3}|[*∗⋆✱✳✻✽•·∙⋅.†‡]+)';
-	let tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'))
-        || text.match(/^(.*[^\s*∗⋆✱✳✻✽•·∙⋅.†‡])([*∗⋆✱✳✻✽•·∙⋅†‡]+)$/u);
-	let head = !tail && text.match(new RegExp('^(' + pattern + ')\\s+(\\S.*)$', 'i'));
+	// Match the complete Academy reference before a trailing numeric fragment.
+	let tail = text.match(new RegExp('^(.*?\\S)\\s+(' + academyReference + ')$', 'i'));
+	let head = !tail && text.match(new RegExp('^(' + academyReference + ')\\s+(\\S.*)$', 'i'));
+	if (!tail && !head) {
+		tail = text.match(new RegExp('^(.*\\S)\\s+(' + pattern + ')$', 'i'))
+            || text.match(/^(.*[^\s*∗⋆✱✳✻✽•·∙⋅.†‡])([*∗⋆✱✳✻✽•·∙⋅†‡]+)$/u);
+		head = !tail && text.match(new RegExp('^(' + pattern + ')\\s+(\\S.*)$', 'i'));
+	}
 	if (!tail && !head) return null;
 	let refText = tail ? tail[2] : head[1], bodyText = tail ? tail[1] : head[2];
 	if (/^[ivxlcdm]+$/i.test(refText) && !romanReference(refText)) return null;
@@ -433,6 +438,16 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
 		if (!marginalReference(line.text) && !marginalSymbol(line.text)) continue;
 		let [x0, y0, x1, y1] = line.rect;
 		if (x1 - x0 > 0.10) continue;
+        const edition = editionReference(line.text);
+        // Mixed-font extraction can split inline citations from short prose.
+        // Do not mistake another short reference or folio for prose.
+        const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
+            && (other.text.length > 10 || /\p{L}/u.test(other.text)
+                && !marginalReference(other.text) && !pageNumber(other.text))
+            && other.rect[1] < y1 && other.rect[3] > y0
+            && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
+        // Also preserve inline citations on sparse pages, before either classifier.
+        if (touchesText) continue;
         // Use the robust body column of the page, even beside a short chapter
         // heading or a blank baseline. A centered “I.” remains a heading.
         let body = lines.filter(other => !other.sideCandidate && !other.vertical && other.text.length > 30
@@ -447,11 +462,7 @@ export function getReadingExclusions(lines, model = { repeated: new Set() }, pag
                 && Math.abs((other.rect[1]+other.rect[3]-y0-y1)/2) < bodyHeight
                 && other.rect[0] > x1 && other.rect[0]-x1 < .065)) continue;
             const right = -quantile(body.map(l=>-l.rect[2]));
-            const edition = editionReference(line.text);
-            const touchesText = edition && lines.some(other => other !== line && !other.sideCandidate
-                && other.text.length > 10 && other.rect[1] < y1 && other.rect[3] > y0
-                && Math.max(x0 - other.rect[2], other.rect[0] - x1) < .004);
-            if (!touchesText && (x1 < left-.003 && x1 < (edition ? .30 : .24)
+            if ((x1 < left-.003 && x1 < (edition ? .30 : .24)
                 || x0 > right+.003 && x0 > (edition ? .70 : .76))
                 || marginalSymbol(line.text) && (x0 >= right-.002 && x0>.82 || x1 <= left+.002 && x1<.18)) excluded.add(line);
         }
@@ -479,8 +490,13 @@ function findRunningHeadRule(image, lines) {
             // Image-only body pages still have a text running head and a tiny
             // outer folio. Require that pair and visible content below the rule
             // before accepting a separator without ordinary body text.
+            // Readable plate labels are not folios; private-use glyphs may be
+            // font-encoded folios and still require the paired geometry below.
             const paired=above.some(head=>head.text.length>5 && above.some(folio=>folio!==head
-                && folio.text.length<=8 && (folio.rect[2]<.22 || folio.rect[0]>.78)
+                && folio.text.trim().length<=8
+                && (/^\d{1,5}$/.test(folio.text.trim()) || romanReference(folio.text)
+                    || /^\p{Co}+$/u.test(folio.text.trim()))
+                && (folio.rect[2]<.22 || folio.rect[0]>.78)
                 && (folio.rect[2]<head.rect[0] || folio.rect[0]>head.rect[2])
                 && Math.abs(folio.rect[1]+folio.rect[3]-head.rect[1]-head.rect[3])<.02));
             let contentRows=0;

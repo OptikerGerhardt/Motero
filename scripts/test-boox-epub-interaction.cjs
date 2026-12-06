@@ -168,6 +168,22 @@ const root=path.resolve(__dirname,'../build/android');
    await tap({x:frame.x,y:frame.y});await page.waitForFunction(()=>window._view._annotationManager._annotations.some(a=>a.type==='note'));
    const bookmark=await page.evaluate(()=>{const v=window._view._view,a=window._view._annotationManager._annotations[0],s=v._annotationShadowRoot.querySelector(`svg[data-annotation-id="${a.id}"]`);const r=s.getBoundingClientRect();return{color:a.color,opacity:s.getAttribute('opacity'),flag:s.querySelector('path')?.getAttribute('d'),x:r.left,width:v._iframeWindow.innerWidth};});
    assert.equal(bookmark.color,'#ffd400');assert.equal(bookmark.opacity,'100%');assert.equal(bookmark.flag,'M0 0h24v16l-12-4.4L0 16z');assert.ok(bookmark.x>=bookmark.width*.75,JSON.stringify(bookmark));
+   const bookmarkPoint = await page.evaluate(() => {
+    const v = window._view._view;
+    const r = v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]').getBoundingClientRect();
+    const iframe = v._iframe.getBoundingClientRect();
+    return {x:iframe.left+r.left+r.width/2,y:iframe.top+r.top+6};
+   });
+   const ribbon = page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon');
+   await hold(bookmarkPoint);
+   await ribbon.locator('button[data-color="#2ea8e5"]').tap();
+   await page.waitForFunction(() => window._view._view._annotations[0]?.color === '#2ea8e5');
+   await ribbon.waitFor({state:'detached'});
+   await hold(bookmarkPoint);
+   const yellow = ribbon.locator('button[data-color="#ffd400"]');
+   await yellow.tap();
+   await page.waitForFunction(() => window._view._view._annotations[0]?.color === '#ffd400');
+   await ribbon.waitFor({state:'detached'});
    await tap({x:frame.x,y:frame.y});await page.waitForFunction(()=>!window._view._annotationManager._annotations.length);
    console.log('PASS '+flow+': upper-right opaque yellow bookmark flag and repeated tap removal');
    for(const margins of [0,8,20]){

@@ -77,9 +77,9 @@ export function bookmarkFlagContains(anchor, x, y) {
 
 // Stable PDF-page corner in viewport coordinates, independent of saved note rects.
 export function bookmarkFlagRect(viewport) {
-    const scale=viewport.scale || 1, size=30*scale;
-    const right=viewport.width-16*scale,top=16*scale;
-    return [right-size,top,right,top+size];
+    const scale = viewport.scale || 1;
+    const right = viewport.width - 12 * scale;
+    return [right - BOOKMARK_FLAG_WIDTH * scale, 0, right, BOOKMARK_FLAG_HEIGHT * scale];
 }
 
 // Reserved system-bar space remains safe even while chrome is hidden.

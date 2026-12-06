@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutReadingPages } from '../../src/pdf/cropped-page-layout.mjs';
+import { CroppedPageLayout, layoutReadingPages } from '../../src/pdf/cropped-page-layout.mjs';
 const pages=[{index:0,width:300,height:400},{index:1,width:320,height:450},{index:2,width:200,height:250}];
 for(const mode of [0,1,2]) test(`cropped layout ${mode} separates visible page frames without paper-margin gaps`,()=>{
     const result=layoutReadingPages(pages,{width:700,height:800,mode});
@@ -36,4 +36,30 @@ test('horizontal first and last single pages have enough room to center their vi
    assert.ok(Math.abs(b.x+b.width/2-scroll-200)<.01);
   }
  }
+});
+
+test('vertical continuous crop refinement preserves the viewport offset from the common axis', () => {
+    const viewports = [
+        { viewport:{width:800,height:1000}, div:{style:{}} },
+        { viewport:{width:950,height:900}, div:{style:{}} },
+    ];
+    const viewer = {
+        _pages:viewports, viewer:{style:{}}, currentScale:1, scrollMode:0, spreadMode:0, currentPageNumber:1,
+        container:{clientWidth:500, clientHeight:700, scrollLeft:31, scrollTop:30},
+        getPageView(index) {return viewports[index];}
+    };
+    let crops = [[.1,.15,.8,.93],[.25,.04,.84,.83]];
+    const fitting = {viewer, layoutEpoch:0, options:{margin:0}, view:{_pageNavigation:{mode:'continuous'}},
+        estimatedBounds:index => crops[index]};
+    const layout = new CroppedPageLayout(fitting);
+    layout.apply(new Map());
+    const axisBefore = layout.width / 2;
+    const verticalBefore = layout.boxes[0].y - layout.boxes[0].top;
+    fitting.layoutEpoch++;
+    crops = [[.18,.19,.88,.97],[.12,.04,.82,.83]];
+    layout.apply(new Map(), {preservePosition:true});
+    const axisAfter = layout.width / 2;
+    for (const box of layout.boxes) assert.equal(box.x + box.width / 2, axisAfter);
+    assert.ok(Math.abs((viewer.container.scrollLeft - axisAfter) - (31 - axisBefore)) < 1e-8);
+    assert.ok(Math.abs(viewer.container.scrollTop - 30 - (layout.boxes[0].y - layout.boxes[0].top - verticalBefore)) < 1e-8);
 });
