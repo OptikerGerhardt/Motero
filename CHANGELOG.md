@@ -1,5 +1,9 @@
 # Änderungen
 
+## Nächste Beta
+
+- Das PDF-Lesezeichen-Fähnchen ist halb so breit und kürzer (#53).
+
 ## 1.1.11-beta.344 — Motero Beta
 
 - PDF-Gliederung und Lesezeichen in der Dot-Bar verwenden die Reader-Navigation. Der Gliederungssprung bereitet die Zielseite auch im zugeschnittenen Einzelseitenmodus vor (#100, #117).
