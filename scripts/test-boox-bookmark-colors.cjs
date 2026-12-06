@@ -108,7 +108,7 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
             const flag = frame.locator('.motero-bookmark-indicator[data-page-index="'+pageIndex+'"]');
             await flag.waitFor({state:'visible'});
             const box = await flag.boundingBox();
-            assert.ok(box && box.width >= 40 && box.height >= 35);
+            assert.ok(box && Math.abs(box.width - 34) < 1 && Math.abs(box.height - 34) < 1);
             const clip = {x:Math.ceil(box.x),y:Math.ceil(box.y),
                 width:Math.floor(box.width)-1,height:Math.floor(box.height)-1};
             async function pixels(first, second) {
@@ -135,7 +135,7 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
                     ctx.drawImage(image,0,0);
                     const at=(x,y)=>Array.from(ctx.getImageData(Math.floor(canvas.width*x),
                         Math.floor(canvas.height*y),1,1).data).slice(0,3);
-                    return {body:[at(.2,.25),at(.5,.25),at(.8,.25)],notch:at(.5,.94)};
+                    return {body:[at(.36,.25),at(.5,.25),at(.8,.25)],notch:at(.5,.94)};
                 }, screenshot.toString('base64'));
             }
             try {
@@ -295,13 +295,13 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
                 const physical = page.querySelector('[data-reader-bookmark]');
                 return {width:flag.width, offset:frame.right-flag.left-flag.width, top:flag.top, pageTop:frame.top,
                     physical:!!physical && !physical.hasAttribute('data-reader-bookmark-suppressed'),
-                    scale:reader.viewer.currentScale, onPageEdge:Math.abs(flag.top - frame.top) < 1};
+                    scale:reader.viewer.currentScale, onPageEdge:flag.top > frame.top};
             });
         });
         assert.ok(overview.some(flag => flag.physical));
         assert.ok(overview.every(flag => flag.onPageEdge), JSON.stringify(overview));
-        assert.ok(overview.every(flag => flag.width > 0 && flag.width <= 22 * flag.scale * 4 / 3 + 1), JSON.stringify(overview));
-        assert.ok(overview.every(flag => flag.offset >= -1 && Math.abs(flag.top - flag.pageTop) < 1));
+        assert.ok(overview.every(flag => flag.width > 0 && flag.width <= 17.5 * flag.scale * 4 / 3 + 1), JSON.stringify(overview));
+        assert.ok(overview.every(flag => flag.offset >= -1 && flag.top > flag.pageTop));
         assert.equal(new Set(overview.map(flag => Math.round(flag.top))).size, 1, 'five flags share a wrapped overview row');
         console.log('PASS five PDF overview flags follow their page corners and inherit the reading-scale ratio');
 

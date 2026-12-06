@@ -23,7 +23,7 @@ import {
 } from '../common/defines';
 import { getRectRotationOnText } from './selection';
 
-import { isReaderBookmark, bookmarkFlagRect, BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkFlagRect, BOOKMARK_FLAG_PATH, PDF_BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -235,7 +235,7 @@ export default class Page {
 		let viewRect = position.rects[0];
         const cornerBookmark = isReaderBookmark(annotation);
         if (cornerBookmark && this._layer._options?.platform === 'android') {
-            viewRect = bookmarkFlagRect(this._originalPage.viewport, this._layer._booxReader?.indicators?.isOverview());
+            viewRect = bookmarkFlagRect(this._originalPage.viewport);
         }
 		items.push({
 			kind: 'noteIcon',
@@ -247,7 +247,6 @@ export default class Page {
             bookmark: isReaderBookmark(annotation),
             cornerBookmark: cornerBookmark && this._layer._options?.platform === 'android',
             annotationID: annotation.id,
-            flagHeight: viewRect[3] - viewRect[1],
             opacity: cornerBookmark && this._layer._options?.platform !== 'android' ? 0.7 : 1
 		});
 	}
@@ -787,11 +786,10 @@ export default class Page {
         if (item.bookmark) {
             if (item.cornerBookmark) g.setAttribute('data-reader-bookmark', item.annotationID);
             const path = doc.createElementNS(SVG_NS, 'path');
-            path.setAttribute('d', BOOKMARK_FLAG_PATH);
+            path.setAttribute('d', item.cornerBookmark ? PDF_BOOKMARK_FLAG_PATH : BOOKMARK_FLAG_PATH);
             path.setAttribute('fill', item.color);
             // Note coordinates use a 22-point box; the flag uses a 24-unit viewBox.
-            const heightScale = item.cornerBookmark ? item.flagHeight / item.scale / 16 : NOTE_ICON_SIZE / 24;
-            path.setAttribute('transform', `scale(${NOTE_ICON_SIZE / 24} ${heightScale})`);
+            path.setAttribute('transform', `scale(${NOTE_ICON_SIZE / 24})`);
             g.append(path);
             return g;
         }

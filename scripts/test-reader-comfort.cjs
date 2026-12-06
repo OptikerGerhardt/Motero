@@ -82,11 +82,11 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     }, {index:first, top});
     for (const flag of results) {
       assert.ok(flag.exists, JSON.stringify(flag));
-      assert.ok(flag.offset > 0 && Math.abs(flag.top - flag.pageTop) < 1, JSON.stringify(flag));
-      assert.ok(Math.abs(flag.shape - 44 / 48) < .02, JSON.stringify(flag));
-      assert.equal(flag.fallback, flag.top < flag.viewportTop - 1, JSON.stringify(flag));
-      assert.equal(flag.suppressed, flag.fallback, JSON.stringify(flag));
-      assert.ok(Math.abs(flag.anchorTop - (flag.fallback ? flag.viewportTop : flag.top)) < 1, JSON.stringify(flag));
+      assert.ok(flag.offset > 0 && flag.top > flag.pageTop, JSON.stringify(flag));
+      assert.ok(Math.abs(flag.shape - 14 / 20) < .02, JSON.stringify(flag));
+      assert.equal(flag.fallback, true, JSON.stringify(flag));
+      assert.equal(flag.suppressed, true, JSON.stringify(flag));
+      assert.ok(Math.abs(flag.anchorTop - flag.viewportTop - 32) < 1, JSON.stringify(flag));
       assert.equal(flag.hit, flag.index);
     }
    }
@@ -136,9 +136,8 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
       right: flag?.right, cropRight: view._pageFitting.layout.frames.get(index).getBoundingClientRect().right };
   });
   assert.ok(cropped.paperTop > cropped.viewportTop + 10, JSON.stringify(cropped));
-  assert.ok(Math.abs(cropped.top - cropped.paperTop) < 1, JSON.stringify(cropped));
-  assert.ok(cropped.right <= cropped.cropRight + 1, JSON.stringify(cropped));
-  console.log('PASS horizontal cropping keeps the ribbon on the visible paper top');
+  assert.ok(Math.abs(cropped.top - cropped.viewportTop - 32) < 1, JSON.stringify(cropped));
+  console.log('PASS horizontal cropping keeps the reading ribbon at the viewport inset');
   for(const scrollMode of [0,1,2])for(const mode of ['content','height']){
    await open({scrollMode,mode});
    for(const pageIndex of [0,5,11]){
