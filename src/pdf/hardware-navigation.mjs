@@ -54,6 +54,16 @@ export function getHardwareScrollLimits(view, viewer, page) {
 	return { min: top + start, max: top + end, viewportHeight: height };
 }
 
+// PDF.js orders visible entries by visible area. A sliver from another
+// spread can remain queued even after the reading spread has been painted.
+export function isHardwareReadingUnitRendered(viewer) {
+    const { views } = viewer._getVisiblePages();
+    if (!views.length) return false;
+    const unit = readingUnit(views[0].id - 1, viewer.pagesCount, viewer.spreadMode);
+    return views.filter(({ id }) => unit.includes(id - 1))
+        .every(({ view }) => view.canvas && view.renderingState === 3);
+}
+
 export async function navigateWithHardwareButton(view, next, fraction = 2 / 3) {
 	if (!view || view._destroyed || view._pageFitting?.editor) return 'ignored';
 	let viewer = view._iframeWindow?.PDFViewerApplication?.pdfViewer;

@@ -419,15 +419,14 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   await page.waitForFunction(() => !window._view._view._scrolling);
   await tap({ x: 580, y: 35 });
   await page.waitForFunction(() => window._view._view._annotations.length === 1);
-  const rotated = await page.evaluate(async () => {
+  const rotated = await page.evaluate(() => {
    const view = window._view._view, p = view._iframeWindow.PDFViewerApplication.pdfViewer.getPageView(0);
    const viewport = p.pdfPage.getViewport({ scale: 1, rotation: p.viewport.rotation });
    const rect = viewport.convertToViewportRectangle(view._annotations[0].position.rects[0]);
-   let b = await view._pageFitting.boundsFor(0);
-   return { top: Math.min(rect[1], rect[3]) - b[1] * viewport.height, right: b[2] * viewport.width - Math.max(rect[0], rect[2]) };
+   return { top: Math.min(rect[1], rect[3]), right: viewport.width - Math.max(rect[0], rect[2]) };
   });
-  assert.ok(Math.abs(rotated.top - 4) <= 1.1, JSON.stringify(rotated));
-  assert.ok(Math.abs(rotated.right - 8) < 0.1, JSON.stringify(rotated));
+  assert.ok(Math.abs(rotated.top) < 0.1, JSON.stringify(rotated));
+  assert.ok(Math.abs(rotated.right - 16) < 0.1, JSON.stringify(rotated));
   console.log('PASS rotated page bookmark remains at visual upper right', rotated);
 
   for (const restoreMode of ['manual', 'content', 'width', 'manual-with-content-setting']) {

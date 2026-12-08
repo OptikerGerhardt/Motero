@@ -1,7 +1,7 @@
 import { navigateReaderAnnotation } from './common/reader-annotation-navigation.mjs';
 import View from './common/view';
 import { ReadingProgress } from './common/reading-progress.mjs';
-import { navigateWithHardwareButton } from './pdf/hardware-navigation.mjs';
+import { isHardwareReadingUnitRendered, navigateWithHardwareButton } from './pdf/hardware-navigation.mjs';
 import { createAnnotationSelectionHandler } from './common/annotation-selection-handler.mjs';
 import { isReaderBookmark } from './common/reader-bookmark.mjs';
 
@@ -448,9 +448,7 @@ async function waitForPageKeyRefresh(owner, active) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (owner !== window._view || active !== owner._activeView || document.hidden
                 || performance.now() >= deadline) return;
-        const visible = viewer?._getVisiblePages().views;
-        if (!viewer || visible?.length && visible.every(({view}) =>
-                view.canvas && view.renderingState === 3)) break;
+        if (!viewer || isHardwareReadingUnitRendered(viewer)) break;
     }
     await new Promise(resolve => {
         const id = ++pageKeyRefreshID;

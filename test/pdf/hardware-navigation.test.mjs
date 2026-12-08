@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { navigateWithHardwareButton as move, getHardwareScrollLimits } from '../../src/pdf/hardware-navigation.mjs';
+import { navigateWithHardwareButton as move, getHardwareScrollLimits, isHardwareReadingUnitRendered } from '../../src/pdf/hardware-navigation.mjs';
 
 test('EPUB hardware navigation respects document ends and ignores an uninitialized flow', async () => {
 	let calls = [];
@@ -12,6 +12,23 @@ test('EPUB hardware navigation respects document ends and ignores an uninitializ
 	view.initialized=false;
 	assert.equal(await move(view,false),'ignored');
 	assert.deepEqual(calls,['previous']);
+});
+
+test('a queued page outside the visible reading unit does not block a refresh', () => {
+    const rendered = { canvas: {}, renderingState: 3 };
+    const views = [
+        { id: 1, view: rendered },
+        { id: 2, view: { renderingState: 1 } },
+        { id: 3, view: { renderingState: 0 } },
+    ];
+    const viewer = { pagesCount: 6, spreadMode: 0, _getVisiblePages: () => ({ views }) };
+    assert.equal(isHardwareReadingUnitRendered(viewer), true);
+    viewer.spreadMode = 1;
+    assert.equal(isHardwareReadingUnitRendered(viewer), false, 'wait for the visible partner page');
+    views[1].view = rendered;
+    assert.equal(isHardwareReadingUnitRendered(viewer), true);
+    views.length = 0;
+    assert.equal(isHardwareReadingUnitRendered(viewer), false);
 });
 
 function fixture({ height = 1800, viewport = 600, pages = 3, mode = 1 } = {}) {
