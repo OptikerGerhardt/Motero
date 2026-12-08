@@ -4655,7 +4655,13 @@ class PDFView {
         if (pageIndex != null && reader.bookmarkColors.openFlag(event, pageIndex)) return;
         const position = this.pointerEventToPosition(event);
         const annotation = position && this.getSelectableAnnotations(position)?.find(a => a.type === 'highlight' || a.type === 'underline');
-        if (!annotation) return;
+        if (!annotation) {
+            if (reader?.palette) {
+                reader.closePalette();
+                this._onSelectAnnotations([], event);
+            }
+            return;
+        }
         this._onSelectAnnotations([annotation.id], event);
         this._openAnnotationPopup();
     }

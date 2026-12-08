@@ -140,15 +140,34 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await pen('mouseMoved',midContactWord[0].x,midContactWord[0].y);
   await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);
   await pen('mouseMoved',midContactWord[1].x,midContactWord[1].y);
+  const selectionText = () => page.evaluate(() => window._view._view._selectionRanges.map(range=>range.text).join('\n'));
+  const beforeRelease = await selectionText();
   await page.evaluate(()=>window.setPenEraser(false, 'native', false));
   await pen('mouseMoved',midContactWord[1].x,midContactWord[1].y+60);
+  assert.equal(await page.evaluate(()=>window._view._view._directHighlight.gesture.active),true);
+  assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.some(a=>a.color==='#e56eee')),false);
+  const beforeLift = await selectionText();
+  assert.ok(beforeLift.length > beforeRelease.length,'pen movement after button release extends the selection');
   await pen('mouseReleased',midContactWord[1].x,midContactWord[1].y+60,0);
   await page.waitForFunction(()=>window._view._annotationManager._annotations.some(a=>a.type==='highlight' && a.color==='#e56eee'));
-  const clipped = await page.evaluate(()=>window._view._annotationManager._annotations.filter(a=>a.type==='highlight' && a.color==='#e56eee'));
-  assert.equal(clipped.length,1);
-  assert.ok(clipped[0].text.length > 2 && clipped[0].text.length < 90, 'released drag is bounded to the selected words');
-  console.log('PASS a mid-contact native button press starts at the current pen position and release ends it once');
+  const saved = await page.evaluate(()=>window._view._annotationManager._annotations.filter(a=>a.type==='highlight' && a.color==='#e56eee'));
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].text,beforeLift);
+  console.log('PASS barrel highlighting continues after releasing the button and saves on pen lift');
   console.log('PASS eraser inversion and neutral pen behavior, including selected-color highlights with touch highlighting disabled');
+  await page.waitForFunction(()=>!!window._view._view._booxReader.palette);
+  const countBeforeDismiss=await page.evaluate(()=>window._view._annotationManager._annotations.length);
+  const blank=await page.evaluate(()=>{
+    const view=window._view._view, rect=view._iframe.getBoundingClientRect();
+    return {x:rect.left+rect.width/2,y:rect.bottom-30};
+  });
+  await pen('mousePressed',blank.x,blank.y);
+  await pen('mouseReleased',blank.x,blank.y,0);
+  await page.waitForFunction(()=>!window._view._view._booxReader.palette
+    && window._view._view.getSelectedAnnotations().length===0);
+  assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),countBeforeDismiss);
+  console.log('PASS a pen tap outside dismisses the quick palette after barrel highlighting');
+
   await page.evaluate(() => {
     window._view._view._booxReader.closePalette();
     window.setReaderChromeVisible(false);
@@ -172,7 +191,6 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await page.waitForFunction(n=>window._view._annotationManager._annotations.length===n+1,grayCount);
   assert.ok(await page.evaluate(()=>window._view._annotationManager._annotations.some(a=>a.type==='highlight' && a.color==='#a28ae5')));
   console.log('PASS gray pen is a pointer and a native barrel drag highlights without opening the toolbar');
-
   await page.evaluate(()=>{window._view._view._booxReader.closePalette();window.setPenEraser(true,'native',true);});
   const sinceTap = await page.evaluate(()=>window.messages.length);
   await pen('mousePressed',word[0].x+3,word[0].y);

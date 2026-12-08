@@ -1692,7 +1692,13 @@ abstract class DOMView<State extends DOMViewState, Data> {
         const annotation = this._getAnnotationsAtPoint(event.clientX, event.clientY)
             .map(id => this._annotationsByID.get(id))
             .find(annotation => annotation?.type === 'highlight' || annotation?.type === 'underline');
-        if (!annotation) return;
+        if (!annotation) {
+            if (this._directHighlight?.host.palette) {
+                this._directHighlight.closePalette();
+                this._options.onSelectAnnotations([], event);
+            }
+            return;
+        }
         this._options.onSelectAnnotations([annotation.id], event);
         this._openAnnotationPopup(annotation);
     }

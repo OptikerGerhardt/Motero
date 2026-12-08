@@ -187,7 +187,10 @@ export function routeReadingPen(view, event) {
     if (event.type === 'pointerdown') {
         view._readingPen = null;
         if (!options.isPointerPen?.() || armed && view._directHighlight?.isRangeHandle?.(event)) return false;
-        view._readingPen = { id: event.pointerId, consumed: options.isReadingPen?.(), start: null, last: null, moved: false };
+        // The normal PDF/EPUB outside-tap handler owns the whole contact
+        // while a quick palette is open and the barrel button is released.
+        if (!armed && (view._booxReader?.palette || view._directHighlight?.host?.palette)) return false;
+        view._readingPen = { id: event.pointerId, consumed: options.isReadingPen?.(), start: null, moved: false };
     }
     const contact = view._readingPen;
     if (!contact || contact.id !== event.pointerId) return false;
@@ -202,37 +205,30 @@ export function routeReadingPen(view, event) {
             gesture?.reset();
             view._handleBarrelTap?.(event);
         }
-        else if (contact.last) {
-            gesture?.up(armed ? event : contact.last);
+        else if (contact.start) {
+            gesture?.up(event);
         }
         view._readingPen = null;
     }
-    else if (event.type === 'pointermove' || event.type === 'pointerdown') {
-        if (armed) {
-            if (!contact.last) {
-                if (!contact.consumed && event.type === 'pointermove') view._penInput?.onTakeover();
-                contact.consumed = true;
-                contact.start = event;
-                contact.moved = false;
-                gesture?.reset();
-                contact.waitingOnHighlight = !!view._directHighlight?.editableHighlightAt?.(event);
-                gesture?.down(event, !contact.waitingOnHighlight, true);
-            }
-            else {
-                contact.moved ||= Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) > 8;
-                if (contact.waitingOnHighlight && contact.moved && !gesture?.active) {
-                    contact.waitingOnHighlight = false;
-                    gesture?.reset();
-                    gesture?.down(contact.start, true, true);
-                }
-                gesture?.move(event);
-            }
-            contact.last = event;
+    else if ((event.type === 'pointermove' || event.type === 'pointerdown') && (armed || contact.start)) {
+        // The barrel button starts highlighting. The same pen contact owns
+        // the range until pointerup or cancellation, even after key release.
+        if (!contact.start) {
+            if (!contact.consumed && event.type === 'pointermove') view._penInput?.onTakeover();
+            contact.consumed = true;
+            contact.start = event;
+            gesture?.reset();
+            contact.waitingOnHighlight = !!view._directHighlight?.editableHighlightAt?.(event);
+            gesture?.down(event, !contact.waitingOnHighlight, true);
         }
-        else if (contact.last) {
-            if (contact.moved) gesture?.up(contact.last);
-            else gesture?.reset();
-            contact.last = null;
+        else {
+            contact.moved ||= Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) > 8;
+            if (contact.waitingOnHighlight && contact.moved && !gesture?.active) {
+                contact.waitingOnHighlight = false;
+                gesture?.reset();
+                gesture?.down(contact.start, true, true);
+            }
+            gesture?.move(event);
         }
     }
     return contact.consumed;
