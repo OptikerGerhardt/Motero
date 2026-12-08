@@ -238,8 +238,8 @@ internal fun ReaderProgressTrack(
                             down.consume()
                             val initial = latestTrack
                             val steps = (latestPageCount - 1).coerceAtLeast(1)
-                            val left = if (initial.previous.isEmpty()) 12.dp.toPx() else 0f
-                            val right = if (initial.next.isEmpty()) 12.dp.toPx() else 0f
+                            val left = if (initial.previous.isEmpty()) ReaderTrackPadding.toPx() else 0f
+                            val right = if (initial.next.isEmpty()) ReaderTrackPadding.toPx() else 0f
                             val trackWidth = (size.width - left - right).coerceAtLeast(1f)
                             fun fraction(x: Float) = initial.unproject((x - left) / trackWidth)
                             fun goTo(x: Float) {
@@ -303,12 +303,23 @@ internal fun ReaderProgressTrack(
                         }
                     } else Modifier
                 Canvas(Modifier.fillMaxSize().then(interaction)) {
-                    val left = if (track.previous.isEmpty()) 12.dp.toPx() else 0f
-                    val right = if (track.next.isEmpty()) 12.dp.toPx() else 0f
+                    val left = if (track.previous.isEmpty()) ReaderTrackPadding.toPx() else 0f
+                    val right = if (track.next.isEmpty()) ReaderTrackPadding.toPx() else 0f
                     val trackWidth = (size.width - left - right).coerceAtLeast(1f)
                     val centerY = size.height / 2
                     fun x(fraction: Float) = left + trackWidth * track.project(fraction)
-                    if (displayed.useScreenPages) {
+                    if (pdf) {
+                        val count = pdfTrackDotCount(pageCount, trackWidth.toDp())
+                        if (count <= 0) return@Canvas
+                        for (dot in 0 until count) {
+                            val dotX = when {
+                                count == 1 -> left + trackWidth / 2
+                                count == pageCount -> x(dot.toFloat() / divisor)
+                                else -> left + trackWidth * dot / (count - 1)
+                            }
+                            drawCircle(dots, 1.25.dp.toPx(), Offset(dotX, centerY))
+                        }
+                    } else if (displayed.useScreenPages) {
                         val first = (track.start * divisor).roundToInt()
                         val last = (track.end * divisor).roundToInt().coerceAtMost(pageCount - 1)
                         for (page in first..last) {
@@ -316,7 +327,7 @@ internal fun ReaderProgressTrack(
                             drawCircle(dots, 1.25.dp.toPx(), Offset(dotX, centerY))
                         }
                     } else {
-                        val divisions = (trackWidth / 5.dp.toPx()).toInt().coerceAtLeast(1)
+                        val divisions = (trackWidth / ReaderTrackDotSpacing.toPx()).toInt().coerceAtLeast(1)
                         for (dot in 0..divisions) {
                             drawCircle(dots, 1.25.dp.toPx(), Offset(left + trackWidth * dot / divisions, centerY))
                         }

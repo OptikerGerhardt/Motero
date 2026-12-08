@@ -4,9 +4,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.zotero.android.screens.reader.data.EpubProgressMarker
+import androidx.compose.ui.unit.dp
 import org.zotero.android.screens.reader.toolbar.epubTrackWindow
+import org.zotero.android.screens.reader.toolbar.pdfTrackDotCount
+import org.zotero.android.screens.reader.toolbar.pdfTrackWidth
 
 class EpubTrackWindowTest {
+    @Test
+    fun pdfTrackShrinksAndCapsDotsAtThePageCount() {
+        assertEquals(48.dp, pdfTrackWidth(1, 320.dp))
+        assertEquals(69.dp, pdfTrackWidth(10, 320.dp))
+        assertEquals(320.dp, pdfTrackWidth(500, 320.dp))
+        assertEquals(0, pdfTrackDotCount(0, 24.dp))
+        assertEquals(1, pdfTrackDotCount(1, 24.dp))
+        assertEquals(10, pdfTrackDotCount(10, 44.6.dp))
+        assertEquals(60, pdfTrackDotCount(500, 296.dp))
+    }
+
     @Test
     fun pdfProjectionPlacesCurrentPageAtOneThirdAndPreservesBothEnds() {
         val window = org.zotero.android.screens.reader.toolbar.EpubTrackWindow(0f, 1f, emptyList(), thirdAt = .6f)
