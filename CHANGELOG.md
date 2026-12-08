@@ -3,6 +3,7 @@
 ## Nächste Beta
 
 - PDF-Lesezeichen verwenden die Darstellung aus Main mit Bildschirmanker beim Lesen und Seitenanker in der Zoomübersicht. Die Beta-Farbwahl bleibt verfügbar (#53).
+- Nach dem Markieren mit der Stifttaste schließt ein Außentipp die schwebende Annotationsleiste in PDF und EPUB. Eine begonnene Markierung folgt dem Stift nach Loslassen der Taste bis zum Abheben.
 
 ## 1.1.11-beta.344 — Motero Beta
 
