@@ -1,9 +1,12 @@
 # Änderungen
 
-## Nächste Beta
+## 1.1.11-beta.345 — Motero Beta
 
 - PDF-Lesezeichen verwenden die Darstellung aus Main mit Bildschirmanker beim Lesen und Seitenanker in der Zoomübersicht. Die Beta-Farbwahl bleibt verfügbar (#53).
 - Nach dem Markieren mit der Stifttaste schließt ein Außentipp die schwebende Annotationsleiste in PDF und EPUB. Eine begonnene Markierung folgt dem Stift nach Loslassen der Taste bis zum Abheben.
+- EPUB-Fähnchen sind etwas länger. Die Farbpalette in PDF und EPUB beginnt mit etwas mehr Abstand zur Oberkante.
+- Die Sprungpfeile erscheinen nur bei sichtbarer Reader-Toolbar.
+- Die Ziffernpaare im Homescreen-Shortcut haben mehr Abstand. Dokument-Widgets zeigen die größere Jahreszahl oder das Symbol im oberen Drittel und brechen Kurztitel, vollständigen Titel oder Autorenangabe darunter um.
 
 ## 1.1.11-beta.344 — Motero Beta
 
