@@ -182,7 +182,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),grayCount);
   assert.equal(await page.evaluate(()=>window.messages.filter(m=>m.message?.event==='onBackdropTap').length),backdropCount);
   await page.evaluate(()=>{window.setReaderHighlightColor('#a28ae5');window.setPenEraser(true,'native',true);});
-  const grayWord=await wordPoints([214,228]);
+  const grayWord=await wordPoints([350,364]);
   await pen('mousePressed',grayWord[0].x,grayWord[0].y);
   await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);
   await pen('mouseMoved',grayWord[1].x,grayWord[1].y);
