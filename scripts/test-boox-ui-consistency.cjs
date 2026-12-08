@@ -61,17 +61,23 @@ const root = path.resolve(__dirname, '../build/android');
   console.log('PASS explicit Reader Light overrides OS Dark; thumbnails follow theme; stale renders and redundant resets are avoided');
 
   const bookmark=await page.evaluate(()=>window._view._annotationManager.addAnnotation({type:'note',color:'#000000',comment:'Bookmark · test',pageLabel:'1',sortIndex:'00000|000200|00000',position:{pageIndex:0,rects:[[200,300,222,322]]}}).id);
-  await page.waitForFunction(()=>window._view._view._pages[0]._originalPage.div.querySelector('path[d="M0 0h24v16l-12-4.4L0 16z"]'));
-  const flag = await page.evaluate(id => {
-   const page = window._view._view._pages[0]._originalPage.div;
-   const node = page.querySelector(`[data-reader-bookmark="${CSS.escape(id)}"]`);
-   const pageBounds = page.getBoundingClientRect();
-   const flagBounds = node.getBoundingClientRect();
-   return { opacity: node.getAttribute('opacity'), top: flagBounds.top - pageBounds.top,
-    right: pageBounds.right - flagBounds.right };
-  }, bookmark);
+  const flagSelector = '.motero-bookmark-indicator[data-page-index="0"]';
+  await page.waitForFunction(selector=>{
+   const v=window._view._view;
+   return !!v._iframeWindow.document.querySelector(selector);
+  }, flagSelector);
+  const flag = await page.evaluate(selector => {
+   const v = window._view._view, w = v._iframeWindow;
+   const node = w.document.querySelector(selector);
+   const path = node.querySelector('path');
+   const viewport = v._pageFitting.viewer.container.getBoundingClientRect();
+   const bounds = node.getBoundingClientRect();
+   return { opacity: w.getComputedStyle(path).opacity, fill: w.getComputedStyle(path).fill,
+    top: bounds.top - viewport.top, right: viewport.right - bounds.right };
+  }, flagSelector);
   assert.equal(flag.opacity, '1');
-  assert.ok(Math.abs(flag.top) < 1 && flag.right > 0, JSON.stringify(flag));
+  assert.equal(flag.fill, 'rgb(0, 0, 0)');
+  assert.ok(Math.abs(flag.top - 32) < 1 && Math.abs(flag.right - 32) < 1, JSON.stringify(flag));
   await page.waitForFunction(()=>window.messages.some(x=>x.message?.event==='onHistoryChanged' && x.message.params.canUndo));
   await page.evaluate(()=>window.undoReaderAnnotation());
   assert.ok(await page.evaluate(id=>!window._view._view._annotations.some(a=>a.id===id),bookmark));
@@ -80,8 +86,9 @@ const root = path.resolve(__dirname, '../build/android');
   assert.ok(await page.evaluate(()=>window._view._view._annotations.some(a=>a.comment==='Bookmark · test')));
   await page.evaluate(()=>window.undoReaderAnnotation());
   await page.evaluate(()=>window._view._annotationManager.addAnnotation({type:'note',color:'#000000',comment:'ordinary note',pageLabel:'1',sortIndex:'00000|000200|00000',position:{pageIndex:0,rects:[[200,300,222,322]]}}));
-  assert.equal(await page.evaluate(()=>window._view._view._pages[0]._originalPage.div.querySelectorAll('path[d="M0 0h24v16l-12-4.4L0 16z"]').length),0);
-  console.log('PASS opaque black bookmark flag at the PDF page corner; ordinary notes retain shape; Undo travels through annotation history');
+  await page.waitForFunction(selector=>!window._view._view._iframeWindow.document.querySelector(selector), flagSelector);
+  assert.equal(await page.evaluate(()=>window._view._view._pages[0]._originalPage.div.querySelectorAll('[data-reader-bookmark]').length),0);
+  console.log('PASS opaque black bookmark at the PDF viewport corner; ordinary notes retain shape; Undo travels through annotation history');
 
   await page.evaluate(()=>{
    const m=window._view._annotationManager;

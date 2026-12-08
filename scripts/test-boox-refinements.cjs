@@ -50,7 +50,8 @@ const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript
   assert.equal(bookmark.position.pageIndex,centered);assert.equal(bookmark.color,'#ffd400');
   await page.waitForFunction(index=>{
    const d=window._view._view._iframeWindow.document;
-   return d.querySelector('.motero-bookmark-indicator[data-page-index="'+index+'"]')?.style.display==='block';
+   const flag=d.querySelector('.motero-bookmark-indicator[data-page-index="'+index+'"]');
+   return flag && flag.getBoundingClientRect().width > 0 && d.defaultView.getComputedStyle(flag).visibility==='visible';
   },centered,{timeout:8000});
   const frameStyle=await page.evaluate(()=>{const v=window._view._view,d=v._iframeWindow.document,f=d.querySelector('.motero-page-frame');return{shadow:v._iframeWindow.getComputedStyle(f).boxShadow,flagPointer:v._iframeWindow.getComputedStyle(d.querySelector('.motero-bookmark-indicator')).pointerEvents};});
   assert.notEqual(frameStyle.shadow,'none');assert.equal(frameStyle.flagPointer,'none');
@@ -61,7 +62,7 @@ const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript
    const viewport=v._pageFitting.viewer.container.getBoundingClientRect();
    return {actual:e.getBoundingClientRect().top, expected:viewport.top, right:viewport.right-e.getBoundingClientRect().right};
   });
-  assert.ok(Math.abs(flagSafe.actual-flagSafe.expected)<.5 && Math.abs(flagSafe.right-32)<.5,JSON.stringify(flagSafe));
+  assert.ok(Math.abs(flagSafe.actual-flagSafe.expected-40)<.5 && Math.abs(flagSafe.right-40)<.5,JSON.stringify(flagSafe));
 
   console.log('PASS cropped PDF frame keeps its shadow; centered page bookmark has a passive viewport flag');
 

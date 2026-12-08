@@ -115,12 +115,13 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   assert.deepEqual(nativeSelect,{shortcutBlocked:true,menuBlocked:true,collapsed:true});
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),neutral.count);
   assert.equal(await page.evaluate(()=>window._view._tool.type),'pointer');
-  await pen('mousePressed',word[0].x,word[0].y);
+  const tapWord = (await wordPoints([101]))[0];
+  await pen('mousePressed',tapWord.x,tapWord.y);
   await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);
-  await pen('mouseReleased',word[0].x,word[0].y,0);
-  assert.equal(await page.evaluate(()=>!!window._view._view._booxReader.palette),true);
+  await pen('mouseReleased',tapWord.x,tapWord.y,0);
+  assert.equal(await page.evaluate(()=>!!window._view._view._booxReader.palette),false,
+    'a stationary barrel tap on unmarked text does not open a palette');
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),neutral.count);
-  await page.evaluate(()=>window.dismissReaderSelection());
   const nextWord=await wordPoints([118,132]);
   await pen('mousePressed',nextWord[0].x,nextWord[0].y);
   await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);
