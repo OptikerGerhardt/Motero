@@ -28,6 +28,7 @@ internal enum class WidgetLabel(val title: Int) {
     AUTHOR(R.string.reader_widget_author),
     AUTHOR_YEAR(R.string.reader_widget_author_year),
     TITLE(R.string.reader_widget_short_title),
+    FULL_TITLE(R.string.title),
 }
 
 internal data class DocumentWidget(
@@ -94,7 +95,7 @@ class DocumentWidgetProvider : AppWidgetProvider() {
                     views.setImageViewBitmap(R.id.reader_widget_preview, preview)
                     views.setContentDescription(R.id.reader_widget_preview, widget.label)
                 }
-                val year = if (widget.symbol == WidgetSymbol.YEAR) widgetYearDigits(widget.year) else null
+                val year = if (widget.symbol == WidgetSymbol.YEAR) widgetYearDigits(widget.year)?.replace("\n", "") else null
                 views.setTextViewText(R.id.reader_widget_text, widget.label)
                 views.setImageViewResource(R.id.reader_widget_symbol, widget.symbol.icon)
                 views.setTextViewText(R.id.reader_widget_year_text, year.orEmpty())

@@ -61,7 +61,7 @@ data class ReaderLaunchTarget(val accountId: Long, val groupId: Int?, val key: S
             val digitBounds = Rect().also { ink.getTextBounds("0123456789", 0, 10, it) }
             val centerCorrection = -(digitBounds.top + digitBounds.bottom) / 2f
             rows.split('\n').forEachIndexed { index, row ->
-                val baseline = 35f + index * 38f + centerCorrection
+                val baseline = 32f + index * 44f + centerCorrection
                 canvas.drawText(row, 54f, baseline, ink)
             }
             IconCompat.createWithBitmap(bitmap)
