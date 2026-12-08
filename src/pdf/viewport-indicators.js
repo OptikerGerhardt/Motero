@@ -1,4 +1,4 @@
-import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, readerIndicatorPosition, PDF_BOOKMARK_FLAG_SIZE, PDF_BOOKMARK_FLAG_PATH } from '../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkColor, bookmarkFlagContains, bookmarkFlagRect, bookmarkFrameAnchor, PDF_BOOKMARK_READING_HEIGHT, BOOKMARK_FLAG_WIDTH, PDF_BOOKMARK_FLAG_ASPECT, PDF_BOOKMARK_FLAG_PATH, PDF_BOOKMARK_FLAG_VIEWBOX } from '../common/reader-bookmark.mjs';
 
 import { readingUnit } from './reading-unit.mjs';
 
@@ -21,44 +21,73 @@ export class PDFViewportIndicators {
         this.win.addEventListener('resize',this.schedule); this.schedule();
     }
     create(index) {
-        const flag = this.doc.createElement('div');
-        flag.className = 'motero-bookmark-indicator';
-        flag.dataset.pageIndex = String(index);
-        flag.setAttribute('aria-hidden', 'true');
-        flag.style.cssText = `position:fixed;pointer-events:none;z-index:100;width:${PDF_BOOKMARK_FLAG_SIZE}px;height:${PDF_BOOKMARK_FLAG_SIZE}px`;
-        flag.innerHTML = `<svg viewBox="5 2 14 20" preserveAspectRatio="xMaxYMin meet"><path d="${PDF_BOOKMARK_FLAG_PATH}"/></svg>`;
-        flag.firstChild.style.cssText = 'width:100%;height:100%;fill:currentColor';
-        this.doc.documentElement.append(flag);
-        this.flags.set(index, flag);
-        return flag;
+        const e=this.doc.createElement('div');e.className='motero-bookmark-indicator';e.dataset.pageIndex=String(index);e.setAttribute('aria-hidden','true');
+        e.style.cssText='position:fixed;pointer-events:none;z-index:100';
+        e.innerHTML=`<svg viewBox="${PDF_BOOKMARK_FLAG_VIEWBOX}" preserveAspectRatio="none"><path d="${PDF_BOOKMARK_FLAG_PATH}"/></svg>`;
+        e.firstChild.style.cssText='width:100%;height:100%;fill:currentColor';
+        this.doc.documentElement.append(e);this.flags.set(index,e);return e;
     }
-
     isOverview() {
-        return !!this.view._booxReader?.isOverview();
-    }
-
-    readingAnchor(index, bounds, spread) {
-        const size = PDF_BOOKMARK_FLAG_SIZE;
-        const safe = readerIndicatorPosition(bounds, this.view._options.indicatorInsets || {}, size);
-        if (!spread) return { ...safe, width: size, height: size };
-        const page = this.viewer.getPageView(index);
-        const rect = page?.div.getBoundingClientRect();
-        if (!rect || !page.viewport?.width) return;
-        const crop = this.view._pageFitting?.layout?.boxes?.[index];
-        const scale = rect.width / page.viewport.width;
-        const left = rect.left + (crop?.left ?? 0) * scale;
-        const right = rect.right - (crop?.right ?? 0) * scale;
-        if (right <= bounds.left || left >= bounds.right) return;
-        const gap = bounds.right - safe.left - size;
-        return { left: Math.max(bounds.left + 12, Math.min(bounds.right, right) - gap - size),
-            top: safe.top, width: size, height: size };
+        const fitting = this.view._pageFitting;
+        return fitting?.presentation === 'overview'
+            || (!fitting?.active || fitting.zooming) && !!this.view._booxReader?.isOverview();
     }
 
     anchor(index) {
-        const visible = this.visibleAnchors.get(index);
-        if (visible || this.bookmarked?.has(index) || this.isOverview() || this.view._pageFitting?.editor) return visible;
+        const anchor = this.visibleAnchors.get(index);
+        if (anchor || this.bookmarked?.has(index) || this.isOverview() || this.view._pageFitting?.editor) return anchor;
         const bounds = this.viewer.container.getBoundingClientRect();
-        return this.readingAnchor(index, bounds, !!this.viewer.spreadMode);
+        const page = this.pageFlag(index, null, bounds);
+        if (page) return this.fallbackAnchor(bounds, page);
+    }
+
+    fallbackAnchor(bounds, {frame, paper, clip, rect, topVisible}) {
+        if (topVisible) {
+            const top = Math.max(paper.top, clip.top);
+            const width = Math.min(rect?.width ?? BOOKMARK_FLAG_WIDTH, clip.right - clip.left,
+                (clip.bottom - top) * PDF_BOOKMARK_FLAG_ASPECT);
+            const inset = rect ? Math.max(0, paper.right - rect.left - rect.width) : 0;
+            const right = clip.right - Math.min(inset, Math.max(0, clip.right - clip.left - width));
+            return {
+                left: Math.max(clip.left, Math.min(rect?.left ?? right - width, right - width)),
+                top, width, height: width / PDF_BOOKMARK_FLAG_ASPECT
+            };
+        }
+        const rightInset = this.view._options.indicatorInsets?.right || 0;
+        const right = Math.min(this.viewer.spreadMode ? frame.right : bounds.right,
+            bounds.right - rightInset - 8);
+        return {
+            ...bookmarkFrameAnchor(bounds, {right}),
+            width: BOOKMARK_FLAG_WIDTH, height: PDF_BOOKMARK_READING_HEIGHT,
+        };
+    }
+
+    pageFlag(index, id, bounds) {
+        const page = this.viewer.getPageView(index);
+        if (!page?.div.isConnected || page.div.style.visibility === 'hidden') return;
+        const crop = this.view._pageFitting?.layout?.frames?.get(index);
+        const frame = (crop?.isConnected && crop.style.visibility !== 'hidden' ? crop : page.div).getBoundingClientRect();
+        const clip = {
+            left: Math.max(frame.left, bounds.left), right: Math.min(frame.right, bounds.right),
+            top: Math.max(frame.top, bounds.top), bottom: Math.min(frame.bottom, bounds.bottom)
+        };
+        if (clip.right <= clip.left || clip.bottom <= clip.top) return;
+        const nodes = [...page.div.querySelectorAll('[data-reader-bookmark]')];
+        const node = nodes.find(node => node.getAttribute('data-reader-bookmark') === id);
+        const rect = node?.getBoundingClientRect();
+        const visible = rect?.width > 0 && rect.height > 0 && rect.left >= clip.left - 1
+            && rect.right <= clip.right + 1 && rect.top >= clip.top - 1 && rect.bottom <= clip.bottom + 1;
+        const paper = page.div.getBoundingClientRect();
+        // Horizontal clipping can hide the corner even though the paper's top
+        // edge remains visible. Slide the ribbon along that edge in this case.
+        const topVisible = paper.top >= clip.top - 1 && paper.top < clip.bottom;
+        let geometry = rect;
+        if (!(rect?.width > 0) && page.viewport?.width && page.viewport.height) {
+            const [left, , right] = bookmarkFlagRect(page.viewport);
+            const scale = paper.width / page.viewport.width;
+            geometry = {left: paper.left + left * scale, width: (right - left) * scale};
+        }
+        return { frame, paper, clip, rect: geometry, topVisible, nodes, node, anchor: visible ? rect : null };
     }
 
     pageAtFlag(x,y) {
@@ -87,36 +116,43 @@ export class PDFViewportIndicators {
                 }
             }
         }
-        const bounds = v.container.getBoundingClientRect();
+        const visible = this.bookmarked.size && !view._pageFitting?.editor
+            ? v._getVisiblePages().views.map(page => page.id - 1) : [];
         const overview = this.isOverview();
-        const active = this.bookmarked.size && !view._pageFitting?.editor
-            ? overview ? v._getVisiblePages().views.map(page => page.id - 1)
-                : readingUnit(view._pageFitting?.centeredPageIndex() ?? v.currentPageNumber - 1, v.pagesCount, v.spreadMode)
-            : [];
+        const bounds = v.container.getBoundingClientRect();
+        const current = overview || !visible.length ? undefined
+            : view._pageFitting?.centeredPageIndex(visible) ?? v.currentPageNumber - 1;
+        const active = current == null ? visible : readingUnit(visible.includes(current) ? current : visible[0],
+            v.pagesCount, v.spreadMode);
         const positioned = new Map();
-        const shown = new Set();
+        const fallback = new Set();
         const suppressed = new Set();
-        for (const index of active) {
-            const annotation = this.bookmarked.get(index);
+        for (const i of visible) {
+            const annotation = this.bookmarked.get(i);
             if (!annotation) continue;
-            const page = v.getPageView(index);
-            const nodes = [...(page?.div.querySelectorAll('[data-reader-bookmark]') ?? [])];
-            for (const node of nodes) {
-                if (!overview || index === this.palettePage) suppressed.add(node);
+            const page = this.pageFlag(i, annotation.id, bounds);
+            if (!page) continue;
+            for (const node of page.nodes) {
+                if (node !== page.node || i === this.palettePage) suppressed.add(node);
             }
-            if (overview) {
-                const rect = nodes.find(node => node.getAttribute('data-reader-bookmark') === annotation.id)?.getBoundingClientRect();
-                if (rect?.width > 0) positioned.set(index, rect);
+            if (page.anchor) {
+                positioned.set(i, page.anchor);
                 continue;
             }
-            const anchor = this.readingAnchor(index, bounds, active.length > 1);
-            if (!anchor) continue;
-            positioned.set(index, anchor);
-            shown.add(index);
-            const flag = this.flags.get(index) || this.create(index);
+            if (page.node) suppressed.add(page.node);
+            if (!page.topVisible && (overview || view._pageFitting?.zooming || !active.includes(i))) continue;
+            const anchor = this.fallbackAnchor(bounds, page);
+            if ([...positioned.values()].some(other =>
+                anchor.left < other.left + other.width && other.left < anchor.left + anchor.width
+                && anchor.top < other.top + other.height && other.top < anchor.top + anchor.height)) continue;
+            positioned.set(i, anchor);
+            fallback.add(i);
+            const flag = this.flags.get(i) || this.create(i);
             flag.style.left = anchor.left + 'px';
             flag.style.top = anchor.top + 'px';
-            flag.style.visibility = index === this.palettePage ? 'hidden' : '';
+            flag.style.width = anchor.width + 'px';
+            flag.style.height = anchor.height + 'px';
+            flag.style.visibility = i === this.palettePage ? 'hidden' : '';
             const color = bookmarkColor(annotation);
             flag.style.color = color === '#000000' && view._themeColorScheme === 'dark' ? '#ddd' : color;
         }
@@ -126,7 +162,7 @@ export class PDFViewportIndicators {
         for (const node of suppressed) node.setAttribute('data-reader-bookmark-suppressed', '');
         this.suppressed = suppressed;
         this.visibleAnchors = positioned;
-        for (const [i, flag] of this.flags) if (!shown.has(i)) {
+        for (const [i, flag] of this.flags) if (!fallback.has(i)) {
             flag.remove();
             this.flags.delete(i);
         }

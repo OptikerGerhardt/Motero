@@ -77,7 +77,7 @@ const root = path.resolve(__dirname, '../build/android');
   }, flagSelector);
   assert.equal(flag.opacity, '1');
   assert.equal(flag.fill, 'rgb(0, 0, 0)');
-  assert.ok(Math.abs(flag.top - 32) < 1 && Math.abs(flag.right - 32) < 1, JSON.stringify(flag));
+  assert.ok(Math.abs(flag.top) < 1 && Math.abs(flag.right - 32) < 1, JSON.stringify(flag));
   await page.waitForFunction(()=>window.messages.some(x=>x.message?.event==='onHistoryChanged' && x.message.params.canUndo));
   await page.evaluate(()=>window.undoReaderAnnotation());
   assert.ok(await page.evaluate(id=>!window._view._view._annotations.some(a=>a.id===id),bookmark));

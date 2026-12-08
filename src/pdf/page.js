@@ -231,23 +231,22 @@ export default class Page {
 	}
 
 	_pushNote(items, annotation) {
-		let position = this._p2v(annotation.position);
-		let viewRect = position.rects[0];
-        const cornerBookmark = isReaderBookmark(annotation);
-        if (cornerBookmark && this._layer._options?.platform === 'android') {
-            viewRect = bookmarkFlagRect(this._originalPage.viewport);
-        }
+		const bookmark = isReaderBookmark(annotation);
+		const cornerBookmark = bookmark && this._layer._options?.platform === 'android';
+		const viewRect = cornerBookmark ? bookmarkFlagRect(this._originalPage.viewport)
+			: this._p2v(annotation.position).rects[0];
+		const color = cornerBookmark && this._layer._themeColorScheme === 'dark'
+			&& annotation.color === '#000000' ? '#ddd' : annotation.color;
 		items.push({
 			kind: 'noteIcon',
 			x: round(viewRect[0]),
 			y: round(viewRect[1]),
-			// Fit the icon into the annotation rect (22 pt)
-			scale: round((viewRect[2] - viewRect[0]) / NOTE_ICON_SIZE),
-			color: annotation.color,
-            bookmark: isReaderBookmark(annotation),
-            cornerBookmark: cornerBookmark && this._layer._options?.platform === 'android',
-            annotationID: annotation.id,
-            opacity: cornerBookmark && this._layer._options?.platform !== 'android' ? 0.7 : 1
+			scale: round((viewRect[2] - viewRect[0]) / (cornerBookmark ? 14 : NOTE_ICON_SIZE)),
+			color,
+			bookmark,
+			cornerBookmark,
+			annotationID: annotation.id,
+			opacity: bookmark && !cornerBookmark ? 0.7 : 1,
 		});
 	}
 
@@ -789,7 +788,7 @@ export default class Page {
             path.setAttribute('d', item.cornerBookmark ? PDF_BOOKMARK_FLAG_PATH : BOOKMARK_FLAG_PATH);
             path.setAttribute('fill', item.color);
             // Note coordinates use a 22-point box; the flag uses a 24-unit viewBox.
-            path.setAttribute('transform', `scale(${NOTE_ICON_SIZE / 24})`);
+            if (!item.cornerBookmark) path.setAttribute('transform', `scale(${NOTE_ICON_SIZE / 24})`);
             g.append(path);
             return g;
         }

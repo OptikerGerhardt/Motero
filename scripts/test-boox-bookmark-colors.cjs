@@ -108,7 +108,10 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
             const flag = frame.locator('.motero-bookmark-indicator[data-page-index="'+pageIndex+'"]');
             await flag.waitFor({state:'visible'});
             const box = await flag.boundingBox();
-            assert.ok(box && Math.abs(box.width - 34) < 1 && Math.abs(box.height - 34) < 1);
+            assert.ok(box && Math.abs(box.width - 44) < 1 && Math.abs(box.height - 44 * 20 / 14) < 1);
+            const viewportTop = await flag.evaluate(node => node.ownerDocument
+                .querySelector('#viewerContainer').getBoundingClientRect().top);
+            assert.ok(Math.abs((await flag.evaluate(node => node.getBoundingClientRect().top)) - viewportTop) < 1);
             const clip = {x:Math.ceil(box.x),y:Math.ceil(box.y),
                 width:Math.floor(box.width)-1,height:Math.floor(box.height)-1};
             async function pixels(first, second) {
@@ -151,6 +154,16 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
             }
         }
         await verifyOpaqueFlag();
+        const closed = await frame.locator('.motero-bookmark-indicator[data-page-index="'+pageIndex+'"]').boundingBox();
+        await touch('touchStart', [{x:closed.x+closed.width/2, y:closed.y+12}]);
+        await ribbon.waitFor({state:'visible'});
+        await touch('touchEnd');
+        const expanded = await ribbon.boundingBox();
+        assert.equal(expanded.width, closed.width);
+        assert.equal(expanded.x, closed.x);
+        assert.equal(expanded.y, closed.y);
+        await page.keyboard.press('Escape');
+        await ribbon.waitFor({state:'detached'});
         await page.evaluate(()=>window.setDeviceProfile({eReader:true}));
         await verifyOpaqueFlag();
         await page.evaluate(()=>window.setDeviceProfile({eReader:false}));
@@ -295,13 +308,13 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
                 const physical = page.querySelector('[data-reader-bookmark]');
                 return {width:flag.width, offset:frame.right-flag.left-flag.width, top:flag.top, pageTop:frame.top,
                     physical:!!physical && !physical.hasAttribute('data-reader-bookmark-suppressed'),
-                    scale:reader.viewer.currentScale, onPageEdge:flag.top > frame.top};
+                    scale:reader.viewer.currentScale, onPageEdge:Math.abs(flag.top - frame.top) < 1};
             });
         });
         assert.ok(overview.some(flag => flag.physical));
         assert.ok(overview.every(flag => flag.onPageEdge), JSON.stringify(overview));
         assert.ok(overview.every(flag => flag.width > 0 && flag.width <= 17.5 * flag.scale * 4 / 3 + 1), JSON.stringify(overview));
-        assert.ok(overview.every(flag => flag.offset >= -1 && flag.top > flag.pageTop));
+        assert.ok(overview.every(flag => flag.offset >= -1 && Math.abs(flag.top - flag.pageTop) < 1));
         assert.equal(new Set(overview.map(flag => Math.round(flag.top))).size, 1, 'five flags share a wrapped overview row');
         console.log('PASS five PDF overview flags follow their page corners and inherit the reading-scale ratio');
 

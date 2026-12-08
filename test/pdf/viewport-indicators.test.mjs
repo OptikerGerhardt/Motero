@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookmarkFlagRect } from '../../src/common/reader-bookmark.mjs';
 test('bookmark flag stays on the physical page corner under zoom and rotation',()=>{
- assert.deepEqual(bookmarkFlagRect({width:600,scale:1}),[554,16,584,46]);
- assert.deepEqual(bookmarkFlagRect({width:1200,scale:2}),[1108,32,1168,92]);
- assert.deepEqual(bookmarkFlagRect({width:800,scale:1}),[754,16,784,46]);
+ assert.deepEqual(bookmarkFlagRect({width:600,height:800,scale:1}),[566.5,0,584,25]);
+ assert.deepEqual(bookmarkFlagRect({width:1200,height:1600,scale:2}),[1133,0,1168,50]);
+ assert.deepEqual(bookmarkFlagRect({width:800,height:600,scale:1}),[766.5,0,784,25]);
 });
 
 test('viewport bookmark inset clears system bars and rounded screen corners even without chrome',async()=>{

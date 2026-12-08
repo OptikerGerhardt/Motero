@@ -62,7 +62,7 @@ const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript
    const viewport=v._pageFitting.viewer.container.getBoundingClientRect();
    return {actual:e.getBoundingClientRect().top, expected:viewport.top, right:viewport.right-e.getBoundingClientRect().right};
   });
-  assert.ok(Math.abs(flagSafe.actual-flagSafe.expected-40)<.5 && Math.abs(flagSafe.right-40)<.5,JSON.stringify(flagSafe));
+  assert.ok(Math.abs(flagSafe.actual-flagSafe.expected)<.5 && Math.abs(flagSafe.right-32)<.5,JSON.stringify(flagSafe));
 
   console.log('PASS cropped PDF frame keeps its shadow; centered page bookmark has a passive viewport flag');
 

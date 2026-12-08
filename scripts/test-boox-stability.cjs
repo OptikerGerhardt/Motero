@@ -114,15 +114,15 @@ const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javas
   await page.evaluate(()=>window._view._view._booxReader.addBookmark(8));
   let bookmark=await page.evaluate(async()=>{
    let v=window._view._view,p=v._pageFitting.viewer.getPageView(8),vp=p.pdfPage.getViewport({scale:1,rotation:p.viewport.rotation});
-   let note=v._annotations.find(a=>a.type==='note'),b=await v._pageFitting.boundsFor(8),rect=vp.convertToViewportRectangle(note.position.rects[0]);
-   return {position:note.position,right:b[2]*vp.width-Math.max(rect[0],rect[2]),top:Math.min(rect[1],rect[3])-b[1]*vp.height};
+   let note=v._annotations.find(a=>a.type==='note'), rect=vp.convertToViewportRectangle(note.position.rects[0]);
+   return {position:note.position,right:vp.width-Math.max(rect[0],rect[2]),top:Math.min(rect[1],rect[3])};
   });
-  assert.ok(Math.abs(bookmark.right-8)<.1&&Math.abs(bookmark.top-4)<.1,JSON.stringify(bookmark));
+  assert.ok(Math.abs(bookmark.right-16)<.1&&Math.abs(bookmark.top)<.1,JSON.stringify(bookmark));
   await fit('width','page',.08);await page.evaluate(()=>window._view._view._booxReader.addBookmark(8));
   assert.ok(await page.evaluate(()=>!window._view._view._annotations.some(a=>a.type==='note')));
   await page.evaluate(()=>window._view._view._booxReader.addBookmark(8));
   assert.deepEqual(await page.evaluate(()=>window._view._view._annotations.find(a=>a.type==='note').position),bookmark.position);
-  console.log('PASS bookmark uses raw content frame independent of selected fit and margins');
+  console.log('PASS bookmark uses the physical page edge independent of selected fit and margins');
   const protectedPosition=await page.evaluate(async()=>{
    let view=window._view._view,note=view._annotations.find(a=>a.type==='note');
    let position={pageIndex:8,rects:[[10,750,32,772]]};

@@ -1,9 +1,8 @@
-import { BOOKMARK_TAG, DEFAULT_BOOKMARK_COLOR, isReaderBookmark, bookmarkToggleOff, readerBookmarkCorner } from '../common/reader-bookmark.mjs';
+import { BOOKMARK_TAG, DEFAULT_BOOKMARK_COLOR, isReaderBookmark, bookmarkToggleOff, readerBookmarkCorner, bookmarkFlagRect } from '../common/reader-bookmark.mjs';
 import { PDFViewportIndicators } from './viewport-indicators.js';
 import { PDFReadingPositionCue } from './reading-position-cue.mjs';
 import { BookmarkColorPicker } from './bookmark-color-picker';
 import { showAnnotationPalette } from '../common/mobile-annotation-palette';
-import { PDF_NOTE_DIMENSIONS } from '../common/defines';
 import { getSortIndex } from './selection';
 import { readingUnit, unitFrame } from './reading-unit.mjs';
 
@@ -196,19 +195,11 @@ export class PDFBooxReader {
             if (view._destroyed) return;
             page.setPdfPage(pdfPage);
         }
-		let rotation = page.viewport.rotation;
-		// Always use the unpadded content frame, including when paper/manual fit is selected.
-		let bounds = await view._pageFitting.boundsFor(pageIndex);
-		if (view._destroyed || view._readOnly || page.viewport.rotation !== rotation) return;
-		if (selection && this.findBookmark(pageIndex)) return;
-		let viewport = page.pdfPage.getViewport({ scale: 1, rotation });
-		let size = Math.min(PDF_NOTE_DIMENSIONS, (bounds[2] - bounds[0]) * viewport.width,
-			(bounds[3] - bounds[1]) * viewport.height);
-		let right = Math.max(bounds[0] * viewport.width + size, bounds[2] * viewport.width - 8);
-		let top = Math.max(bounds[1] * viewport.height,
-			Math.min(bounds[1] * viewport.height + 4, bounds[3] * viewport.height - size));
-		let p0 = viewport.convertToPdfPoint(right - size, top);
-		let p1 = viewport.convertToPdfPoint(right, top + size);
+        if (selection && this.findBookmark(pageIndex)) return;
+        const viewport = page.pdfPage.getViewport({ scale: 1, rotation: page.viewport.rotation });
+        const [left, top, right, bottom] = bookmarkFlagRect(viewport);
+        const p0 = viewport.convertToPdfPoint(left, top);
+        const p1 = viewport.convertToPdfPoint(right, bottom);
 		let position = { pageIndex, rects: [[Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]),
 			Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1])]] };
         const requestedColor = selection?.color ?? view._options.bookmarkColor;

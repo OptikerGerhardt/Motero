@@ -57,8 +57,10 @@ export const DEFAULT_BOOKMARK_COLOR = '#ffd400';
 export const BOOKMARK_FLAG_WIDTH = 44;
 export const BOOKMARK_FLAG_HEIGHT = 34;
 export const EPUB_BOOKMARK_FLAG_HEIGHT = 38;
-export const PDF_BOOKMARK_FLAG_SIZE = 34;
-export const PDF_BOOKMARK_FLAG_PATH = 'M5 2h14v20l-7-4.5-7 4.5z';
+export const PDF_BOOKMARK_FLAG_VIEWBOX = '0 0 14 20';
+export const PDF_BOOKMARK_FLAG_PATH = 'M0 0h14v20l-7-4.5-7 4.5z';
+export const PDF_BOOKMARK_FLAG_ASPECT = 14 / 20;
+export const PDF_BOOKMARK_READING_HEIGHT = BOOKMARK_FLAG_WIDTH / PDF_BOOKMARK_FLAG_ASPECT;
 export const BOOKMARK_FLAG_PATH = 'M0 0h24v16l-12-4.4L0 16z';
 
 // Reading flags use the screen edge. A spread can also limit a flag to its page.
@@ -81,10 +83,9 @@ export function bookmarkFlagContains(anchor, x, y) {
 // Stable PDF-page corner in viewport coordinates, independent of saved note rects.
 export function bookmarkFlagRect(viewport) {
     const scale = viewport.scale || 1;
-    const size = 30 * scale;
-    const right = viewport.width - 16 * scale;
-    const top = 16 * scale;
-    return [right - size, top, right, top + size];
+    const right = viewport.width - Math.min(16 * scale, viewport.width / 4);
+    const width = Math.min(17.5 * scale, right, viewport.height * PDF_BOOKMARK_FLAG_ASPECT);
+    return [right - width, 0, right, width / PDF_BOOKMARK_FLAG_ASPECT];
 }
 
 // Reserved system-bar space remains safe even while chrome is hidden.
