@@ -98,13 +98,14 @@ class ReaderWebViewHandler @Inject constructor(
                                 SystemClock.uptimeMillis() < deadline &&
                                 org.zotero.android.ereader.DeviceProfileStore.state.value.fullRefreshAfterPageKey
                             ) {
-                                org.zotero.android.ereader.BooxFullRefresh.request()
+                                org.zotero.android.ereader.BooxFullRefresh.request(view)
                             }
                             acknowledge()
                         }
                     }
                 }
             })
+            view.postInvalidateOnAnimation()
         }
     }
 

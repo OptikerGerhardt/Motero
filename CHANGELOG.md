@@ -2,6 +2,8 @@
 
 ## Nächste Beta
 
+- Der BOOX-Vollrefresh nach Seitentastendruck verwendet das aktive Android-Fenster. Der Reader wartet bei PDFs auf die sichtbaren Seiten der aktuellen Leseeinheit. In den eReader-Einstellungen lässt sich der Vollrefresh direkt testen (#114).
+
 - PDF-Lesezeichen hängen an der Papieroberkante, solange sie sichtbar ist. Ist sie beim Lesen verdeckt, hängt das Ersatzfähnchen bündig am oberen Bildschirmrand und bleibt beim Öffnen der Farbpalette gleich breit (#53).
 - Die PDF-Dot-Bar zeigt höchstens einen Seitenpunkt pro Seite und ist bei kurzen Dokumenten schmaler.
 
