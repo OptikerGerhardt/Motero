@@ -5,6 +5,7 @@ import { bookmarkColor, bookmarkFrameAnchor, DEFAULT_BOOKMARK_COLOR, BOOKMARK_FL
 const HOLD_MS = 450;
 const SLOP = 8;
 const TRANSITION_MS = 180;
+const PALETTE_TOP_PADDING = 4;
 const COLORS = [...ANNOTATION_COLORS, ...EXTRA_INK_AND_TEXT_COLORS].map(([, color]) => color);
 const NAMES = {
     en: ['Yellow', 'Red', 'Green', 'Blue', 'Purple', 'Magenta', 'Orange', 'Gray', 'Black'],
@@ -97,7 +98,7 @@ export class BookmarkColorPicker {
         const anchor = reader.indicators.anchor(press.index) || bookmarkFrameAnchor(bounds);
         const { left, top } = anchor;
         const right = left + (anchor.width ?? BOOKMARK_FLAG_WIDTH);
-        const height = Math.min(COLORS.length * 34 + 20, bounds.bottom - top - Math.max(12, insets.bottom || 0));
+        const height = Math.min(COLORS.length * 34 + 20 + PALETTE_TOP_PADDING, bounds.bottom - top - Math.max(12, insets.bottom || 0));
         if (height < 66) return;
         const instant = !!view._options.deviceProfile?.eReader
             || win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -122,6 +123,7 @@ export class BookmarkColorPicker {
         flag.style.setProperty('--flag-collapsed-height', (anchor.height ?? BOOKMARK_FLAG_HEIGHT) + 'px');
         flag.style.setProperty('--flag-height', height + 'px');
         flag.style.setProperty('--flag-color', current);
+        flag.style.setProperty('--flag-palette-top-padding', PALETTE_TOP_PADDING + 'px');
         const swatches = doc.createElement('div');
         swatches.className = 'motero-bookmark-ribbon-colors';
         const labels = reader.de ? NAMES.de : NAMES.en;

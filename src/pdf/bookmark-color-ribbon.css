@@ -33,6 +33,7 @@
 .motero-bookmark-ribbon-colors {
     position: absolute;
     inset: 0 3px 4px;
+    padding-top: var(--flag-palette-top-padding);
     padding-bottom: 12px;
     display: flex;
     flex-direction: column;

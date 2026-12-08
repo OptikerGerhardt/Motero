@@ -56,6 +56,7 @@ export function bookmarkToggleOff(annotation, locale) {
 export const DEFAULT_BOOKMARK_COLOR = '#ffd400';
 export const BOOKMARK_FLAG_WIDTH = 44;
 export const BOOKMARK_FLAG_HEIGHT = 34;
+export const EPUB_BOOKMARK_FLAG_HEIGHT = 38;
 export const PDF_BOOKMARK_FLAG_SIZE = 34;
 export const PDF_BOOKMARK_FLAG_PATH = 'M5 2h14v20l-7-4.5-7 4.5z';
 export const BOOKMARK_FLAG_PATH = 'M0 0h24v16l-12-4.4L0 16z';

@@ -402,10 +402,14 @@ const root=path.resolve(__dirname,'../build/android');
     const v = window._view._view;
     const r = v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]').getBoundingClientRect();
     const iframe = v._iframe.getBoundingClientRect();
-    return {x:iframe.left+r.left+r.width/2,y:iframe.top+r.top+6};
+    return {x:iframe.left+r.left+r.width/2,y:iframe.top+r.top+6,height:r.height};
    });
+   assert.equal(bookmarkPoint.height, 38);
    const ribbon = page.frameLocator('#view iframe').locator('.motero-bookmark-ribbon');
    await hold(bookmarkPoint);
+   const topPadding = await ribbon.locator('.motero-bookmark-ribbon-colors').evaluate(colors =>
+    colors.firstElementChild.getBoundingClientRect().top - colors.getBoundingClientRect().top);
+   assert.equal(topPadding, 4);
    await ribbon.locator('button[data-color="#2ea8e5"]').tap();
    await page.waitForFunction(() => window._view._view._annotations[0]?.color === '#2ea8e5');
    await ribbon.waitFor({state:'detached'});

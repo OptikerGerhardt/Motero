@@ -1,5 +1,5 @@
 import { wordRange } from '../../mobile-word-range.mjs';
-import { isReaderBookmark, bookmarkFrameAnchor, BOOKMARK_FLAG_WIDTH, BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_PATH } from '../../../../common/reader-bookmark.mjs';
+import { isReaderBookmark, bookmarkFrameAnchor, BOOKMARK_FLAG_WIDTH, EPUB_BOOKMARK_FLAG_HEIGHT, BOOKMARK_FLAG_PATH } from '../../../../common/reader-bookmark.mjs';
 import React, {
 	memo,
 	useCallback,
@@ -525,7 +525,7 @@ const Note: React.FC<NoteProps> = (props) => {
         if (rect.bottom > 0 && rect.top < viewport.bottom && rect.right > 0 && rect.left < viewport.right) {
             const anchor = bookmarkFrameAnchor(viewport);
             x = win.scrollX + anchor.left + BOOKMARK_FLAG_WIDTH / 2 - staggerOffset;
-            y = win.scrollY + anchor.top + BOOKMARK_FLAG_HEIGHT / 2;
+            y = win.scrollY + anchor.top + EPUB_BOOKMARK_FLAG_HEIGHT / 2;
         }
     }
 	return (
@@ -970,7 +970,7 @@ type ResizerProps = {
 let CommentIcon = React.forwardRef<SVGSVGElement, CommentIconProps>((props, ref) => {
 	const bookmark = isReaderBookmark(props.annotation);
     const width = props.large ? (bookmark ? BOOKMARK_FLAG_WIDTH : 24) : 14;
-    const height = props.large ? (bookmark ? BOOKMARK_FLAG_HEIGHT : 24) : 14;
+    const height = props.large ? (bookmark ? EPUB_BOOKMARK_FLAG_HEIGHT : 24) : 14;
     let x = props.x - width / 2;
     let y = props.y - height / 2;
 	return <>

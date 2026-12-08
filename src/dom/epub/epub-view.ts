@@ -1,6 +1,6 @@
 import { BookmarkColorPicker } from '../../pdf/bookmark-color-picker.js';
 import { pageLineBalance } from './page-frame.mjs';
-import { BOOKMARK_TAG, DEFAULT_BOOKMARK_COLOR, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnchor, bookmarkToggleOff, isReaderBookmark, readerBookmarkCorner } from '../../common/reader-bookmark.mjs';
+import { BOOKMARK_TAG, DEFAULT_BOOKMARK_COLOR, EPUB_BOOKMARK_FLAG_HEIGHT, bookmarkColor, bookmarkFlagContains, bookmarkFrameAnchor, bookmarkToggleOff, isReaderBookmark, readerBookmarkCorner } from '../../common/reader-bookmark.mjs';
 import injectCSS from './stylesheets/inject.scss';
 import Path from "epubjs/src/utils/path";
 import {
@@ -311,7 +311,10 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
                             const flag = this._annotationShadowRoot?.querySelector(bookmarkFlagSelector(target));
                             return flag?.getBoundingClientRect();
                         }
-                        return bookmarkFrameAnchor({ top: 0, left: 0, right: win.innerWidth });
+                        return {
+                            ...bookmarkFrameAnchor({ top: 0, left: 0, right: win.innerWidth }),
+                            height: EPUB_BOOKMARK_FLAG_HEIGHT,
+                        };
                     },
                     setPalettePage: (target: number | string | null) => {
                         if (typeof target === 'string') {
