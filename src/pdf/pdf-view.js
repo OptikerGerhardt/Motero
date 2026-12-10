@@ -1,3 +1,4 @@
+import { refreshAnnotationPaletteTags } from '../common/mobile-annotation-palette';
 import { isLegacyReaderBookmark, readerBookmarkCorner } from '../common/reader-bookmark.mjs';
 import { readerResourceBudget } from '../common/reader-resource-budget.mjs';
 import { beginPaletteEdit, finishPaletteEdit } from '../common/annotation-edit-palette';
@@ -1752,6 +1753,7 @@ class PDFView {
 		let { created, updated, deleted } = affected;
 		this._annotations = annotations;
         this._booxReader?.scheduleIndicators();
+        refreshAnnotationPaletteTags(this._booxReader?.palette);
 		if (this._options.platform === 'android' && deleted.some(a => this._selectedAnnotationIDs.includes(a.id)
 				|| this.action?.annotation?.id === a.id)) {
 			this.resetAndroidInput();

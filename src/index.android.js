@@ -293,7 +293,10 @@ window.setReaderBookmarkColor = color => {
     if (window._view) window._view._options.bookmarkColor = color;
     if (window._view?._view) window._view._view._options.bookmarkColor = color;
 };
-window.setFloatingQuickTags = tags => {
+window.setFloatingQuickTags = (tags, selectedBackground) => {
+    if (/^#[0-9a-f]{6}$/i.test(selectedBackground || '')) {
+        document.documentElement.style.setProperty('--motero-quick-tag-selected', selectedBackground);
+    }
     const reader = window._view;
     if (!reader) return;
     reader._options.quickTags = tags;

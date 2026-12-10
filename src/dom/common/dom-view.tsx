@@ -1,3 +1,4 @@
+import { refreshAnnotationPaletteTags } from '../../common/mobile-annotation-palette';
 import { beginPaletteEdit, finishPaletteEdit } from '../../common/annotation-edit-palette';
 import { DOMDirectHighlight } from './direct-highlight';
 import { MobilePenInput, routeReadingPen } from '../../common/mobile-pen-input.mjs';
@@ -2392,6 +2393,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		// so it's possible to do rendering optimizations by skipping other annotations
 		this._annotations = annotations;
 		this._annotationsByID = new Map(annotations.map(a => [a.id, a]));
+		refreshAnnotationPaletteTags(this._directHighlight?.host.palette);
 		this._renderAnnotations();
 		this._repositionPopups();
 	}

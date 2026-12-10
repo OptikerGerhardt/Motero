@@ -2,6 +2,12 @@ import highlightIcon from '!!raw-loader!../../res/icons/16/annotate-highlight.sv
 import underlineIcon from '!!raw-loader!../../res/icons/16/annotate-underline.svg';
 import { ANNOTATION_COLORS } from './defines';
 
+const paletteTagUpdates = new WeakMap();
+
+export function refreshAnnotationPaletteTags(palette) {
+	paletteTagUpdates.get(palette)?.();
+}
+
 // Shared PDF/EPUB quick palette; geometry and persistence are supplied by the host.
 export function showAnnotationPalette(annotations) {
 		this.closePalette();
@@ -13,7 +19,7 @@ export function showAnnotationPalette(annotations) {
 		box.setAttribute('aria-label', this.de ? 'Markierung' : 'Annotation');
 		// Use the original Zotero theme tokens, including the outer Android host's dark scheme.
 		let theme = this.win.parent.getComputedStyle(this.win.parent.document.documentElement);
-		for (let name of ['--color-background', '--fill-primary', '--fill-quinary', '--color-border', '--accent-blue']) {
+		for (let name of ['--color-background', '--fill-primary', '--fill-tertiary', '--fill-quinary', '--color-border', '--accent-blue', '--motero-quick-tag-selected']) {
 			let value = theme.getPropertyValue(name); if (value) box.style.setProperty(name, value);
 		}
 		box.style.cssText += 'position:fixed;z-index:2147483647;isolation:isolate;mix-blend-mode:normal;pointer-events:auto;display:flex;flex-direction:column;padding:0;max-width:calc(100vw - 12px);background:var(--color-background,#fff);color:var(--fill-primary,#222);border-radius:6px;box-shadow:0 2px 10px #0002,0 0 0 1px var(--color-border,#ddd);box-sizing:border-box;';
@@ -51,6 +57,7 @@ export function showAnnotationPalette(annotations) {
 			const row = this.doc.createElement('div');
 			row.className = 'motero-palette-quick-tags';
 			row.style.cssText = colors.style.cssText + 'border-top:1px solid var(--color-border,#ddd);';
+			const tagButtons = [];
 			for (const tag of quickTags.slice(0, 9)) {
 				const button = this.doc.createElement('button');
 				button.type = 'button';
@@ -60,26 +67,30 @@ export function showAnnotationPalette(annotations) {
 				button.style.cssText = 'flex:1 0 34px;min-width:0;height:40px;padding:0;border:0;border-radius:8px;font:26px sans-serif;';
 				button.style.color = tag.color;
 				const hasTag = annotation => annotation.tags?.some(item => item.name === tag.name);
-				const setPressed = checked => {
-					button.setAttribute('aria-pressed', String(checked));
-					button.style.background = checked ? 'var(--fill-quinary,#0002)' : 'transparent';
-				};
-				setPressed(getEditable().every(hasTag));
+				tagButtons.push({ button, hasTag });
 				button.addEventListener('click', event => {
 					event.preventDefault();
 					event.stopPropagation();
 					const current = getEditable();
 					if (this.view._readOnly || !current.length) return;
-					const remove = current.every(hasTag);
-					this.view._onUpdateAnnotations(current.map(a => ({
+					const add = !current.every(hasTag);
+					this.view._onUpdateAnnotations(current.filter(a => Boolean(hasTag(a)) !== add).map(a => ({
 						id: a.id,
-						tags: remove ? a.tags.filter(item => item.name !== tag.name)
-							: hasTag(a) ? a.tags : [...(a.tags ?? []), tag],
+						tags: add ? [...(a.tags ?? []), tag] : a.tags.filter(item => item.name !== tag.name),
 					})));
-					setPressed(!remove);
 				});
 				row.append(button);
 			}
+			paletteTagUpdates.set(box, () => {
+				const current = getEditable();
+				for (const { button, hasTag } of tagButtons) {
+					const checked = current.length > 0 && current.every(hasTag);
+					button.setAttribute('aria-pressed', String(checked));
+					button.style.backgroundColor = checked
+						? 'var(--motero-quick-tag-selected,var(--fill-tertiary,#0004))' : 'transparent';
+				}
+			});
+			refreshAnnotationPaletteTags(box);
 			box.append(row);
 		}
 

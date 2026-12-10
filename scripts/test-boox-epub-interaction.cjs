@@ -242,6 +242,15 @@ const root=path.resolve(__dirname,'../build/android');
    await quickTag.tap();
    assert.equal(await quickTag.getAttribute('aria-pressed'),'false');
    await page.waitForFunction(()=>!window._view._view._annotations[0].tags.some(tag=>tag.name==='Review'));
+   await page.evaluate(() => {
+    const reader=window._view, annotation=reader._view._annotations[0];
+    reader.setAnnotations([{...annotation,tags:[{name:'Review',color:'#a28ae5'}]}]);
+   });
+   assert.equal(await quickTag.getAttribute('aria-pressed'),'true','an incoming annotation updates the open toolbar');
+   await quickTag.tap();
+   assert.equal(await quickTag.getAttribute('aria-pressed'),'false');
+   assert.equal(await quickTag.isVisible(),true,'the toolbar stays open after changing the tag');
+   await page.waitForFunction(()=>!window._view._view._annotations[0].tags.some(tag=>tag.name==='Review'));
    const original=await page.evaluate(()=>{const v=window._view._view,a=window._view._annotationManager._annotations[0];v._directHighlight.closePalette();return{id:a.id,position:JSON.stringify(a.position),text:a.text};});
    await hold(p);
    const endHandle=await page.evaluate(()=>{const v=window._view._view;const h=v._annotationShadowRoot.querySelectorAll('.resizer');if(h.length!==2)throw Error('Missing EPUB selection handles');const r=h[1].getBoundingClientRect(),f=v._iframe.getBoundingClientRect();if(parseFloat(getComputedStyle(h[1]).strokeWidth)<44)throw Error('Touch endpoint target is too narrow');return{x:f.left+r.left+r.width/2+18,y:f.top+r.top+r.height/2+14};});

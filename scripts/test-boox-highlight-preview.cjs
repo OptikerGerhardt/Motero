@@ -138,21 +138,50 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   assert.ok(loupeColors.resizing.includes('#a28ae5') && loupeColors.resizing.includes('#2ea8e5'));
   assert.ok(!loupeColors.resizing.includes('#5fb236'), 'the active range replaces its saved shape');
   console.log('PASS the PDF lens shows saved colors during creation and handle editing');
-  await open('/fixture.pdf', {quickTags:[{name:'Review',color:'#a28ae5'}], deviceProfile:{protectReaderEdges:true}});
+  const tags = [{name:'Review',color:'#a28ae5'}, {name:'Important',color:'#ff6666'}];
+  await open('/fixture.pdf', {quickTags:tags, deviceProfile:{protectReaderEdges:true}});
+  await page.evaluate(tags=>window.setFloatingQuickTags(tags,'#dce4f7'),tags);
   await touch('touchStart',[points[0]]);
   await page.waitForFunction(()=>window._view._view._directHighlight.gesture.active);
   await touch('touchMove',[{x:points[0].x+40,y:points[0].y}]);
   await page.waitForFunction(()=>window.testMessages.some(m=>m.message?.event==='onReaderEdgeState' && m.message.params.active));
   await touch('touchEnd',[]);
-  const quickTag = page.frameLocator('#view iframe').getByRole('button',{name:'Review',exact:true});
-  await quickTag.tap();
-  assert.equal(await quickTag.getAttribute('aria-pressed'),'true');
+  const palette = page.frameLocator('#view iframe').getByRole('toolbar',{name:'Annotation'});
+  const review = palette.getByRole('button',{name:'Review',exact:true});
+  const important = palette.getByRole('button',{name:'Important',exact:true});
+  await review.waitFor();
+  await palette.evaluate(node => { node.ownerDocument.defaultView.testPalette = node; });
+  assert.equal(await review.getAttribute('aria-pressed'),'false');
+  await review.tap();
+  assert.equal(await review.getAttribute('aria-pressed'),'true');
+  assert.equal(await review.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(220, 228, 247)');
+  await important.tap();
+  assert.equal(await review.getAttribute('aria-pressed'),'true');
+  assert.equal(await important.getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>window.testMessages.some(m=>m.message?.event==='onSaveAnnotations'
-   && m.message.params.annotations.some(a=>a.tags?.some(tag=>tag.name==='Review'))));
-  await quickTag.tap();
-  assert.equal(await quickTag.getAttribute('aria-pressed'),'false');
-  await page.waitForFunction(()=>!window._view._view._annotations[0].tags.some(tag=>tag.name==='Review'));
-  console.log('PASS PDF Quick Tags use the normal save bridge and range editing claims gesture protection');
+   && m.message.params.annotations.some(a=>a.tags?.some(tag=>tag.name==='Review')
+    && a.tags.some(tag=>tag.name==='Important'))));
+  await review.tap();
+  assert.equal(await review.getAttribute('aria-pressed'),'false');
+  assert.equal(await review.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert.equal(await important.getAttribute('aria-pressed'),'true');
+  assert.equal(await palette.evaluate(node => node === node.ownerDocument.defaultView.testPalette),true);
+  await palette.locator('button[data-color="#2ea8e5"]').tap();
+  await palette.waitFor({state:'detached'});
+  await page.waitForFunction(()=>window.testMessages.some(m=>m.message?.event==='onSaveAnnotations'
+   && m.message.params.annotations.some(a=>a.color==='#2ea8e5' && a.tags?.length===1
+    && a.tags[0].name==='Important')));
+  const outsidePalette = await page.evaluate(() => {
+   const view = window._view._view;
+   view._booxReader.showPalette(view._annotations);
+   const frame = view._iframe.getBoundingClientRect();
+   return {x:frame.left+frame.width/2,y:frame.bottom-30};
+  });
+  await review.tap();
+  await tap(outsidePalette);
+  await palette.waitFor({state:'detached'});
+  await page.waitForFunction(()=>window._view._view._annotations[0].tags.length===2);
+  console.log('PASS PDF Quick Tags stay in the same palette and retain combinations after color selection or an outside tap');
 
   await open('/fixture.pdf', {pageNavigation:'jumped'});
   await page.evaluate(()=>{window.turnPageWithHardwareButton(true,0,true).then(result=>window.pageKeyResult=result);});
