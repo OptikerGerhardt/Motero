@@ -2,6 +2,8 @@
 
 ## Nächste Beta
 
+- Aktive Quick Tags in der schwebenden Annotationsleiste haben dieselbe Hintergrundfarbe wie im Annotationsfenster. Mehrere Tags lassen sich nacheinander umschalten. Eine Farbwahl oder ein Tipp daneben schließt die Leiste.
+
 - Ein Stifttipp neben einem ausgewählten Highlight löst die Auswahl auch nach einer Bereichsänderung. Die EPUB-Fortschrittsanzeige am unteren Rand ignoriert im Pointer-Modus Stifttipps.
 
 - Der BOOX-Vollrefresh nach Seitentastendruck verwendet das aktive Android-Fenster. Der Reader wartet bei PDFs auf die sichtbaren Seiten der aktuellen Leseeinheit. In den eReader-Einstellungen lässt sich der Vollrefresh direkt testen (#114).

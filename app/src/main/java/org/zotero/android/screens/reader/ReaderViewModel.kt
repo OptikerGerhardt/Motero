@@ -3320,8 +3320,11 @@ class ReaderViewModel @Inject constructor(
         }.onFailure { Timber.w(it, "Could not load floating Quick Tags") }.getOrDefault(emptyList())
     }
 
-    fun syncFloatingQuickTags() {
-        if (!viewState.isReaderLoading) readerWebCallChainExecutor.setFloatingQuickTags(floatingQuickTags())
+    fun syncFloatingQuickTags(selectedColor: Int? = null) {
+        if (!viewState.isReaderLoading) {
+            val selectedBackground = selectedColor?.let { "#" + (it and 0xffffff).toString(16).padStart(6, '0') }
+            readerWebCallChainExecutor.setFloatingQuickTags(floatingQuickTags(), selectedBackground)
+        }
     }
 
     fun setReaderEdgeProtection(enabled: Boolean) {

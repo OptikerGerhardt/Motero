@@ -769,8 +769,10 @@ class ReaderWebCallChainExecutor @Inject constructor(
         }
     }
 
-    fun setFloatingQuickTags(tags: List<Map<String, String>>) {
-        readerWebViewHandler.evaluateJavascript("window.setFloatingQuickTags?.(${gson.toJson(tags)});") {}
+    fun setFloatingQuickTags(tags: List<Map<String, String>>, selectedBackground: String?) {
+        readerWebViewHandler.evaluateJavascript(
+            "window.setFloatingQuickTags?.(${gson.toJson(tags)}, ${gson.toJson(selectedBackground)});"
+        ) {}
     }
 
     fun setReaderEdgeProtection(enabled: Boolean) = readerWebViewHandler.setReaderEdgeProtection(enabled)
