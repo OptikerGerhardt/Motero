@@ -3140,7 +3140,7 @@ class ReaderViewModel @Inject constructor(
                     if (page != null && page in 0 until pageCount) {
                         add(org.zotero.android.screens.reader.data.EpubProgressMarker(
                             "chapter", node.id, node.title, page.toFloat() / divisor, null,
-                            rootId = root ?: node.id, depth = depth))
+                            rootId = root ?: node.id, depth = depth, pageIndex = page))
                     }
                     addOutline(node.children, depth + 1, root ?: node.id)
                 }
@@ -3149,7 +3149,7 @@ class ReaderViewModel @Inject constructor(
             for (note in annotations.values.filterIsInstance<PDFDocumentAnnotation>()) {
                 if (!note.isReaderBookmark() || note.page !in 0 until pageCount) continue
                 add(org.zotero.android.screens.reader.data.EpubProgressMarker(
-                    "bookmark", note.key, note.comment, note.page.toFloat() / divisor, note.displayColor))
+                    "bookmark", note.key, note.comment, note.page.toFloat() / divisor, note.displayColor, pageIndex = note.page))
             }
         }.sortedBy { it.fraction }
     }

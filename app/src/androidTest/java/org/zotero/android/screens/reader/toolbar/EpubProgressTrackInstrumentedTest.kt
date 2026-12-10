@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,11 +14,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.zotero.android.R
 import org.zotero.android.screens.reader.data.EpubProgressMarker
 
 @RunWith(AndroidJUnit4::class)
@@ -100,7 +103,7 @@ class EpubProgressTrackInstrumentedTest {
             }
         }
         val track = compose.onNodeWithTag("pdf-progress-track")
-        track.performTouchInput { click(Offset(width / 3f + 4.dp.toPx(), center.y)) }
+        track.performTouchInput { click(Offset(114.3.dp.toPx(), center.y)) }
         compose.runOnIdle { assertEquals(listOf(50), pages) }
         track.performTouchInput {
             down(Offset(width * .55f, center.y))
@@ -111,34 +114,46 @@ class EpubProgressTrackInstrumentedTest {
         track.performTouchInput { up() }
         compose.runOnIdle {
             assertEquals(2, pages.size)
-            assertTrue(pages.last() in 93..98)
+            assertEquals(77, pages.last())
         }
     }
 
     @Test
-    fun pdfTrackTapsNavigateToTheChapterOrBookmarkRatherThanTheNearestPage() {
-        val chapter = EpubProgressMarker("chapter", "section", "Section", .2f, null)
-        val bookmark = EpubProgressMarker("bookmark", "note", "Bookmark", .8f, "#ffd400")
+    fun pdfMarkersUseTheirPageDotsAndEdgeMenusKeepNavigationReachable() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val chapter = EpubProgressMarker("chapter", "section", "Section", .43f, null, pageIndex = 43)
+        val bookmark = EpubProgressMarker("bookmark", "note", "Bookmark", .43f, "#ffd400", pageIndex = 43)
+        val later = EpubProgressMarker("chapter", "later", "Later section", .9f, null, pageIndex = 90)
         val selected = mutableListOf<EpubProgressMarker?>()
+        val pages = mutableListOf<Int>()
         compose.setContent {
             MaterialTheme {
                 ReaderProgressTrack(
-                    content = ReaderTrackContent(50, 101, listOf(chapter, bookmark)),
+                    content = ReaderTrackContent(50, 101, listOf(chapter, bookmark, later)),
                     enabled = true,
                     modifier = Modifier.size(300.dp, 60.dp).testTag("pdf-markers"),
-                    onNavigatePage = { selected.add(null) },
+                    onNavigatePage = { pages.add(it) },
                     onNavigate = { _, marker -> selected.add(marker) },
                     pdf = true,
                 )
             }
         }
-        compose.onNodeWithTag("pdf-markers").performTouchInput {
-            val inset = 12.dp.toPx()
-            val trackWidth = width - 2 * inset
-            click(Offset(inset + trackWidth * (2f / 15f), center.y))
-            click(Offset(inset + trackWidth * (11f / 15f), center.y))
-        }
-        compose.runOnIdle { assertEquals(listOf(chapter, bookmark), selected) }
-    }
+        val track = compose.onNodeWithTag("pdf-markers")
+        // Two 48dp arrows leave 204dp for the 41 page dots (indices 37–77).
+        track.performTouchInput { click(Offset(78.6.dp.toPx(), center.y)) }
+        compose.onNodeWithText("Bookmark").performClick()
+        track.performTouchInput { click(Offset(78.6.dp.toPx(), center.y)) }
+        compose.onNodeWithText("Section").performClick()
+        compose.runOnIdle { assertEquals(listOf(bookmark, chapter), selected) }
 
+        compose.onNodeWithContentDescription(context.getString(R.string.reader_pdf_previous_pages)).performClick()
+        compose.onNodeWithText("${context.getString(R.string.page)} 37").performClick()
+        compose.runOnIdle { assertEquals(36, selected.last()?.pageIndex) }
+        compose.onNodeWithContentDescription(context.getString(R.string.reader_pdf_next_pages)).performClick()
+        compose.onNodeWithText("Later section").performClick()
+        compose.runOnIdle { assertEquals(later, selected.last()) }
+
+        track.performTouchInput { click(Offset(83.7.dp.toPx(), center.y)) }
+        compose.runOnIdle { assertEquals(listOf(44), pages) }
+    }
 }

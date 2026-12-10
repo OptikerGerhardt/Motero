@@ -15,7 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import org.zotero.android.R
@@ -26,7 +27,6 @@ import org.zotero.android.screens.reader.scrubber.ReaderPageIndicatorLabel
 import org.zotero.android.screens.reader.scrubber.ReaderPageScrubber
 import org.zotero.android.screens.reader.scrubber.ReaderScrubberViewModel
 import org.zotero.android.screens.reader.scrubber.ReaderScrubberViewState
-import kotlin.math.roundToInt
 
 /** A single bottom-anchored surface; mode changes never resize the PDF viewport. */
 @Composable
@@ -69,13 +69,18 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
                             val markers = remember(pageCount, state.outlineSnapshot, state.annotationsUpdatedCounter, state.sortedKeys) {
                                 viewModel.pdfTrackMarkers(pageCount)
                             }
-                            ReaderProgressTrack(ReaderTrackContent(index, pageCount, markers, pageProgress =
-                                stringResource(R.string.reader_pdf_page_of_count, index + 1, pageCount)),
-                                enabled = !tools && visible && !state.isReaderLoading,
-                                modifier = previewModifier.requiredWidth(previewWidth).height(60.dp),
-                                onNavigatePage = viewModel::navigatePdfTrackPage,
-                                onNavigate = { _, marker -> marker?.let(viewModel::navigatePdfTrackMarker) },
-                                fullyHidden = slide >= 1f, pdf = true)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                ReaderProgressTrack(ReaderTrackContent(index, pageCount, markers, pageProgress =
+                                    stringResource(R.string.reader_pdf_page_of_count, index + 1, pageCount)),
+                                    enabled = !tools && visible && !state.isReaderLoading,
+                                    modifier = previewModifier.requiredWidth(previewWidth).height(60.dp),
+                                    onNavigatePage = viewModel::navigatePdfTrackPage,
+                                    onNavigate = { _, marker ->
+                                        if (marker?.kind == "page") marker.pageIndex?.let(viewModel::navigatePdfTrackPage)
+                                        else marker?.let(viewModel::navigatePdfTrackMarker)
+                                    },
+                                    fullyHidden = slide >= 1f, pdf = true)
+                            }
                         } else {
                             ReaderPageScrubber(viewModel = scrubber, enabled = !tools && visible,
                                 modifier = previewModifier.width(previewWidth))
@@ -89,16 +94,6 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
         }
     }
 }
-
-internal val ReaderTrackPadding = 12.dp
-internal val ReaderTrackDotSpacing = 5.dp
-
-internal fun pdfTrackWidth(pageCount: Int, availableWidth: Dp): Dp =
-    minOf(availableWidth, maxOf(48.dp,
-        ReaderTrackPadding * 2 + ReaderTrackDotSpacing * (pageCount - 1).coerceAtLeast(0)))
-
-internal fun pdfTrackDotCount(pageCount: Int, innerWidth: Dp): Int =
-    minOf(pageCount, (innerWidth / ReaderTrackDotSpacing).roundToInt() + 1)
 
 @Composable
 internal fun readerDockTransition(target: androidx.compose.ui.unit.Dp, tools: Boolean): Pair<androidx.compose.ui.unit.Dp, Float> {
