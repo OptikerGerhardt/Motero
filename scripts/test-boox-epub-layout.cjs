@@ -255,8 +255,26 @@ const root=path.resolve(__dirname,'../build/android');
    await page.evaluate(hidden=>window.setReaderProgress({visible:true,hidden,text:'Location 10 (5%)',bottomInset:24}),hidden);
    assert.deepEqual(await snapshot(),layout,'progress visibility preserves the exact text frame and CFI');
   }
+  const pen = (type, x, y) => cdp.send('Input.dispatchMouseEvent', {
+   type, x, y, button:type === 'mouseMoved' ? 'none' : 'left',
+   pointerType:'pen', clickCount:type === 'mouseMoved' ? 0 : 1,
+   buttons:type === 'mouseReleased' ? 0 : 1, force:type === 'mouseReleased' ? 0 : .5,
+  });
+  const penTap = async (x,y) => {
+   await pen('mousePressed',x,y);
+   await pen('mouseReleased',x,y);
+  };
+  const progressCycles = () => page.evaluate(() => window.messages.filter(m =>
+    m.message?.event === 'onCycleEpubProgress').length);
+  for (const toolbarOpen of [false, true]) {
+   await page.evaluate(open => window.setAnnotationToolbarOpen(open), toolbarOpen);
+   await penTap(385,870);
+   assert.equal(await progressCycles(), 0, 'a pointer pen must leave the footer alone');
+   assert.deepEqual(await snapshot(),layout);
+  }
+  await page.evaluate(() => window.setAnnotationToolbarOpen(false));
   await tap({x:385,y:870});
-  assert.ok(await page.evaluate(()=>window.messages.some(m=>m.message?.event==='onCycleEpubProgress')),'rightmost footer tap cycles progress instead of turning the page');
+  await page.waitForFunction(()=>window.messages.filter(m=>m.message?.event==='onCycleEpubProgress').length===1);
   assert.deepEqual(await snapshot(),layout);
   // Force an overlap at the bottom to verify real browser hit testing, not just z-index values.
   await page.evaluate(()=>{const v=window._view._view,p=v._directHighlight.host.palette;p.style.top='auto';p.style.bottom='0px';p.style.left='0px';});
@@ -279,15 +297,6 @@ const root=path.resolve(__dirname,'../build/android');
    window.setReaderChromeVisible(false);
   });
   const grayPage = await page.evaluate(() => window._view._view.flow.startCFI.toString());
-  const pen = (type, x, y) => cdp.send('Input.dispatchMouseEvent', {
-   type, x, y, button:type === 'mouseMoved' ? 'none' : 'left',
-   pointerType:'pen', clickCount:type === 'mouseMoved' ? 0 : 1,
-   buttons:type === 'mouseReleased' ? 0 : 1, force:type === 'mouseReleased' ? 0 : .5,
-  });
-  const penTap = async (x,y) => {
-   await pen('mousePressed',x,y);
-   await pen('mouseReleased',x,y);
-  };
   await penTap(385,310);
   assert.equal(await page.evaluate(() => window._view._view.flow.startCFI.toString()),grayPage,'blue pointer does not turn a page');
   await page.evaluate(() => window.setAnnotationToolbarOpen(false));

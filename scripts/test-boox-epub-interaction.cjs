@@ -355,6 +355,16 @@ const root=path.resolve(__dirname,'../build/android');
    await page.waitForFunction(()=>!window._view._view._directHighlight.host.palette
     && !window._view.getSelectedAnnotationIDs().length);
    assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window._view._annotationManager._annotations))),beforeDismiss);
+   await page.evaluate(id=>window._view.selectAnnotations([id]), original.id);
+   await page.waitForFunction(()=>!!window._view._view._annotationShadowRoot.querySelector('.resizer'));
+   assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),false);
+   for(const type of ['mousePressed','mouseReleased']){
+    await cdp.send('Input.dispatchMouseEvent',{type,...blank,button:'left',pointerType:'pen',clickCount:1,
+     buttons:type==='mousePressed'?1:0,force:type==='mousePressed'?.5:0});
+   }
+   await page.waitForFunction(()=>!window._view.getSelectedAnnotationIDs().length
+    && !window._view._view._annotationShadowRoot.querySelector('.resizer'));
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window._view._annotationManager._annotations))),beforeDismiss);
    await page.evaluate(()=>window.setAnnotationToolbarOpen(false));
    await hold(selectedPoint);
    assert.equal(await page.evaluate(()=>!!window._view._view._directHighlight.host.palette),true);

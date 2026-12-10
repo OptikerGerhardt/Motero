@@ -1688,13 +1688,23 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._lastKeyboardFocusedAnnotationID = null;
 	};
 
+    protected _canDismissRangeWithPenTap(event: PointerEvent) {
+        if (!this._selectedAnnotationIDs.length || this._directHighlight?.isRangeHandle(event)) return false;
+        const hits = this._getAnnotationsAtPoint(event.clientX, event.clientY);
+        return !this._selectedAnnotationIDs.some(id => hits.includes(id))
+            && this._selectedAnnotationIDs.some(id => {
+                const type = this._annotationsByID.get(id)?.type;
+                return type === 'highlight' || type === 'underline';
+            });
+    }
+
     protected _handleBarrelTap(event: PointerEvent) {
         const annotation = this._getAnnotationsAtPoint(event.clientX, event.clientY)
             .map(id => this._annotationsByID.get(id))
             .find(annotation => annotation?.type === 'highlight' || annotation?.type === 'underline');
         if (!annotation) {
-            if (this._directHighlight?.host.palette) {
-                this._directHighlight.closePalette();
+            if (this._directHighlight?.host.palette || this._canDismissRangeWithPenTap(event)) {
+                this._directHighlight?.closePalette();
                 this._options.onSelectAnnotations([], event);
             }
             return;

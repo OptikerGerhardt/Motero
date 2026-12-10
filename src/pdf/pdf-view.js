@@ -4649,6 +4649,14 @@ class PDFView {
 		return annotation;
 	}
 
+    _canDismissRangeWithPenTap(event) {
+        const selected = this.getSelectedAnnotations().filter(a => a.type === 'highlight' || a.type === 'underline');
+        if (!selected.length || this._directHighlight?.isRangeHandle(event)) return false;
+        const position = this.pointerEventToPosition(event);
+        const hits = position ? this.getSelectableAnnotations(position) || [] : [];
+        return !selected.some(annotation => hits.some(hit => hit.id === annotation.id));
+    }
+
     _handleBarrelTap(event) {
         const reader = this._booxReader;
         const pageIndex = reader?.indicators.pageAtFlag(event.clientX, event.clientY);
@@ -4656,8 +4664,8 @@ class PDFView {
         const position = this.pointerEventToPosition(event);
         const annotation = position && this.getSelectableAnnotations(position)?.find(a => a.type === 'highlight' || a.type === 'underline');
         if (!annotation) {
-            if (reader?.palette) {
-                reader.closePalette();
+            if (reader?.palette || this._canDismissRangeWithPenTap(event)) {
+                reader?.closePalette();
                 this._onSelectAnnotations([], event);
             }
             return;

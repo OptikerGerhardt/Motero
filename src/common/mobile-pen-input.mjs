@@ -179,6 +179,9 @@ export class MobilePenInput {
     destroy() { this.reset(); for (const [target,name,fn] of this.listeners) target.removeEventListener(name,fn,true); this.listeners = []; this.style?.remove(); }
 }
 
+const penTapSlop = 8;
+const penMoved = (start, event) => Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > penTapSlop;
+
 /** Route passive and barrel-button contacts before document tap handlers. */
 export function routeReadingPen(view, event) {
     const options = view._options;
@@ -190,7 +193,12 @@ export function routeReadingPen(view, event) {
         // The normal PDF/EPUB outside-tap handler owns the whole contact
         // while a quick palette is open and the barrel button is released.
         if (!armed && (view._booxReader?.palette || view._directHighlight?.host?.palette)) return false;
-        view._readingPen = { id: event.pointerId, consumed: options.isReadingPen?.(), start: null, moved: false };
+        const consumed = options.isReadingPen?.();
+        // A passive pen tap can clear a selected range after its resize
+        // handles have closed the quick palette.
+        const dismissTap = consumed && !armed && event.isPrimary && event.button === 0
+            && view._canDismissRangeWithPenTap?.(event) ? event : null;
+        view._readingPen = { id: event.pointerId, consumed, dismissTap, start: null, moved: false };
     }
     const contact = view._readingPen;
     if (!contact || contact.id !== event.pointerId) return false;
@@ -201,12 +209,16 @@ export function routeReadingPen(view, event) {
     }
     if (event.type === 'pointerup') {
         if (contact.start && !gesture?.active && !contact.moved && event.timeStamp - contact.start.timeStamp < 350
-                && Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) <= 8) {
+                && !penMoved(contact.start, event)) {
             gesture?.reset();
             view._handleBarrelTap?.(event);
         }
         else if (contact.start) {
             gesture?.up(event);
+        }
+        else if (contact.dismissTap && event.timeStamp - contact.dismissTap.timeStamp < 350
+                && !penMoved(contact.dismissTap, event) && view._canDismissRangeWithPenTap?.(event)) {
+            options.onSelectAnnotations([], event);
         }
         view._readingPen = null;
     }
@@ -222,7 +234,7 @@ export function routeReadingPen(view, event) {
             gesture?.down(event, !contact.waitingOnHighlight, true);
         }
         else {
-            contact.moved ||= Math.hypot(event.clientX - contact.start.clientX, event.clientY - contact.start.clientY) > 8;
+            contact.moved ||= penMoved(contact.start, event);
             if (contact.waitingOnHighlight && contact.moved && !gesture?.active) {
                 contact.waitingOnHighlight = false;
                 gesture?.reset();
@@ -230,6 +242,9 @@ export function routeReadingPen(view, event) {
             }
             gesture?.move(event);
         }
+    }
+    if (event.type === 'pointermove' && contact.dismissTap && penMoved(contact.dismissTap, event)) {
+        contact.dismissTap = null;
     }
     return contact.consumed;
 }

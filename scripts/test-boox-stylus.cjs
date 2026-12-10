@@ -169,6 +169,47 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.length),countBeforeDismiss);
   console.log('PASS a pen tap outside dismisses the quick palette after barrel highlighting');
 
+  const resize = await page.evaluate(id => {
+    const reader = window._view, view = reader._view;
+    reader.selectAnnotations([id]);
+    const annotation = view.getSelectedAnnotations()[0];
+    const page = view._pageFitting.viewer.getPageView(annotation.position.pageIndex);
+    const [,,right,top] = annotation.position.rects.at(-1), bottom = annotation.position.rects.at(-1)[1];
+    const [x,y] = page.viewport.convertToViewportPoint(right, (top+bottom)/2);
+    const iframe = view._iframe.getBoundingClientRect(), rect = page.div.getBoundingClientRect();
+    window.setPenEraser(true, 'native', true);
+    return {x:iframe.left+rect.left+x,y:iframe.top+rect.top+y, text:annotation.text};
+  }, saved[0].id);
+  await pen('mousePressed',resize.x,resize.y);
+  assert.equal(await page.evaluate(()=>window._view._view.action?.type),'updateAnnotationRange');
+  const [shorterEnd] = await wordPoints([190]);
+  for (let step=1;step<=5;step++) {
+    await pen('mouseMoved',resize.x+(shorterEnd.x-resize.x)*step/5,resize.y+(shorterEnd.y-resize.y)*step/5);
+    await page.waitForTimeout(30);
+  }
+  await page.waitForFunction(text=>{
+    const action = window._view._view.action;
+    return action?.triggered && action.annotation.text!==text;
+  },resize.text);
+  await pen('mouseReleased',shorterEnd.x,shorterEnd.y,0);
+  await page.evaluate(()=>window.setPenEraser(false, 'native', false));
+  const edited = await page.evaluate(id=>window._view._annotationManager._annotations.find(a=>a.id===id), saved[0].id);
+  assert.notEqual(edited.text,resize.text);
+  assert.deepEqual(await page.evaluate(()=>window._view.getSelectedAnnotationIDs()),[edited.id]);
+  assert.equal(await page.evaluate(()=>!!window._view._view._booxReader.palette),false);
+  for (const held of [false,true]) {
+    await page.evaluate(({id,held})=>{
+      window._view.selectAnnotations([id]);
+      window.setPenEraser(held, 'native', held);
+    },{id:edited.id,held});
+    await pen('mousePressed',blank.x,blank.y);
+    await pen('mouseReleased',blank.x,blank.y,0);
+    await page.waitForFunction(()=>window._view.getSelectedAnnotationIDs().length===0);
+    assert.deepEqual(await page.evaluate(id=>window._view._annotationManager._annotations.find(a=>a.id===id),edited.id),edited);
+  }
+  await page.evaluate(()=>window.setPenEraser(false, 'native', false));
+  console.log('PASS a pen tap outside clears a PDF highlight after a barrel-button resize');
+
   await page.evaluate(() => {
     window._view._view._booxReader.closePalette();
     window.setReaderChromeVisible(false);

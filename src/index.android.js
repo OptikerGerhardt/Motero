@@ -239,7 +239,7 @@ window.createView = (encodedOptions) => {
         created._view.initializedPromise.then(() => {
             if (window._view !== created || created._view._disposed) return;
             window._readingProgress = new ReadingProgress(created._view._iframeDocument,
-                () => postMessage('onCycleEpubProgress'));
+                () => postMessage('onCycleEpubProgress'), () => created._view._options.isPointerPen());
             window.setReaderProgress(created._options.readingProgress || {visible:false});
         });
     }
