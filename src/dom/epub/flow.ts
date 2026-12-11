@@ -645,6 +645,7 @@ export class ScrolledFlow extends AbstractFlow {
 const PAGE_TURN_SWIPE_LENGTH_PX = 100;
 const PAGE_TURN_TAP_MARGIN_FRACTION = 0.12;
 const EPSILON_PX = 10;
+const COLUMN_ROUNDING_PX = 0.5;
 // Viewport width at/below which _paginated.scss reduces --block-margin
 const BLOCK_MARGIN_BREAKPOINT_PX = 800;
 
@@ -705,15 +706,20 @@ export class PaginatedFlow extends AbstractFlow {
 	}
 
 	private get _spreadWidth(): number {
-		return this._sectionsContainer.offsetWidth
+		// offsetWidth rounds to an integer, shifting each successive column
+		// when the configured margins leave a fractional content width. The
+		// computed size also avoids loss of precision far from the origin.
+		const style = getComputedStyle(this._sectionsContainer);
+		return parseFloat(style.width)
 			// NaN (fixed-layout, non-columnar book) -> 0
-			+ (parseFloat(getComputedStyle(this._sectionsContainer).columnGap) || 0);
+			+ (parseFloat(style.columnGap) || 0);
 	}
 
 	private get _spreadHeight(): number {
-		return this._sectionsContainer.offsetHeight
+		const style = getComputedStyle(this._sectionsContainer);
+		return parseFloat(style.height)
 			// NaN (fixed-layout, non-columnar book) -> 0
-			+ (parseFloat(getComputedStyle(this._sectionsContainer).columnGap) || 0);
+			+ (parseFloat(style.columnGap) || 0);
 	}
 
 	private _setOffset(left: number, top: number) {
@@ -725,18 +731,23 @@ export class PaginatedFlow extends AbstractFlow {
 	}
 
 	private _setOffsetToEndOfSection() {
+		const offset = this._lastSpreadOffset();
 		if (this._isVertical) {
-			this._setOffset(
-				0,
-				Math.max(0, this._sectionsContainer.scrollHeight - this._sectionsContainer.offsetHeight)
-			);
+			this._setOffset(0, offset);
 		}
 		else {
-			this._setOffset(
-				Math.max(0, this._sectionsContainer.scrollWidth - this._sectionsContainer.offsetWidth),
-				0
-			);
+			this._setOffset(offset, 0);
 		}
+	}
+
+	private _lastSpreadOffset(): number {
+		const container = this._sectionsContainer;
+		const overflow = this._isVertical ? container.scrollHeight - container.offsetHeight
+			: container.scrollWidth - container.offsetWidth;
+		const stride = this._isVertical ? this._spreadHeight : this._spreadWidth;
+		// Scroll metrics are rounded even though the columns are positioned
+		// fractionally. Snap to the last column's origin.
+		return Math.max(0, Math.round(overflow / Math.max(1, stride))) * stride;
 	}
 
     *measureScreenPages(targets: ScreenPageTarget[]): Generator<void, ScreenPageLayout> {
@@ -772,7 +783,7 @@ export class PaginatedFlow extends AbstractFlow {
                 for (const { id, range } of grouped.get(index) ?? []) {
                     const rect = getVisibleRect(range.toRange());
                     const offset = vertical ? rect.top - frame.top : rect.left - frame.left;
-                    const page = Math.min(pages - 1, Math.max(0, Math.floor(offset / stride)));
+                    const page = Math.min(pages - 1, Math.max(0, Math.floor((offset + COLUMN_ROUNDING_PX) / stride)));
                     markers.set(id, count + page);
                 }
                 count += pages;
@@ -869,12 +880,12 @@ export class PaginatedFlow extends AbstractFlow {
 		if (this._isVertical) {
 			this._setOffset(
 				0,
-				Math.max(0, Math.floor(internalY / this._spreadHeight)) * this._spreadHeight
+				Math.max(0, Math.floor((internalY + COLUMN_ROUNDING_PX) / this._spreadHeight)) * this._spreadHeight
 			);
 		}
 		else {
 			this._setOffset(
-				Math.max(0, Math.floor(internalX / this._spreadWidth)) * this._spreadWidth,
+				Math.max(0, Math.floor((internalX + COLUMN_ROUNDING_PX) / this._spreadWidth)) * this._spreadWidth,
 				0
 			);
 		}
@@ -895,9 +906,7 @@ export class PaginatedFlow extends AbstractFlow {
 		if (this.canNavigateToNextSection()) {
 			return true;
 		}
-		return this._isVertical
-			? this._offsetTop < this._sectionsContainer.scrollHeight - this._sectionsContainer.offsetHeight
-			: this._offsetLeft < this._sectionsContainer.scrollWidth - this._sectionsContainer.offsetWidth;
+		return !this.atEndOfSection();
 	}
 
 	atStartOfSection(): boolean {
@@ -905,9 +914,8 @@ export class PaginatedFlow extends AbstractFlow {
 	}
 
 	atEndOfSection(): boolean {
-		return this._isVertical
-			? this._offsetTop > this._sectionsContainer.scrollHeight - this._sectionsContainer.offsetHeight - this._spreadHeight
-			: this._offsetLeft > this._sectionsContainer.scrollWidth - this._sectionsContainer.offsetWidth - this._spreadWidth;
+		const offset = this._isVertical ? this._offsetTop : this._offsetLeft;
+		return offset >= this._lastSpreadOffset() - COLUMN_ROUNDING_PX;
 	}
 
 	canNavigateToPreviousSection(): boolean {
@@ -1258,7 +1266,7 @@ export class PaginatedFlow extends AbstractFlow {
 			charRange.setEnd(node, Math.min(offset + 1, length));
 			let rect = charRange.getBoundingClientRect();
 			let internal = this._isVertical ? rect.top - containerRect.top : rect.left - containerRect.left;
-			return Math.floor(internal / spread);
+			return Math.floor((internal + COLUMN_ROUNDING_PX) / spread);
 		};
 		let lo = 0;
 		let hi = length;

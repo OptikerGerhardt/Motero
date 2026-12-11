@@ -560,6 +560,51 @@ const root=path.resolve(__dirname,'../build/android');
    assert.deepEqual(margins,['7vh','2vh',beforeMargins]);
    console.log('PASS ' + mode + ' EPUB screen-page jump, margins, and exact return from local and cross-section references');
   }
+  await page.setViewportSize({width: 390, height: 700});
+  await open('paginated');
+  await page.evaluate(() => {
+    const view = window._view._view;
+    const body = view.renderers[0].body;
+    // At 8% margins 390px leaves a fractional column width. On a
+    // late page an integer stride shifts real text across the margin.
+    for (let i = 0; i < 180; i++) {
+      const paragraph = body.ownerDocument.createElement('p');
+      paragraph.dataset.marginFixture = '';
+      paragraph.textContent = 'Ordinary text for testing the horizontal bounds of paginated reading. '.repeat(11);
+      body.append(paragraph);
+    }
+    const text = body.lastElementChild.firstChild;
+    const range = body.ownerDocument.createRange();
+    range.setStart(text, 50);
+    range.setEnd(text, 60);
+    view.flow.scrollIntoView(range);
+  });
+  const actualMargins = () => page.evaluate(() => {
+    const view = window._view._view;
+    const viewport = view._iframeWindow;
+    const rects = [...view.renderers[0].body.querySelectorAll('[data-margin-fixture]')]
+      .flatMap(p => [...p.getClientRects()])
+      .filter(rect => rect.left < viewport.innerWidth && rect.right > 0 && rect.height > 0);
+    const range = view.flow.startRange?.cloneRange();
+    range?.collapse(true);
+    return {
+      left: Math.min(...rects.map(rect => rect.left)),
+      right: viewport.innerWidth - Math.max(...rects.map(rect => rect.right)),
+      expected: viewport.innerWidth * .08,
+      count: rects.length,
+      anchored: !!range?.startContainer.parentElement?.closest('[data-margin-fixture]'),
+    };
+  });
+  for (const viewport of [{width: 390, height: 700}, {width: 914, height: 390}, {width: 390, height: 700}]) {
+    await page.setViewportSize(viewport);
+    await page.waitForFunction(width => window._view._view._iframeWindow.innerWidth === width, viewport.width);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const margins = await actualMargins();
+    assert.ok(margins.count > 0 && margins.anchored, JSON.stringify(margins));
+    assert.ok(Math.abs(margins.left - margins.expected) < 1 && Math.abs(margins.right - margins.expected) < 1,
+      'rendered text must keep both configured margins late in a chapter: ' + JSON.stringify(margins));
+  }
+  console.log('PASS fractional EPUB column widths stay centered late in a chapter across rotation');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
