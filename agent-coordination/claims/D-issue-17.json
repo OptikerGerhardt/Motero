@@ -1,1 +1,10 @@
-{"protocol":1,"worker":3,"token":"w3-d17-20261130T2301Z-review","acquiredAt":"2026-11-30T23:01:00Z","expiresAt":"2026-11-30T23:26:00Z","action":"independent review and integration OCR suffix fix","target":"D#17 / PR33","state":"released"}
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "codex-interactive-d84cf54d3fd14270baeb84b0e6c4fd14",
+  "acquiredAt": "2026-12-11T15:24:19.606558+00:00",
+  "expiresAt": "2026-12-11T15:36:19.606558+00:00",
+  "action": "interactive Codex verification and review branch update",
+  "target": "Port Motero Reader 346 crop regressions to Desktop",
+  "state": "active"
+}
