@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "codex-interactive-6c64b1f638114cffa435adcebf2c6753",
+  "acquiredAt": "2026-12-11T15:24:35.125756+00:00",
+  "expiresAt": "2026-12-11T15:36:35.125756+00:00",
+  "action": "interactive Codex verification and review branch update",
+  "target": "Observe the Reader pin of published Motero builds",
+  "state": "active"
+}
