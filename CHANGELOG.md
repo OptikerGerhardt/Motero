@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.1.11-beta.347 — Motero Beta
+
+- EPUBs behalten ihre seitlichen Ränder auch auf späten Seiten langer Kapitel. Die Paginierung verwendet die tatsächliche Spaltenbreite, auch nach dem Drehen des Geräts (#119).
+- Gespeicherte und neu gesetzte PDF-Lesezeichen erscheinen in ihrer Farbe am Punkt der richtigen Seite in der Dot-Leiste (#120).
+- PDF-Suchtreffer springen direkt zur gewählten Stelle, auch im zugeschnittenen Einzelseitenmodus. Derselbe Treffer lässt sich erneut aufrufen.
+- Web-Snapshots und der PDF-Lesemodus halten die Lesestelle beim Ändern der Ansichtsgröße oder beim Zoomen.
+- Das Original-PDF lässt sich aus den Reader-Einstellungen teilen. Die Anmeldeschaltflächen bleiben bei niedriger Bildschirmhöhe erreichbar.
+
 ## 1.1.11-beta.346 — Motero Beta
 
 - Aktive Quick Tags in der schwebenden Annotationsleiste haben dieselbe Hintergrundfarbe wie im Annotationsfenster. Mehrere Tags lassen sich nacheinander umschalten. Eine Farbwahl oder ein Tipp daneben schließt die Leiste.

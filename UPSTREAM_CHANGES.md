@@ -43,3 +43,10 @@ Reviewed November 11, 2026. Native preview batching and the narrower WebView upd
 - Scrubber throttling and completion of pending WebView callbacks on renderer loss. [Zotero Android c27fe0ad](https://github.com/zotero/zotero-android/commit/c27fe0ad5eebb2fa7d0513b628df297b99a8aae8)
 - Theme-change repaint and preview invalidation adapted to Motero’s existing cache generation. [Zotero Android fd3c884e](https://github.com/zotero/zotero-android/commit/fd3c884e7b413ba890982f5783eb2deb9d69f148) · [Zotero Reader 5581a8da](https://github.com/zotero/reader/commit/5581a8daa72013ae7424d41688dfbab5100b47ec)
 - Parent-path fix for tablet collections and selective download efficiency improvements. [Zotero Android PR #322](https://github.com/zotero/zotero-android/pull/322) · [PR #355](https://github.com/zotero/zotero-android/pull/355)
+
+## Beta 347 · Android Reader follow-up
+
+- Direct PDF search result selection follows [Zotero Android 7fa15c60](https://github.com/zotero/zotero-android/commit/7fa15c60). Motero selects the indexed match in its active search session and uses its existing cropped-page navigation.
+- Snapshot and PDF Reading Mode keep the visible block anchored on resize and zoom, adapted from [Zotero Reader 60495556](https://github.com/zotero/reader/commit/60495556).
+- The onboarding illustration fits the remaining height, based on [Zotero Android 2a9f30f0](https://github.com/zotero/zotero-android/commit/2a9f30f0).
+- The PDF Reader exposes original-file sharing through Motero’s existing FileProvider path, based on [Zotero Android 5b1127f2](https://github.com/zotero/zotero-android/commit/5b1127f2).
