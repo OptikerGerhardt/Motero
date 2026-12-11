@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "codex-interactive-7ceea5bd8f2c46b99921e8ec2e3992df",
+  "acquiredAt": "2026-12-11T15:23:48.582238+00:00",
+  "expiresAt": "2026-12-11T15:35:48.582238+00:00",
+  "action": "interactive Codex verification and review branch update",
+  "target": "D#10 / PR #26 outline export",
+  "state": "active"
+}
