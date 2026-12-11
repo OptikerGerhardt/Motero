@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import org.zotero.android.R
 import org.zotero.android.uicomponents.Drawables
 import org.zotero.android.uicomponents.Strings
 import org.zotero.android.uicomponents.foundation.safeStringResource
@@ -24,7 +23,6 @@ import org.zotero.android.uicomponents.foundation.safeStringResource
 internal fun ReaderSettingsTopBar(
     onDone: () -> Unit,
     onSave: () -> Unit,
-    onShareOriginalPdf: (() -> Unit)?,
 ) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
@@ -48,14 +46,6 @@ internal fun ReaderSettingsTopBar(
             }
         },
         actions = {
-            if (onShareOriginalPdf != null) {
-                IconButton(onClick = onShareOriginalPdf) {
-                    Icon(
-                        painter = painterResource(Drawables.share_24),
-                        contentDescription = stringResource(R.string.reader_share_original_pdf),
-                    )
-                }
-            }
             FilledTonalButton(
                 onClick = onSave,
                 shapes = ButtonDefaults.shapes(),

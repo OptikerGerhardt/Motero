@@ -50,3 +50,7 @@ Reviewed November 11, 2026. Native preview batching and the narrower WebView upd
 - Snapshot and PDF Reading Mode keep the visible block anchored on resize and zoom, adapted from [Zotero Reader 60495556](https://github.com/zotero/reader/commit/60495556).
 - The onboarding illustration fits the remaining height, based on [Zotero Android 2a9f30f0](https://github.com/zotero/zotero-android/commit/2a9f30f0).
 - The PDF Reader exposes original-file sharing through Motero’s existing FileProvider path, based on [Zotero Android 5b1127f2](https://github.com/zotero/zotero-android/commit/5b1127f2).
+
+## Attachment export
+
+- The attachment menu exports an annotated PDF through the writer in the pinned PDF worker. The isolated WebView reads the selected PDF and saved annotations. It returns one chunk at a time to a separate file for the existing Android chooser. The Reader settings share action was removed. [Zotero Android 5b1127f2](https://github.com/zotero/zotero-android/commit/5b1127f2)
