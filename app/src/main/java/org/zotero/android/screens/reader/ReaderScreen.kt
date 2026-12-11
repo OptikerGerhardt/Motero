@@ -43,8 +43,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import org.zotero.android.R
+import org.zotero.android.androidx.content.longToast
 import org.zotero.android.architecture.ui.CustomLayoutSize
 import org.zotero.android.architecture.ui.ObserveLifecycleEvent
+import org.zotero.android.helpers.shareDocument
 import org.zotero.android.screens.reader.annotation.ReaderAnnotationNavigationView
 import org.zotero.android.screens.reader.annotationmore.ReaderAnnotationMoreNavigationView
 import org.zotero.android.screens.reader.colorpicker.ReaderColorPickerView
@@ -155,6 +157,15 @@ internal fun ReaderScreen(
             when (val consumedEffect = viewEffect?.consume()) {
                 is ReaderViewEffect.NavigateBack -> {
                     onBack()
+                }
+
+                is ReaderViewEffect.ShareOriginalPdf -> {
+                    try {
+                        shareDocument(activity, consumedEffect.file, "application/pdf")
+                    } catch (error: Exception) {
+                        Timber.w(error, "Could not share the original PDF")
+                        activity.longToast(activity.getString(R.string.boox_share_document_failed))
+                    }
                 }
 
                 is ReaderViewEffect.DisableForceScreenOn -> {

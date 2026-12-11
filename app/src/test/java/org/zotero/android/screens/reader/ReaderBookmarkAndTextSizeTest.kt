@@ -2,6 +2,7 @@ package org.zotero.android.screens.reader
 
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import org.zotero.android.database.objects.AnnotationType
@@ -10,6 +11,7 @@ import org.zotero.android.screens.reader.data.BOOKMARK_TAG
 import org.zotero.android.sync.Tag
 import org.zotero.android.screens.reader.data.bookmarkDetails
 import org.zotero.android.screens.reader.data.isReaderBookmark
+import org.zotero.android.screens.reader.data.pdfBookmarkMarker
 import org.zotero.android.screens.reader.settings.data.ReaderSettings
 import java.util.Date
 
@@ -43,6 +45,32 @@ class ReaderBookmarkAndTextSizeTest {
         assertFalse(annotation("Own highlight", "#2ea8e5",
             type = AnnotationType.highlight, tags = listOf(Tag(BOOKMARK_TAG, ""))).isReaderBookmark())
         assertEquals("Own text", annotation("Own text", tags = listOf(Tag(BOOKMARK_TAG, ""))).bookmarkDetails())
+    }
+
+    @Test fun `a saved PDF bookmark uses its position and not its printed page label`() {
+        val saved = annotation("Lesezeichen · Kapitel", color = "2ea8e5")
+        saved.position.addProperty("pageIndex", 8)
+
+        val marker = requireNotNull(saved.pdfBookmarkMarker(9))
+        assertEquals(saved.key, marker.id)
+        assertEquals("bookmark", marker.kind)
+        assertEquals("Kapitel", marker.title)
+        assertEquals("#2ea8e5", marker.color)
+        assertEquals(8, marker.pageIndex)
+        assertEquals(1f, marker.fraction, 0f)
+
+        saved.position.addProperty("pageIndex", 0)
+        assertEquals(0, saved.pdfBookmarkMarker(1)?.pageIndex)
+        assertNull(saved.copy(comment = "Ordinary note").pdfBookmarkMarker(1))
+    }
+
+    @Test fun `malformed or out of range positions do not produce PDF markers`() {
+        val saved = annotation("", tags = listOf(Tag(BOOKMARK_TAG, "")))
+        assertNull(saved.pdfBookmarkMarker(9))
+        for (page in listOf(JsonPrimitive(-1), JsonPrimitive(9), JsonPrimitive(1.5), JsonPrimitive("foo"), JsonObject())) {
+            saved.position.add("pageIndex", page)
+            assertNull(saved.pdfBookmarkMarker(9))
+        }
     }
 
     @Test fun `bookmark color remains global with a yellow default`() {

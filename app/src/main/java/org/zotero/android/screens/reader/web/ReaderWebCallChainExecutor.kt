@@ -447,7 +447,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
 
     suspend fun selectSearchResult(index: Int) {
         return suspendCancellableCoroutine { cont ->
-            readerWebViewHandler.evaluateJavascript("javascript:window._view.find({ index: ${index} });") {
+            readerWebViewHandler.evaluateJavascript("window.selectSearchResult($index);") {
                 cont.resume(Unit)
             }
         }
