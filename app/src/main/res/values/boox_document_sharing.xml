@@ -1,4 +1,5 @@
 <resources>
     <string name="boox_share_document">Share Document</string>
+    <string name="reader_share_original_pdf">Share original PDF</string>
     <string name="boox_share_document_failed">The document could not be shared. Download it and try again.</string>
 </resources>

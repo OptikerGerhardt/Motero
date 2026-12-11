@@ -86,6 +86,7 @@ import org.zotero.android.screens.reader.data.ReaderAnnotation
 import org.zotero.android.screens.reader.data.ReaderAnnotationTool
 import org.zotero.android.screens.reader.data.ReaderAnnotationsFilter
 import org.zotero.android.screens.reader.data.isReaderBookmark
+import org.zotero.android.screens.reader.data.pdfBookmarkMarker
 import org.zotero.android.screens.reader.data.ReaderArgs
 import org.zotero.android.screens.reader.data.ReaderDocumentData
 import org.zotero.android.screens.reader.data.ReaderFileType
@@ -3125,6 +3126,12 @@ class ReaderViewModel @Inject constructor(
         return updateAppearanceAccordingToSettings(isSettingsUpdate = true, applyFit = applyFit)
     }
 
+    fun shareOriginalPdf() {
+        if (viewState.fileType == ReaderFileType.PDF && !viewState.isReaderLoading) {
+            triggerEffect(ReaderViewEffect.ShareOriginalPdf(originalFile))
+        }
+    }
+
     internal fun pdfTrackMarkers(pageCount: Int): List<org.zotero.android.screens.reader.data.EpubProgressMarker> {
         if (pageCount <= 0) return emptyList()
         val divisor = (pageCount - 1).coerceAtLeast(1)
@@ -3146,10 +3153,8 @@ class ReaderViewModel @Inject constructor(
                 }
             }
             addOutline(outlines, 0)
-            for (note in annotations.values.filterIsInstance<PDFDocumentAnnotation>()) {
-                if (!note.isReaderBookmark() || note.page !in 0 until pageCount) continue
-                add(org.zotero.android.screens.reader.data.EpubProgressMarker(
-                    "bookmark", note.key, note.comment, note.page.toFloat() / divisor, note.displayColor, pageIndex = note.page))
+            for (annotation in annotations.values) {
+                annotation?.pdfBookmarkMarker(pageCount)?.let { add(it) }
             }
         }.sortedBy { it.fraction }
     }
@@ -3513,6 +3518,7 @@ data class ReaderViewState(
 }
 
 sealed class ReaderViewEffect : ViewEffect {
+    data class ShareOriginalPdf(val file: File) : ReaderViewEffect()
     object NavigateBack : ReaderViewEffect()
     object DisableForceScreenOn : ReaderViewEffect()
     object EnableForceScreenOn : ReaderViewEffect()

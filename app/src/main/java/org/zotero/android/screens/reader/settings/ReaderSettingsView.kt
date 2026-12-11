@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import org.zotero.android.screens.reader.ReaderViewModel
 import org.zotero.android.screens.reader.ReaderViewState
+import org.zotero.android.screens.reader.data.ReaderFileType
 import org.zotero.android.uicomponents.theme.CustomTheme
 
 @Composable
@@ -46,7 +47,9 @@ internal fun ReaderSettingsView(
                 if (args != null) {
                     ReaderSettingsScreen(
                         args = args,
-                        onBack = viewModel::hideSettingsView
+                        onBack = viewModel::hideSettingsView,
+                        onShareOriginalPdf = if (viewState.fileType == ReaderFileType.PDF && !viewState.isReaderLoading)
+                            viewModel::shareOriginalPdf else null,
                     )
                 }
             }

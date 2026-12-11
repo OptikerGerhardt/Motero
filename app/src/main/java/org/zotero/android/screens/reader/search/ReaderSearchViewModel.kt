@@ -113,15 +113,11 @@ internal class ReaderSearchViewModel @Inject constructor(
         }
         val result = snippets.mapIndexed { index, snippet ->
             val annotatedString = buildAnnotatedString {
-                val highlightStart = snippet.indexOf(term)
-                val highlightEnd = highlightStart + term.length
-                val previewText = snippet
-                append(previewText)
-                addStyle(
-                    style = SpanStyle(background = Color.Yellow),
-                    start = highlightStart,
-                    end = highlightEnd
-                )
+                append(snippet)
+                // PDF search can match text even when the displayed snippet
+                // differs in case or uses a normalized spelling.
+                val start = snippet.indexOf(term, ignoreCase = true)
+                if (start >= 0) addStyle(SpanStyle(background = Color.Yellow), start, start + term.length)
             }
             ReaderSearchItem(
                 index = index,
