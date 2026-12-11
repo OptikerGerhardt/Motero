@@ -87,12 +87,15 @@ class PdfAnnotationExporterInstrumentedTest {
         val size = 520
         val pixels = IntArray(size * size) { random.nextInt() or 0xff000000.toInt() }
         val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
-        PdfDocument().use { document ->
+        val document = PdfDocument()
+        try {
             val page = document.startPage(PdfDocument.PageInfo.Builder(size, size, 1).create())
             page.canvas.drawBitmap(bitmap, 0f, 0f, null)
             document.finishPage(page)
             file.outputStream().use(document::writeTo)
+        } finally {
+            document.close()
+            bitmap.recycle()
         }
-        bitmap.recycle()
     }
 }
