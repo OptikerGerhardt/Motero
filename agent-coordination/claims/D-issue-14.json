@@ -1,1 +1,10 @@
-{"protocol":1,"worker":4,"token":"w4-d14-20261128T004720Z","acquiredAt":"2026-11-28T00:47:20Z","expiresAt":"2026-11-28T01:17:20Z","action":"review","target":"D PR 27","state":"active"}
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "codex-interactive-a2cbfe24ede34b228cc00ae247c69d02",
+  "acquiredAt": "2026-12-11T15:21:23.929033+00:00",
+  "expiresAt": "2026-12-11T15:33:23.929033+00:00",
+  "action": "interactive Codex verification and review branch update",
+  "target": "D#14 / PR #27 visible crop scheduling",
+  "state": "active"
+}
