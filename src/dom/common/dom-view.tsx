@@ -2191,6 +2191,46 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		// No-op besides EPUB
 	}
 
+	/** Preserve the visible content in a scroll view when its layout reflows. */
+	protected _keepScrollPosition(reflow: () => void) {
+		const anchor = this._iframeWindow?.scrollY > 0 ? this._getScrollAnchor() : null;
+		reflow();
+		if (!anchor?.element.isConnected) return;
+		const { top, height } = anchor.element.getBoundingClientRect();
+		const delta = (top + anchor.fraction * height) * this._iframeCoordScaleFactor - anchor.gap;
+		if (Math.abs(delta) >= 1) {
+			this._iframeWindow.scrollBy({ top: delta, behavior: 'instant' });
+		}
+	}
+
+	protected _getScrollAnchorCandidates(): Iterable<Element> {
+		return this._iframeDocument.body.querySelectorAll('p, li, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, pre, figure, img, table');
+	}
+
+	private _getScrollAnchor() {
+		const viewportHeight = this._iframeWindow.innerHeight / this._iframeCoordScaleFactor;
+		let anchor: {element: Element, fraction: number, gap: number} | null = null;
+		for (const element of this._getScrollAnchorCandidates()) {
+			const { top, bottom, height } = element.getBoundingClientRect();
+			if (!height || bottom <= 0 || top >= viewportHeight || (anchor && top > 0)) continue;
+			// Fixed and sticky content is independent of the reading position.
+			let fixed = false;
+			for (let node: Element | null = element; node && node !== this._iframeDocument.body; node = node.parentElement) {
+				const position = this._iframeWindow.getComputedStyle(node).position;
+				if (position === 'fixed' || position === 'sticky') {
+					fixed = true;
+					break;
+				}
+			}
+			if (!fixed) anchor = {
+				element,
+				fraction: Math.max(0, -top / height),
+				gap: Math.max(0, top) * this._iframeCoordScaleFactor,
+			};
+		}
+		return anchor;
+	}
+
 	/**
 	 * Attempt to apply a width-only resize without masking the transition or saving and restoring the
 	 * reading position, for views that can absorb the change with their margins alone. Returns true if

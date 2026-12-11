@@ -697,7 +697,15 @@ class SnapshotView extends DOMView<SnapshotViewState, SnapshotViewData> {
 		}
 	}
 
+	protected override _resizeIframeImmediate() {
+		this._keepScrollPosition(() => super._resizeIframeImmediate());
+	}
+
 	protected _setScale(scale: number) {
+		this._keepScrollPosition(() => this._applyScale(scale));
+	}
+
+	private _applyScale(scale: number) {
 		this.scale = scale;
 
 		let scaleString = scale.toFixed(3);

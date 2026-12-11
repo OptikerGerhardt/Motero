@@ -174,6 +174,41 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await page.evaluate(()=>window.setDeviceProfile({readingAssist:false}));assert.equal(await page.evaluate(()=>!!window._view._view._iframeWindow.document.querySelector('.motero-reading-position-cue')),false);
   await page.evaluate(()=>window.turnPageWithHardwareButton(true,.2));await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>!!window._view._view._iframeWindow.document.querySelector('.motero-reading-position-cue')),false);
   console.log('PASS black contour drawing, partial-width eligibility and live global Reading Assist switch');
+  const paragraphs = Array.from({length: 24}, (_, i) =>
+    `<p id="paragraph-${i}">${'The visible paragraph should stay at the top after reflow. '.repeat(22)}</p>`).join('');
+  await page.route('**/snapshot.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<!doctype html><meta charset="utf-8"><style>html { overflow-anchor: none; }</style>
+      <p style="position: fixed; top: -12px">Fixed toolbar</p><article>${paragraphs}</article>`,
+  }));
+  await page.setViewportSize({width: 390, height: 750});
+  await page.goto(origin+'/view.html');
+  await page.evaluate(() => {
+    window.messages = [];
+    const channel = new MessageChannel();
+    channel.port1.onmessage = event => window.messages.push(JSON.parse(event.data));
+    window.postMessage('initPort', '*', [channel.port2]);
+  });
+  await page.waitForFunction(() => window.messages.some(m => m.message?.event === 'onInitialized'));
+  await page.evaluate(url => window.createView(btoa(JSON.stringify({type: 'snapshot', url, annotations: []}))), origin+'/snapshot.html');
+  await page.waitForFunction(() => window.messages.some(m => m.message?.event === 'onViewContentInitialized'));
+  await page.evaluate(() => {
+    const view = window._view._view;
+    const rect = view._iframeDocument.getElementById('paragraph-12').getBoundingClientRect();
+    view._iframeWindow.scrollBy({top: rect.top + rect.height / 3, behavior: 'instant'});
+  });
+  const anchor = async () => page.evaluate(() => {
+    const rect = window._view._view._iframeDocument.getElementById('paragraph-12').getBoundingClientRect();
+    return -rect.top / rect.height;
+  });
+  const initialAnchor = await anchor();
+  assert.ok(Math.abs(initialAnchor - 1 / 3) < 0.02);
+  await page.setViewportSize({width: 850, height: 450});
+  await page.waitForFunction(() => window._view._view._iframeWindow.innerWidth === 850);
+  assert.ok(Math.abs(await anchor() - initialAnchor) < 0.02, 'snapshot resize keeps the reading position');
+  await page.evaluate(() => window._view._view.zoomBy(.3));
+  assert.ok(Math.abs(await anchor() - initialAnchor) < 0.02, 'snapshot zoom keeps the reading position');
+  console.log('PASS snapshot resize and zoom keep the visible paragraph anchored');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
