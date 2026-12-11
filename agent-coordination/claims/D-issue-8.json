@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 4,
-  "token": "codex-interactive-c248b15ce8874cbfb651f55e0292cffb",
-  "acquiredAt": "2026-12-11T15:22:42.734229+00:00",
-  "expiresAt": "2026-12-11T15:34:42.734229+00:00",
+  "token": "codex-interactive-039a910536844e28b8e57561aa7d0140",
+  "acquiredAt": "2026-12-11T15:23:31.225303+00:00",
+  "expiresAt": "2026-12-11T15:35:31.225303+00:00",
   "action": "interactive Codex verification and review branch update",
   "target": "D#8 / PR #25 annotation style safety",
-  "state": "released"
+  "state": "active"
 }
