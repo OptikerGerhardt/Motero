@@ -6,5 +6,5 @@
   "expiresAt": "2026-12-11T15:36:19.606558+00:00",
   "action": "interactive Codex verification and review branch update",
   "target": "Port Motero Reader 346 crop regressions to Desktop",
-  "state": "active"
+  "state": "released"
 }
