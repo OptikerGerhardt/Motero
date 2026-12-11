@@ -13,6 +13,12 @@
 		touch-action: pan-y;
 	}
 
+	// Keep overflow clipping on the body as well as the viewport. Otherwise
+	// the next column can paint in the outer margin if it exceeds the gutter.
+	html.epub-spread-clip {
+		overflow: hidden;
+	}
+
 	body {
 		margin: 0 !important;
 		padding: 0 !important;

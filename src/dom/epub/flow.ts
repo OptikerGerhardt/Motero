@@ -703,6 +703,7 @@ export class PaginatedFlow extends AbstractFlow {
 		this._iframeDocument.documentElement.removeEventListener('selectionchange', this._handleSelectionChange);
 		this._iframe.classList.remove('flow-mode-paginated');
 		this._iframeDocument.body.classList.remove('flow-mode-paginated');
+		this._iframeDocument.documentElement.classList.remove('epub-spread-clip');
 	}
 
 	private get _spreadWidth(): number {
@@ -1291,6 +1292,7 @@ export class PaginatedFlow extends AbstractFlow {
 	setSpreadMode(spreadMode: SpreadMode) {
 		this._sectionsContainer.classList.toggle('spread-mode-none', spreadMode === SpreadMode.None);
 		this._sectionsContainer.classList.toggle('spread-mode-odd', spreadMode === SpreadMode.Odd);
+		this._iframeDocument.documentElement.classList.toggle('epub-spread-clip', spreadMode === SpreadMode.Odd);
 	}
 
 	override canResizeWidthInPlace(newWidth: number): boolean {

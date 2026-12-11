@@ -605,6 +605,22 @@ const root=path.resolve(__dirname,'../build/android');
       'rendered text must keep both configured margins late in a chapter: ' + JSON.stringify(margins));
   }
   console.log('PASS fractional EPUB column widths stay centered late in a chapter across rotation');
+  await page.setViewportSize({width: 914, height: 390});
+  await page.waitForFunction(() => window._view._view._iframeWindow.innerWidth === 914);
+  const spreadMargins = await page.evaluate(() => {
+    const view = window._view._view;
+    view.setSpreadMode(1);
+    view.flow.navigateToFirstPage();
+    const doc = view._iframeDocument;
+    const textInMargin = () => [100, 135, 180, 220, 260, 300, 340].some(y =>
+      doc.elementFromPoint(view._iframeWindow.innerWidth - 2, y)?.closest('replaced-body'));
+    const clipped = !textInMargin();
+    doc.documentElement.classList.remove('epub-spread-clip');
+    return { clipped, wouldOverflow: textInMargin() };
+  });
+  assert.deepEqual(spreadMargins, {clipped: true, wouldOverflow: true},
+    'the following spread must not paint in the right margin');
+  console.log('PASS outer EPUB margins hide the adjoining spread');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
