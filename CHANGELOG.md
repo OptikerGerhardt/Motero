@@ -2,7 +2,7 @@
 
 ## 1.1.11-beta.347 — Motero Beta
 
-- EPUBs behalten ihre seitlichen Ränder auch auf späten Seiten langer Kapitel. Die Paginierung verwendet die tatsächliche Spaltenbreite, auch nach dem Drehen des Geräts (#119).
+- EPUBs behalten ihre seitlichen Ränder auch auf späten Seiten langer Kapitel und nach dem Drehen des Geräts. In der Doppelseitenansicht bleibt der Rand frei vom Text der Folgeseite (#119).
 - Gespeicherte und neu gesetzte PDF-Lesezeichen erscheinen in ihrer Farbe am Punkt der richtigen Seite in der Dot-Leiste (#120).
 - PDF-Suchtreffer springen direkt zur gewählten Stelle, auch im zugeschnittenen Einzelseitenmodus. Derselbe Treffer lässt sich erneut aufrufen.
 - Web-Snapshots und der PDF-Lesemodus halten die Lesestelle beim Ändern der Ansichtsgröße oder beim Zoomen.
