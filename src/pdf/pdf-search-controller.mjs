@@ -52,7 +52,8 @@ export class PDFSearchController {
 		}
 		this._pdfController = new PDFFindController({
 			linkService,
-			onNavigate: (pageIndex, matchIndex) => this._navigatePDFMatch(pageIndex, matchIndex),
+			onNavigate: (pageIndex, matchIndex, explicitSelection) =>
+				this._navigatePDFMatch(pageIndex, matchIndex, explicitSelection),
 			onUpdateMatches: ({ matchesCount }) => {
 				this._handlePDFUpdate(
 					matchesCount,
@@ -157,6 +158,19 @@ export class PDFSearchController {
 		});
 	}
 
+	selectResult(index) {
+		const session = this._sessions.current;
+		if (!session || !this._state.active || !Number.isInteger(index)
+				|| index < 0 || index >= (this._state.result?.snippets?.length ?? 0)) {
+			return false;
+		}
+		if (session.backend === 'sdt') {
+			this._setSDTIndex(session, index, true, true);
+			return true;
+		}
+		return this._pdfController?.selectMatch(index) ?? false;
+	}
+
 	previous() {
 		let session = this._sessions.current;
 		if (!session || !this._state.active) {
@@ -216,7 +230,7 @@ export class PDFSearchController {
 		this._sessions.destroy();
 	}
 
-	async _navigatePDFMatch(pageIndex, matchIndex) {
+	async _navigatePDFMatch(pageIndex, matchIndex, explicitSelection) {
 		let generation = this._pdfController.state?._readerGeneration;
 		let session = this._sessions.current;
 		if (session?.backend !== 'pdf' || session.generation !== generation) {
@@ -231,7 +245,7 @@ export class PDFSearchController {
 				&& selected.pageIdx === pageIndex
 				&& selected.matchIdx === matchIndex
 				&& positions[matchIndex]) {
-			this._onNavigate?.(positions[matchIndex]);
+			this._onNavigate?.(positions[matchIndex], explicitSelection);
 		}
 	}
 
@@ -390,7 +404,7 @@ export class PDFSearchController {
 		this._sdtResultsByPage = byPage;
 	}
 
-	async _publishSDTResult(session, navigate = false) {
+	async _publishSDTResult(session, navigate = false, explicitSelection = false) {
 		if (!this._sessions.isCurrent(session)) {
 			return;
 		}
@@ -423,17 +437,17 @@ export class PDFSearchController {
 		}
 		this._publish({ ...this._state, result });
 		if (navigate && current) {
-			this._onNavigate?.(current.sourcePosition);
+			this._onNavigate?.(current.sourcePosition, explicitSelection);
 		}
 	}
 
-	_setSDTIndex(session, index, navigate) {
+	_setSDTIndex(session, index, navigate, explicitSelection = false) {
 		let count = this._sdtResults.length;
 		if (!count || !Number.isInteger(index)) {
 			return;
 		}
 		this._sdtIndex = (index % count + count) % count;
-		this._publishSDTResult(session, navigate);
+		this._publishSDTResult(session, navigate, explicitSelection);
 	}
 
 	_retireBackend(backend, nextBackend = null) {

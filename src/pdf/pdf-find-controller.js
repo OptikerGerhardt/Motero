@@ -723,6 +723,25 @@ class PDFFindController {
 		});
 	}
 
+	selectMatch(index) {
+		if (!Number.isInteger(index) || index < 0 || !this._highlightMatches || this._dirtyMatch) {
+			return false;
+		}
+		// Native search lists use the same document order as the snippets.
+		// Jump directly to the hit, even when reselecting the current result.
+		for (let pageIdx = 0; pageIdx < this._pageMatches.length; pageIdx++) {
+			const count = this._pageMatches[pageIdx]?.length ?? 0;
+			if (index < count) {
+				this._resumePageIdx = null;
+				this._offset = { pageIdx, matchIdx: index, wrapped: false };
+				this._updateMatch(true, true);
+				return true;
+			}
+			index -= count;
+		}
+		return false;
+	}
+
 	getMatchPositions(pageIndex, pageData) {
 		let positions = [];
 		let pageMatches = this._pageMatches[pageIndex];
@@ -1225,7 +1244,7 @@ class PDFFindController {
 		}
 	}
 
-	_updateMatch(found = false) {
+	_updateMatch(found = false, explicitSelection = false) {
 		let state = FindState.NOT_FOUND;
 		const wrapped = this._offset.wrapped;
 		this._offset.wrapped = false;
@@ -1239,7 +1258,7 @@ class PDFFindController {
 
 		this._updateUIState(state, this._state.findPrevious);
 		if (this._selected.pageIdx !== -1) {
-			this._onNavigate(this._selected.pageIdx, this._selected.matchIdx);
+			this._onNavigate(this._selected.pageIdx, this._selected.matchIdx, explicitSelection);
 		}
 	}
 

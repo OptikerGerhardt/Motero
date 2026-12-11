@@ -401,6 +401,15 @@ window.search = (options) => {
 	window._view.find({ query: term, highlightAll: true, caseSensitive: false, entireWord: false });
 };
 
+window.selectSearchResult = index => {
+    const reader = window._view;
+    if (!reader || !Number.isInteger(index) || index < 0) return false;
+    const view = reader._activeView;
+    if (view.selectFindResult) return view.selectFindResult(index);
+    reader.find({ index });
+    return true;
+};
+
 window.select = async (options) => {
 	log("Select: " + options.key);
 	window._view.selectAnnotations([options.key]);

@@ -1,4 +1,5 @@
 import { refreshAnnotationPaletteTags } from '../common/mobile-annotation-palette';
+import { navigateReaderAnnotation } from '../common/reader-annotation-navigation.mjs';
 import { isLegacyReaderBookmark, readerBookmarkCorner } from '../common/reader-bookmark.mjs';
 import { readerResourceBudget } from '../common/reader-resource-budget.mjs';
 import { beginPaletteEdit, finishPaletteEdit } from '../common/annotation-edit-palette';
@@ -269,7 +270,14 @@ class PDFView {
 				(this._iframeWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber || 1) - 1
 			),
 			onState: state => this._onSetFindState(state),
-			onNavigate: position => this.navigateToPosition(position),
+			onNavigate: (position, explicitSelection) => {
+				if (explicitSelection && this._options.platform === 'android') {
+					navigateReaderAnnotation(this, { position }).catch(error => console.warn('Unable to open PDF search result', error));
+				}
+				else {
+					this.navigateToPosition(position);
+				}
+			},
 			onChange: () => {
 				this.a11yWillPlaceVirtCursorOnSearchResult();
 				this._render();
@@ -1984,6 +1992,10 @@ class PDFView {
 
 	setFindState(state) {
 		this._searchController.setState(state);
+	}
+
+	selectFindResult(index) {
+		return this._searchController.selectResult(index);
 	}
 
 	findNext() {

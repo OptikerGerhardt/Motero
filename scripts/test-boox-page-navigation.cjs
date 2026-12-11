@@ -49,6 +49,30 @@ const root=process.env.BOOX_TEST_READER_BUILD||path.resolve(__dirname,'../build/
   assert.deepEqual((await snapshot()).visible,[15]);
   console.log('PASS PDF outline loads a distant cropped page and rejects an invalid destination');
 
+  await page.evaluate(() => window.search({term: btoa('Philosophy')}));
+  const searchHit = () => page.evaluate(() => window.messages
+    .filter(message => message.message?.event === 'onFindResult').at(-1)?.message.params);
+  await page.waitForFunction(() => window.messages.some(message =>
+    message.message?.event === 'onFindResult' && message.message.params?.snippets?.length > 40));
+  const selectHit = async (index, pageIndex) => {
+    assert.equal(await page.evaluate(index => window.selectSearchResult(index), index), true);
+    await page.waitForFunction(({index, pageIndex}) => {
+      const actual = window.messages.filter(message => message.message?.event === 'onFindResult').at(-1)?.message.params;
+      return actual?.index === index && actual?.annotation?.position.pageIndex === pageIndex
+        && window._view._view._pageFitting.viewer.currentPageNumber === pageIndex + 1;
+    }, {index, pageIndex});
+    assert.deepEqual((await snapshot()).visible,[pageIndex]);
+  };
+  await selectHit(0, 1);
+  const differentPage = (await searchHit()).snippets.findIndex(snippet => snippet.includes('Page 03'));
+  assert.ok(differentPage > 0);
+  await selectHit(differentPage, 2);
+  assert.equal(await page.evaluate(() => window.selectSearchResult(99999)), false);
+  await page.evaluate(() => window.navigate({location:btoa(JSON.stringify({pageIndex:15}))}));
+  await page.waitForFunction(() => window._view._view._pageFitting.viewer.currentPageNumber === 16);
+  await selectHit(differentPage, 2);
+  console.log('PASS indexed PDF search results navigate directly and may be reselected');
+
   for(const mode of process.env.BOOX_NAV_MODE ? [Number(process.env.BOOX_NAV_MODE)] : [0,1]){
    await open(mode);
    assert.equal((await snapshot()).single,true);assert.equal((await snapshot()).visible.length,1);
