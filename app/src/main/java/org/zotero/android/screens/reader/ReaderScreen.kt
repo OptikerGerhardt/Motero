@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -119,7 +120,6 @@ internal fun ReaderScreen(
         onTurnPage = viewModel::turnPage,
     )
 
-    LaunchedEffect(deviceProfile.floatingQuickTags) { viewModel.syncFloatingQuickTags() }
     ObserveLifecycleEvent { event ->
         when (event) {
             Lifecycle.Event.ON_RESUME -> viewModel.syncFloatingQuickTags()
@@ -132,6 +132,10 @@ internal fun ReaderScreen(
         }
     }
     AppThemeM3(darkTheme = viewState.isDark) {
+        val quickTagSelectedColor = MaterialTheme.colorScheme.secondaryContainer.toArgb()
+        LaunchedEffect(deviceProfile.floatingQuickTags, quickTagSelectedColor, viewState.isReaderLoading) {
+            viewModel.syncFloatingQuickTags(quickTagSelectedColor)
+        }
         if (stylusSettings) androidx.compose.ui.window.Dialog(
             onDismissRequest = { stylusSettings = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),

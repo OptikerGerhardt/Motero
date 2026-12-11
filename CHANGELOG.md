@@ -1,5 +1,24 @@
 # Änderungen
 
+## 1.1.11-beta.346 — Motero Beta
+
+- Aktive Quick Tags in der schwebenden Annotationsleiste haben dieselbe Hintergrundfarbe wie im Annotationsfenster. Mehrere Tags lassen sich nacheinander umschalten. Eine Farbwahl oder ein Tipp daneben schließt die Leiste.
+
+- Ein Stifttipp neben einem ausgewählten Highlight löst die Auswahl auch nach einer Bereichsänderung. Die EPUB-Fortschrittsanzeige am unteren Rand ignoriert im Pointer-Modus Stifttipps.
+
+- Der BOOX-Vollrefresh nach Seitentastendruck verwendet das aktive Android-Fenster. Der Reader wartet bei PDFs auf die sichtbaren Seiten der aktuellen Leseeinheit. In den eReader-Einstellungen lässt sich der Vollrefresh direkt testen (#114).
+
+- PDF-Lesezeichen hängen an der Papieroberkante, solange sie sichtbar ist. Ist sie beim Lesen verdeckt, hängt das Ersatzfähnchen bündig am oberen Bildschirmrand und bleibt beim Öffnen der Farbpalette gleich breit (#53).
+- Jeder Punkt der PDF-Dot-Bar steht für eine konkrete Seite. Kapitel und Lesezeichen sitzen auf ihren Seitenpunkten. Bei langen PDFs öffnen die Pfeile die Navigation zu Seiten und Kapiteln außerhalb des Ausschnitts. Bei kurzen PDFs wird die Leiste schmaler.
+
+## 1.1.11-beta.345 — Motero Beta
+
+- PDF-Lesezeichen verwenden die Darstellung aus Main mit Bildschirmanker beim Lesen und Seitenanker in der Zoomübersicht. Die Beta-Farbwahl bleibt verfügbar (#53).
+- Nach dem Markieren mit der Stifttaste schließt ein Außentipp die schwebende Annotationsleiste in PDF und EPUB. Eine begonnene Markierung folgt dem Stift nach Loslassen der Taste bis zum Abheben.
+- EPUB-Fähnchen sind etwas länger. Die Farbpalette in PDF und EPUB beginnt mit etwas mehr Abstand zur Oberkante.
+- Die Sprungpfeile erscheinen nur bei sichtbarer Reader-Toolbar.
+- Die Ziffernpaare im Homescreen-Shortcut haben mehr Abstand. Dokument-Widgets zeigen die größere Jahreszahl oder das Symbol im oberen Drittel und brechen Kurztitel, vollständigen Titel oder Autorenangabe darunter um.
+
 ## 1.1.11-beta.344 — Motero Beta
 
 - PDF-Gliederung und Lesezeichen in der Dot-Bar verwenden die Reader-Navigation. Der Gliederungssprung bereitet die Zielseite auch im zugeschnittenen Einzelseitenmodus vor (#100, #117).

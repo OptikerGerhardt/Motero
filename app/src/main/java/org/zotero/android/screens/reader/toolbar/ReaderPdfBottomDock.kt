@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import org.zotero.android.R
@@ -36,7 +38,8 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
         .padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.BottomCenter) {
         val trackWidth = minOf(maxWidth * .8f, 560.dp)
-        val previewWidth = if (profile.pdfProgressTrack) trackWidth else minOf(trackWidth,
+        val pageCount = state.pdfPageCount.takeIf { it > 0 } ?: previews.thumbnailCache.size
+        val previewWidth = if (profile.pdfProgressTrack) pdfTrackWidth(pageCount, trackWidth) else minOf(trackWidth,
             (previews.thumbnailCache.size.coerceAtLeast(1) * 38 + 10).dp).coerceAtLeast(48.dp)
         val toolLayout = readerToolDockLayout(maxWidth.value, epub = false)
         val toolWidth = toolLayout.width.dp
@@ -62,18 +65,22 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
                         val previewModifier = Modifier.align(Alignment.Center)
                             .graphicsLayer { translationY = -travelPx * slide }
                         if (profile.pdfProgressTrack) {
-                            val count = state.pdfPageCount.takeIf { it > 0 } ?: previews.thumbnailCache.size
                             val index = previews.selectedPage ?: 0
-                            val markers = remember(count, state.outlineSnapshot, state.annotationsUpdatedCounter, state.sortedKeys) {
-                                viewModel.pdfTrackMarkers(count)
+                            val markers = remember(pageCount, state.outlineSnapshot, state.annotationsUpdatedCounter, state.sortedKeys) {
+                                viewModel.pdfTrackMarkers(pageCount)
                             }
-                            ReaderProgressTrack(ReaderTrackContent(index, count, markers, pageProgress =
-                                stringResource(R.string.reader_pdf_page_of_count, index + 1, count)),
-                                enabled = !tools && visible && !state.isReaderLoading,
-                                modifier = previewModifier.requiredWidth(previewWidth).height(60.dp),
-                                onNavigatePage = viewModel::navigatePdfTrackPage,
-                                onNavigate = { _, marker -> marker?.let(viewModel::navigatePdfTrackMarker) },
-                                fullyHidden = slide >= 1f, pdf = true)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                ReaderProgressTrack(ReaderTrackContent(index, pageCount, markers, pageProgress =
+                                    stringResource(R.string.reader_pdf_page_of_count, index + 1, pageCount)),
+                                    enabled = !tools && visible && !state.isReaderLoading,
+                                    modifier = previewModifier.requiredWidth(previewWidth).height(60.dp),
+                                    onNavigatePage = viewModel::navigatePdfTrackPage,
+                                    onNavigate = { _, marker ->
+                                        if (marker?.kind == "page") marker.pageIndex?.let(viewModel::navigatePdfTrackPage)
+                                        else marker?.let(viewModel::navigatePdfTrackMarker)
+                                    },
+                                    fullyHidden = slide >= 1f, pdf = true)
+                            }
                         } else {
                             ReaderPageScrubber(viewModel = scrubber, enabled = !tools && visible,
                                 modifier = previewModifier.width(previewWidth))

@@ -1,7 +1,10 @@
 package org.zotero.android.screens.reader.toolbar
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import org.zotero.android.screens.reader.data.EpubProgressMarker
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal data class EpubTrackWindow(
     val start: Float,
@@ -9,22 +12,24 @@ internal data class EpubTrackWindow(
     val markers: List<EpubProgressMarker>,
     val previous: List<EpubProgressMarker> = emptyList(),
     val next: List<EpubProgressMarker> = emptyList(),
-    val thirdAt: Float? = null,
+    val pageRange: IntRange? = null,
 ) {
-    fun project(fraction: Float): Float {
-        val position = ((fraction - start) / (end - start)).coerceIn(0f, 1f)
-        val center = thirdAt?.takeIf { it > 0f && it < 1f } ?: return position
-        return if (position <= center) position / center / 3f
-            else 1f / 3f + (position - center) / (1f - center) * (2f / 3f)
+    fun project(fraction: Float): Float =
+        if (start == end) .5f else ((fraction - start) / (end - start)).coerceIn(0f, 1f)
+
+    fun unproject(position: Float): Float = start + position.coerceIn(0f, 1f) * (end - start)
+
+    fun projectPage(page: Int): Float {
+        val pages = requireNotNull(pageRange)
+        return if (pages.first == pages.last) .5f else (page - pages.first).toFloat() / (pages.last - pages.first)
     }
 
-    fun unproject(position: Float): Float {
-        val x = position.coerceIn(0f, 1f)
-        val center = thirdAt?.takeIf { it > 0f && it < 1f }
-        val fraction = if (center == null) x else if (x <= 1f / 3f) x * 3f * center
-            else center + (x - 1f / 3f) * 1.5f * (1f - center)
-        return start + fraction * (end - start)
+    fun pageAt(position: Float): Int {
+        val pages = requireNotNull(pageRange)
+        return pages.first + (position.coerceIn(0f, 1f) * (pages.last - pages.first)).roundToInt()
     }
+
+    fun markersAtPage(page: Int): List<EpubProgressMarker> = markers.filter { it.pageIndex == page }
 
     fun hits(at: Float, trackWidth: Float, targetRadius: Float, exactRadius: (EpubProgressMarker) -> Float): List<EpubProgressMarker> {
         fun distance(marker: EpubProgressMarker) = abs(at - trackWidth * project(marker.fraction))
@@ -32,6 +37,55 @@ internal data class EpubTrackWindow(
         val direct = nearby.filter { distance(it) <= exactRadius(it) }
         return direct.ifEmpty { nearby }
     }
+}
+
+internal val ReaderTrackPadding = 12.dp
+internal val ReaderTrackDotSpacing = 5.dp
+internal val ReaderTrackArrowWidth = 48.dp
+
+internal fun pdfTrackWidth(pageCount: Int, availableWidth: Dp): Dp =
+    minOf(availableWidth, maxOf(48.dp,
+        ReaderTrackPadding * 2 + ReaderTrackDotSpacing * (pageCount - 1).coerceAtLeast(0)))
+
+internal fun pdfTrackArrowWidth(width: Dp): Dp = minOf(ReaderTrackArrowWidth, width / 3)
+
+internal fun pdfTrackWindow(
+    pageCount: Int,
+    pageIndex: Int,
+    width: Dp,
+    markers: List<EpubProgressMarker>,
+): EpubTrackWindow {
+    if (pageCount <= 0) return EpubTrackWindow(0f, 1f, emptyList(), pageRange = IntRange.EMPTY)
+    val lastPage = pageCount - 1
+    val current = pageIndex.coerceIn(0, lastPage)
+    val arrow = pdfTrackArrowWidth(width)
+    fun capacity(reserved: Dp): Int =
+        (((width - reserved + .5.dp) / ReaderTrackDotSpacing).toInt() + 1).coerceIn(1, pageCount)
+    val fullCapacity = capacity(ReaderTrackPadding * 2)
+    val edgeCapacity = capacity(ReaderTrackPadding + arrow)
+    val pagesBeforeCurrent = (edgeCapacity - 1) / 3
+    val range = when {
+        fullCapacity == pageCount -> 0..lastPage
+        current <= pagesBeforeCurrent -> 0 until edgeCapacity
+        lastPage - current <= edgeCapacity - 1 - pagesBeforeCurrent -> (pageCount - edgeCapacity)..lastPage
+        else -> {
+            val count = capacity(arrow * 2)
+            val first = (current - (count - 1) / 3).coerceIn(0, pageCount - count)
+            first until first + count
+        }
+    }
+    val divisor = lastPage.coerceAtLeast(1)
+    fun fraction(page: Int) = page.toFloat() / divisor
+    fun pageEntry(page: Int) = EpubProgressMarker(
+        kind = "page", locator = page.toString(), title = "", fraction = fraction(page), color = null, pageIndex = page,
+    )
+    val outline = epubTrackWindow(markers, fraction(current), visibleRange = fraction(range.first)..fraction(range.last))
+    return outline.copy(
+        markers = markers.filter { it.pageIndex?.let { page -> page in range } == true },
+        previous = if (range.first > 0) listOf(pageEntry(range.first - 1)) + outline.previous else emptyList(),
+        next = if (range.last < lastPage) listOf(pageEntry(range.last + 1)) + outline.next else emptyList(),
+        pageRange = range,
+    )
 }
 
 internal fun epubTrackWindow(

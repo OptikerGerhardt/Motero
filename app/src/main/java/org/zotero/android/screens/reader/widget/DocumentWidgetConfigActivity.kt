@@ -81,6 +81,7 @@ private data class WidgetDocument(
         WidgetLabel.AUTHOR -> author.ifBlank { title }
         WidgetLabel.AUTHOR_YEAR -> listOf(author.ifBlank { title }, year).filter { it.isNotBlank() }.joinToString(" · ")
         WidgetLabel.TITLE -> shortTitle
+        WidgetLabel.FULL_TITLE -> title
     }
 }
 
@@ -236,7 +237,7 @@ private fun ConfigureWidget(
                         Text(stringResource(R.string.reader_widget_symbol_label), style = MaterialTheme.typography.titleMedium)
                         WidgetSymbol.entries.forEach { option ->
                             WidgetRadio(stringResource(option.title), option == symbol, { symbolName = option.name }) {
-                                val year = if (option == WidgetSymbol.YEAR) widgetYearDigits(selected.year) else null
+                                val year = if (option == WidgetSymbol.YEAR) widgetYearDigits(selected.year)?.replace("\n", "") else null
                                 if (year != null) {
                                     Text(year, modifier = Modifier.padding(end = 8.dp),
                                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)

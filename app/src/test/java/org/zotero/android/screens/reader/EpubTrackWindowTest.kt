@@ -4,16 +4,65 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.zotero.android.screens.reader.data.EpubProgressMarker
+import androidx.compose.ui.unit.dp
 import org.zotero.android.screens.reader.toolbar.epubTrackWindow
+import org.zotero.android.screens.reader.toolbar.pdfTrackWindow
+import org.zotero.android.screens.reader.toolbar.pdfTrackWidth
 
 class EpubTrackWindowTest {
     @Test
-    fun pdfProjectionPlacesCurrentPageAtOneThirdAndPreservesBothEnds() {
-        val window = org.zotero.android.screens.reader.toolbar.EpubTrackWindow(0f, 1f, emptyList(), thirdAt = .6f)
-        assertEquals(1f / 3f, window.project(.6f), .00001f)
-        for (page in listOf(0f, .2f, .6f, .8f, 1f)) {
-            assertEquals(page, window.unproject(window.project(page)), .00001f)
-        }
+    fun shortPdfUsesOneDotPerPageAndShrinksWithoutArrows() {
+        assertEquals(48.dp, pdfTrackWidth(1, 320.dp))
+        assertEquals(69.dp, pdfTrackWidth(10, 320.dp))
+        assertEquals(320.dp, pdfTrackWidth(500, 320.dp))
+        assertTrue(pdfTrackWindow(0, 0, 48.dp, emptyList()).pageRange!!.isEmpty())
+        val single = pdfTrackWindow(1, 0, 48.dp, emptyList())
+        assertEquals(0..0, single.pageRange)
+        assertEquals(.5f, single.projectPage(0), .00001f)
+        assertEquals(0, single.pageAt(.9f))
+
+        val complete = pdfTrackWindow(10, 4, 69.dp, emptyList())
+        assertEquals(0..9, complete.pageRange)
+        assertTrue(complete.previous.isEmpty())
+        assertTrue(complete.next.isEmpty())
+        for (page in 0..9) assertEquals(page, complete.pageAt(complete.projectPage(page)))
+    }
+
+    @Test
+    fun longPdfReservesArrowSpaceAndFollowsTheReadingPage() {
+        val window = pdfTrackWindow(101, 50, 300.dp, emptyList())
+        assertEquals(37..77, window.pageRange)
+        assertEquals(36, window.previous.single().pageIndex)
+        assertEquals(78, window.next.single().pageIndex)
+        assertEquals(.325f, window.projectPage(50), .00001f)
+        assertEquals(37, window.pageAt(-.5f))
+        assertEquals(77, window.pageAt(1.5f))
+
+        val narrow = pdfTrackWindow(101, 50, 120.dp, emptyList())
+        assertEquals(48..56, narrow.pageRange)
+        val start = pdfTrackWindow(101, 0, 300.dp, emptyList())
+        assertEquals(0..48, start.pageRange)
+        assertTrue(start.previous.isEmpty())
+        assertEquals(49, start.next.single().pageIndex)
+        val end = pdfTrackWindow(101, 100, 300.dp, emptyList())
+        assertEquals(52..100, end.pageRange)
+        assertTrue(end.next.isEmpty())
+        assertEquals(51, end.previous.single().pageIndex)
+    }
+
+    @Test
+    fun pdfChapterAndBookmarkShareTheirPageDotAndDoNotCaptureAdjacentPages() {
+        val earlier = heading("earlier", .1f).copy(pageIndex = 10)
+        val chapter = heading("chapter", .5f).copy(pageIndex = 50)
+        val bookmark = EpubProgressMarker("bookmark", "flag", "Flag", .5f, "#ffd400", pageIndex = 50)
+        val later = heading("later", .9f).copy(pageIndex = 90)
+        val window = pdfTrackWindow(101, 50, 300.dp, listOf(earlier, chapter, bookmark, later))
+
+        assertEquals(listOf(chapter, bookmark), window.markersAtPage(window.pageAt(window.projectPage(50))))
+        assertTrue(window.markersAtPage(window.pageAt(window.projectPage(51))).isEmpty())
+        assertEquals(listOf(earlier), window.previous.drop(1))
+        assertEquals(listOf(later), window.next.drop(1))
+        assertEquals(listOf(chapter, bookmark), window.markers)
     }
 
     private fun heading(id: String, at: Float, root: String = id, depth: Int = 0, parent: String? = null) =

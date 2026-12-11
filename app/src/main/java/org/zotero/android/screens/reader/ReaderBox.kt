@@ -204,7 +204,7 @@ internal fun ReaderBox(
                 val expandedTools = viewState.isTopBarVisible && viewState.showCreationToolbar && viewState.pdfToolOptionsVisible
                 val clearance = ScrubberBottomClearance + if (expandedTools) 48.dp else 0.dp
                 ReaderPageHistoryBackArrow(
-                    visible = viewState.canNavigateBack,
+                    visible = viewState.isTopBarVisible && viewState.canNavigateBack,
                     onClick = viewModel::navigatePageHistoryBack,
                     modifier = Modifier.align(Alignment.BottomStart)
                         .windowInsetsPadding(NavigationBarDefaults.windowInsets)

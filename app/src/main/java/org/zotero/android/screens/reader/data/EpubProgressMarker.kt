@@ -10,4 +10,5 @@ data class EpubProgressMarker(
     val parentId: String? = null,
     val rootId: String? = null,
     val depth: Int = 0,
+    val pageIndex: Int? = null,
 )

@@ -7,4 +7,6 @@
     <string name="reader_pdf_navigation_track">Fortschrittsleiste</string>
     <string name="reader_pdf_page_of_count">%1$d von %2$d</string>
     <string name="reader_back_button">Zurück</string>
+    <string name="reader_pdf_previous_pages">Vorherige Seiten</string>
+    <string name="reader_pdf_next_pages">Nächste Seiten</string>
 </resources>

@@ -22,4 +22,5 @@
     <string name="reader326_diagnostics_description">Nur lokaler Eingabetyp, Tasten, Druck und Hover. Dokumentinhalt und Koordinaten werden nicht erfasst. Die Eingabe nutzt Android; eine native BOOX-Vorschau ist nicht validiert.</string>
     <string name="reader_floating_quick_tags">Quick Tags in der schwebenden Annotationsleiste</string>
     <string name="reader_boox_page_key_refresh">Vollrefresh nach Umblättern per Taste</string>
+    <string name="reader_boox_test_refresh">Vollrefresh testen</string>
 </resources>

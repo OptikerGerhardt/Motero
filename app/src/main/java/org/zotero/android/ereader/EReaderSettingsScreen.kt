@@ -79,6 +79,9 @@ fun EReaderSettingsScreen(stylusOnly: Boolean = false, nativeSelection: Boolean 
                         ReaderControlSwitch(R.string.reader_boox_page_key_refresh, profile.fullRefreshAfterPageKey) {
                             DeviceProfileStore.update(profile.copy(fullRefreshAfterPageKey = it))
                         }
+                        NewSettingsItem(stringResource(R.string.reader_boox_test_refresh), onItemTapped = {
+                            BooxFullRefresh.request(view)
+                        })
                     }
                     ReaderControlSwitch(R.string.reader333_reading_assist, profile.readingAssist) { DeviceProfileStore.update(profile.copy(readingAssist = it)) }
                     ControlDescription(R.string.reader333_reading_assist_description)

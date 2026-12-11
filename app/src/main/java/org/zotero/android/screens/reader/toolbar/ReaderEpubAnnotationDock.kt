@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -139,13 +140,10 @@ internal fun ReaderProgressTrack(
     var lastDisplayed by remember { mutableStateOf(content) }
     var openAt by remember(content.pageCount) { mutableFloatStateOf(liveFraction) }
     var wasHidden by remember { mutableStateOf(fullyHidden) }
-    var wasEnabled by remember { mutableStateOf(enabled) }
-    val openingPdfTrack = pdf && enabled && !wasEnabled && refresh
     val displayed = if (refresh || fullyHidden) content else lastDisplayed
     SideEffect {
         if (refresh || fullyHidden) lastDisplayed = content
-        if (fullyHidden || wasHidden && refresh || openingPdfTrack) openAt = liveFraction
-        wasEnabled = enabled
+        if (fullyHidden || wasHidden && refresh) openAt = liveFraction
         wasHidden = fullyHidden
     }
     val markers = displayed.markers
@@ -155,14 +153,17 @@ internal fun ReaderProgressTrack(
     val title = stringResource(if (pdf) R.string.reader_pdf_navigation else R.string.reader_epub_navigation)
     val chapterLabel = stringResource(R.string.reader_epub_chapter)
     val bookmarkLabel = stringResource(R.string.reader_epub_bookmark)
-    val previousLabel = stringResource(R.string.reader_epub_previous_chapter)
-    val nextLabel = stringResource(R.string.reader_epub_next_chapter)
-    fun markerLabel(marker: EpubProgressMarker): String =
-        marker.title.ifBlank { if (marker.kind == "bookmark") bookmarkLabel else chapterLabel }
+    val previousLabel = stringResource(if (pdf) R.string.reader_pdf_previous_pages else R.string.reader_epub_previous_chapter)
+    val nextLabel = stringResource(if (pdf) R.string.reader_pdf_next_pages else R.string.reader_epub_next_chapter)
+    val pageLabel = stringResource(R.string.page)
+    fun markerLabel(marker: EpubProgressMarker): String = when (marker.kind) {
+        "page" -> "$pageLabel ${requireNotNull(marker.pageIndex) + 1}"
+        "bookmark" -> marker.title.ifBlank { bookmarkLabel }
+        else -> marker.title.ifBlank { chapterLabel }
+    }
 
     var choices by remember { mutableStateOf(emptyList<EpubProgressMarker>()) }
     var menu by remember { mutableStateOf<EpubMenu?>(null) }
-    LaunchedEffect(enabled, markers) { menu = null }
     val navigate by rememberUpdatedState<(Float, EpubProgressMarker?) -> Unit>({ fraction, marker ->
         onNavigate?.invoke(fraction, marker)
     })
@@ -192,9 +193,11 @@ internal fun ReaderProgressTrack(
 
     BoxWithConstraints(modifier) {
         val budget = (maxWidth.value / 42).toInt().coerceIn(4, 9)
-        val windowCenter = if (wasHidden && refresh || openingPdfTrack) liveFraction else openAt
-        val window = remember(markers, windowCenter, budget, maxWidth, displayed.useScreenPages, pageCount, pdf) {
-            if (pdf) EpubTrackWindow(0f, 1f, markers, thirdAt = windowCenter)
+        val windowCenter = if (wasHidden && refresh) liveFraction else openAt
+        val pdfPage = if (pdf) drawingPage else 0
+        val arrowWidth = if (pdf) pdfTrackArrowWidth(maxWidth) else ReaderTrackArrowWidth
+        val window = remember(markers, windowCenter, budget, maxWidth, displayed.useScreenPages, pageCount, pdf, pdfPage) {
+            if (pdf) pdfTrackWindow(pageCount, pdfPage, maxWidth, markers)
             else if (!displayed.useScreenPages) epubTrackWindow(markers, windowCenter, budget)
             else {
                 val center = (windowCenter * divisor).roundToInt().coerceIn(0, divisor)
@@ -214,13 +217,14 @@ internal fun ReaderProgressTrack(
             }
         }
         val track = dragTrack ?: window
+        LaunchedEffect(enabled, markers, track.pageRange) { menu = null }
         val latestTrack by rememberUpdatedState(track)
         val latestPageCount by rememberUpdatedState(pageCount)
         val latestUsePageNavigation by rememberUpdatedState(displayed.useScreenPages || pdf)
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (track.previous.isNotEmpty()) EpubEdgeButton(enabled, previousLabel, false,
                 menu == EpubMenu.Previous, { choices = track.previous; menu = EpubMenu.Previous },
-                { menu = null }, choices, ::markerLabel) { marker -> menu = null; navigate(marker.fraction, marker) }
+                { menu = null }, choices, ::markerLabel, arrowWidth) { marker -> menu = null; navigate(marker.fraction, marker) }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val interaction = if (enabled && pageCount > 0) Modifier
                     .semantics {
@@ -237,18 +241,21 @@ internal fun ReaderProgressTrack(
                             val down = awaitFirstDown(requireUnconsumed = true)
                             down.consume()
                             val initial = latestTrack
-                            val steps = (latestPageCount - 1).coerceAtLeast(1)
-                            val left = if (initial.previous.isEmpty()) 12.dp.toPx() else 0f
-                            val right = if (initial.next.isEmpty()) 12.dp.toPx() else 0f
+                            val pageCountOnDown = latestPageCount
+                            val steps = (pageCountOnDown - 1).coerceAtLeast(1)
+                            val left = if (initial.previous.isEmpty()) ReaderTrackPadding.toPx() else 0f
+                            val right = if (initial.next.isEmpty()) ReaderTrackPadding.toPx() else 0f
                             val trackWidth = (size.width - left - right).coerceAtLeast(1f)
-                            fun fraction(x: Float) = initial.unproject((x - left) / trackWidth)
+                            fun trackPosition(x: Float) = (x - left) / trackWidth
+                            fun fraction(x: Float) = initial.unproject(trackPosition(x))
+                            fun pageAt(x: Float) = if (pdf) initial.pageAt(trackPosition(x))
+                                else (fraction(x) * steps).roundToInt().coerceIn(0, pageCountOnDown - 1)
                             fun goTo(x: Float) {
-                                val position = fraction(x)
-                                val page = (position * steps).roundToInt().coerceIn(0, latestPageCount - 1)
+                                val page = pageAt(x)
                                 pending = (confirmed to page).takeIf { it.first != it.second }
                                 val toPage = pageNavigate
                                 if (latestUsePageNavigation && toPage != null) toPage(page)
-                                else navigate(position, null)
+                                else navigate(fraction(x), null)
                             }
                             var held = true
                             val up = if (pdf) {
@@ -266,7 +273,8 @@ internal fun ReaderProgressTrack(
                             if (up != null) {
                                 up.consume()
                                 if (kotlin.math.abs(up.position.x - down.position.x) <= tapSlop) {
-                                    val hits = initial.hits(up.position.x - left, trackWidth, 24.dp.toPx()) {
+                                    val hits = if (pdf) initial.markersAtPage(pageAt(up.position.x))
+                                    else initial.hits(up.position.x - left, trackWidth, 24.dp.toPx()) {
                                         if (it.kind == "bookmark") 7.dp.toPx() else 3.5.dp.toPx()
                                     }
                                     when {
@@ -278,13 +286,13 @@ internal fun ReaderProgressTrack(
                             } else if (held && currentEvent.changes.any { it.id == down.id && it.pressed }) {
                                 dragTrack = initial
                                 var position = currentEvent.changes.first { it.id == down.id }.position.x
-                                preview = (fraction(position) * steps).roundToInt()
+                                preview = pageAt(position)
                                 var lastHaptic = 0L
                                 try {
                                     val completed = drag(down.id) { change ->
                                         change.consume()
                                         position = change.position.x
-                                        val page = (fraction(position) * steps).roundToInt()
+                                        val page = pageAt(position)
                                         if (page != preview) {
                                             preview = page
                                             val now = SystemClock.uptimeMillis()
@@ -303,12 +311,21 @@ internal fun ReaderProgressTrack(
                         }
                     } else Modifier
                 Canvas(Modifier.fillMaxSize().then(interaction)) {
-                    val left = if (track.previous.isEmpty()) 12.dp.toPx() else 0f
-                    val right = if (track.next.isEmpty()) 12.dp.toPx() else 0f
+                    val left = if (track.previous.isEmpty()) ReaderTrackPadding.toPx() else 0f
+                    val right = if (track.next.isEmpty()) ReaderTrackPadding.toPx() else 0f
                     val trackWidth = (size.width - left - right).coerceAtLeast(1f)
                     val centerY = size.height / 2
                     fun x(fraction: Float) = left + trackWidth * track.project(fraction)
-                    if (displayed.useScreenPages) {
+                    fun xPage(page: Int) = left + trackWidth * track.projectPage(page)
+                    fun xMarker(marker: EpubProgressMarker) =
+                        if (pdf) xPage(requireNotNull(marker.pageIndex)) else x(marker.fraction)
+                    if (pdf) {
+                        val pages = requireNotNull(track.pageRange)
+                        if (pages.isEmpty()) return@Canvas
+                        for (page in pages) {
+                            drawCircle(dots, 1.25.dp.toPx(), Offset(xPage(page), centerY))
+                        }
+                    } else if (displayed.useScreenPages) {
                         val first = (track.start * divisor).roundToInt()
                         val last = (track.end * divisor).roundToInt().coerceAtMost(pageCount - 1)
                         for (page in first..last) {
@@ -316,21 +333,24 @@ internal fun ReaderProgressTrack(
                             drawCircle(dots, 1.25.dp.toPx(), Offset(dotX, centerY))
                         }
                     } else {
-                        val divisions = (trackWidth / 5.dp.toPx()).toInt().coerceAtLeast(1)
+                        val divisions = (trackWidth / ReaderTrackDotSpacing.toPx()).toInt().coerceAtLeast(1)
                         for (dot in 0..divisions) {
                             drawCircle(dots, 1.25.dp.toPx(), Offset(left + trackWidth * dot / divisions, centerY))
                         }
                     }
-                    val markerX = if (pageCount <= 1) left + trackWidth / 2
-                        else x(drawingPage.toFloat() / divisor)
+                    val markerX = when {
+                        pdf -> xPage(drawingPage.coerceIn(requireNotNull(track.pageRange)))
+                        pageCount <= 1 -> left + trackWidth / 2
+                        else -> x(drawingPage.toFloat() / divisor)
+                    }
                     drawCircle(color, 1.75.dp.toPx(), Offset(markerX, centerY))
                     for (marker in track.markers.filter { it.kind == "chapter" }) {
-                        drawCircle(dots, 3.5.dp.toPx(), Offset(x(marker.fraction), centerY))
+                        drawCircle(dots, 3.5.dp.toPx(), Offset(xMarker(marker), centerY))
                     }
                     val flagSize = 14.dp.toPx()
                     for (marker in track.markers.filter { it.kind == "bookmark" }) {
                         val tint = marker.bookmarkTint() ?: color
-                        translate(x(marker.fraction) - flagSize / 2, centerY - flagSize / 2) {
+                        translate(xMarker(marker) - flagSize / 2, centerY - flagSize / 2) {
                             with(bookmark) { draw(Size(flagSize, flagSize), colorFilter = ColorFilter.tint(tint)) }
                         }
                     }
@@ -360,7 +380,7 @@ internal fun ReaderProgressTrack(
             }
             if (track.next.isNotEmpty()) EpubEdgeButton(enabled, nextLabel, true,
                 menu == EpubMenu.Next, { choices = track.next; menu = EpubMenu.Next },
-                { menu = null }, choices, ::markerLabel) { marker -> menu = null; navigate(marker.fraction, marker) }
+                { menu = null }, choices, ::markerLabel, arrowWidth) { marker -> menu = null; navigate(marker.fraction, marker) }
         }
     }
 }
@@ -377,11 +397,13 @@ private fun EpubEdgeButton(
     onDismiss: () -> Unit,
     choices: List<EpubProgressMarker>,
     label: (EpubProgressMarker) -> String,
+    width: Dp,
     onSelect: (EpubProgressMarker) -> Unit,
 ) {
     Box {
         val tint = MaterialTheme.colorScheme.onSurfaceVariant
-        IconButton(onClick = onOpen, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) {
+        IconButton(onClick = onOpen, enabled = enabled,
+            modifier = Modifier.width(width).semantics { contentDescription = description }) {
             Canvas(Modifier.size(16.dp)) {
                 val tip = 4.dp.toPx()
                 val direction = if (forward) 1 else -1

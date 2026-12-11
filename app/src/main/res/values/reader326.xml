@@ -22,4 +22,5 @@
     <string name="reader326_diagnostics_description">Local input type, buttons, pressure and hover only. No document content or coordinates are recorded. Standard Android stylus input is used; native BOOX preview is not validated.</string>
     <string name="reader_floating_quick_tags">Quick Tags in the floating annotation toolbar</string>
     <string name="reader_boox_page_key_refresh">Full refresh after turning pages with buttons</string>
+    <string name="reader_boox_test_refresh">Test full refresh</string>
 </resources>
