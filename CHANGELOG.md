@@ -1,5 +1,9 @@
 # Änderungen
 
+## Nächste Beta
+
+- Das Langdruckmenü eines PDF-Anhangs bietet neben „Dokument teilen“ auch „PDF mit Anmerkungen exportieren“. Motero erzeugt dafür eine separate PDF-Datei und öffnet den Android-Teilen-Dialog. Das Teilen-Symbol in den Reader-Einstellungen entfällt.
+
 ## 1.1.11-beta.347 — Motero Beta
 
 - EPUBs behalten ihre seitlichen Ränder auch auf späten Seiten langer Kapitel und nach dem Drehen des Geräts. In der Doppelseitenansicht bleibt der Rand frei vom Text der Folgeseite (#119).

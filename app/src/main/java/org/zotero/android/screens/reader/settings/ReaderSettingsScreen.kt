@@ -19,7 +19,6 @@ internal fun ReaderSettingsScreen(
     args: ReaderSettingsArgs?,
     onBack: () -> Unit,
     viewModel: ReaderSettingsViewModel = hiltViewModel(),
-    onShareOriginalPdf: (() -> Unit)? = null,
 ) {
     LaunchedEffect(args) { viewModel.init(args = args) }
     viewModel.setOsTheme(isDark = isSystemInDarkTheme())
@@ -40,7 +39,6 @@ internal fun ReaderSettingsScreen(
                 ReaderSettingsTopBar(
                     onDone = applyParamsAndBack,
                     onSave = applyParamsAndBack,
-                    onShareOriginalPdf = onShareOriginalPdf,
                 )
             },
         ) { insets ->

@@ -7,6 +7,7 @@ import androidx.core.net.toFile
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.google.gson.JsonArray
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.realm.ObjectChangeSet
 import io.realm.RealmObjectChangeListener
@@ -16,8 +17,10 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -64,6 +68,7 @@ import org.zotero.android.database.requests.EditTagsForItemDbRequest
 import org.zotero.android.database.requests.EditTypeItemDetailDbRequest
 import org.zotero.android.database.requests.EndItemDetailEditingDbRequest
 import org.zotero.android.database.requests.MarkItemsAsTrashedDbRequest
+import org.zotero.android.database.requests.ReadAnnotationsDbRequest
 import org.zotero.android.database.requests.ReadItemDbRequest
 import org.zotero.android.database.requests.RemoveItemFromParentDbRequest
 import org.zotero.android.database.requests.ReorderCreatorsItemDetailDbRequest
@@ -74,11 +79,13 @@ import org.zotero.android.screens.reader.data.launcherMetadata
 import org.zotero.android.helpers.GetUriDetailsUseCase
 import org.zotero.android.helpers.MediaSelectionResult
 import org.zotero.android.helpers.SelectMediaUseCase
+import org.zotero.android.helpers.documentShareMime
 import org.zotero.android.helpers.formatter.dateFormatItemDetails
 import org.zotero.android.helpers.formatter.fullDateWithDashes
 import org.zotero.android.helpers.formatter.iso8601DateFormatV2
 import org.zotero.android.helpers.formatter.sqlFormat
 import org.zotero.android.ktx.index
+import org.zotero.android.pdfworker.PdfAnnotationExporter
 import org.zotero.android.screens.addnote.data.AddOrEditNoteArgs
 import org.zotero.android.screens.addnote.data.SaveNoteAction
 import org.zotero.android.screens.collections.data.LibrariesAndCollectionsBackButtonActiveEvent
@@ -135,15 +142,20 @@ import javax.inject.Inject
 
 const val numberOfRowsInLazyColumnBeforeListOfCreatorsStarts = 1
 
+private fun Attachment.Kind.file.supportsAnnotatedExport(): Boolean =
+    (linkType == Attachment.FileLinkType.importedFile || linkType == Attachment.FileLinkType.importedUrl) &&
+        documentShareMime(contentType, filename) == "application/pdf"
+
 @HiltViewModel
 class ItemDetailsViewModel @Inject constructor(
-    dispatcher: CoroutineDispatcher,
+    private val dispatcher: CoroutineDispatcher,
     private val defaults: Defaults,
     private val dbWrapperMain: DbWrapperMain,
     private val fileStore: FileStore,
     private val schemaController: SchemaController,
     private val selectMedia: SelectMediaUseCase,
     private val fileDownloader: AttachmentDownloader,
+    private val pdfAnnotationExporter: PdfAnnotationExporter,
     private val attachmentDownloaderEventStream: AttachmentDownloaderEventStream,
     private val getUriDetailsUseCase: GetUriDetailsUseCase,
     private val fileCleanupController: AttachmentFileCleanupController,
@@ -240,22 +252,84 @@ class ItemDetailsViewModel @Inject constructor(
         loadInitialData()
     }
 
-    private var attachmentToShare: Pair<String, LibraryIdentifier>? = null
+    private data class AttachmentShareRequest(
+        val key: String,
+        val libraryId: LibraryIdentifier,
+        val annotated: Boolean,
+    )
 
-    private fun shareAttachment(attachment: Attachment) {
-        if (attachment.type !is Attachment.Kind.file) return
+    private var attachmentToShare: AttachmentShareRequest? = null
+    private var pdfExportJob: Job? = null
+
+    private fun shareAttachment(attachment: Attachment, annotated: Boolean = false) {
+        val type = attachment.type as? Attachment.Kind.file ?: return
+        if (viewState.isExportingAnnotatedPdf || (annotated && !type.supportsAnnotatedExport())) return
         dismissBottomSheet()
-        attachmentToShare = attachment.key to attachment.libraryId
-        updateState { copy(attachmentToOpen = null) }
+        attachmentToShare = AttachmentShareRequest(attachment.key, attachment.libraryId, annotated)
+        updateState { copy(attachmentToOpen = null, isExportingAnnotatedPdf = annotated) }
         fileDownloader.downloadIfNeeded(attachment = attachment, parentKey = viewState.key)
     }
 
-    private fun shareDownloadedAttachment(key: String, libraryId: LibraryIdentifier) {
-        val attachment = viewState.attachments.firstOrNull { it.key == key && it.libraryId == libraryId } ?: return
-        val type = attachment.type as? Attachment.Kind.file ?: return
-        val file = fileStore.attachmentFile(libraryId = libraryId, key = key, filename = type.filename)
-        if (file.isFile) triggerEffect(ItemDetailsViewEffect.ShareDocument(file, type.contentType))
-        else updateState { copy(error = ItemDetailError.cantShareDocument) }
+    private fun shareDownloadedAttachment(request: AttachmentShareRequest) {
+        val attachment = viewState.attachments.firstOrNull { it.key == request.key && it.libraryId == request.libraryId }
+        val type = attachment?.type as? Attachment.Kind.file
+        val file = type?.let { fileStore.attachmentFile(libraryId = request.libraryId, key = request.key, filename = it.filename) }
+        if (type == null || file?.isFile != true) {
+            failShare(request)
+        } else if (request.annotated) {
+            pdfExportJob = viewModelScope.launch {
+                try {
+                    val annotations = withContext(dispatcher) {
+                        loadAnnotationsForExport(request)
+                    }
+                    val copy = pdfAnnotationExporter.export(file, annotations)
+                    triggerEffect(ItemDetailsViewEffect.ShareDocument(copy, "application/pdf"))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Timber.w(error, "Could not export annotated PDF")
+                    failShare(request)
+                } finally {
+                    if (pdfExportJob === coroutineContext[Job]) {
+                        pdfExportJob = null
+                        updateState { copy(isExportingAnnotatedPdf = false) }
+                    }
+                }
+            }
+        } else {
+            triggerEffect(ItemDetailsViewEffect.ShareDocument(file, type.contentType))
+        }
+    }
+
+    private fun loadAnnotationsForExport(request: AttachmentShareRequest): JsonArray {
+        val result = JsonArray()
+        dbWrapperMain.realmDbStorage.perform { coordinator ->
+            try {
+                val annotations = coordinator.perform(ReadAnnotationsDbRequest(
+                    attachmentKey = request.key, libraryId = request.libraryId, loadImmediately = true,
+                ))
+                for (item in annotations) {
+                    val annotation = checkNotNull(item.pdfAnnotation?.second) { "Invalid saved PDF annotation" }
+                    result.add(annotation)
+                }
+            } finally {
+                coordinator.invalidate()
+            }
+        }
+        return result
+    }
+
+    private fun failShare(request: AttachmentShareRequest) {
+        val error = if (request.annotated) ItemDetailError.cantExportAnnotatedPdf else ItemDetailError.cantShareDocument
+        updateState { copy(isExportingAnnotatedPdf = false, error = error) }
+    }
+
+    fun cancelAnnotatedPdfExport() {
+        if (attachmentToShare?.annotated == true) attachmentToShare = null
+        val job = pdfExportJob
+        pdfExportJob = null
+        job?.cancel()
+        updateState { copy(isExportingAnnotatedPdf = false) }
     }
 
     private fun setupFileObservers() {
@@ -265,10 +339,15 @@ class ItemDetailsViewModel @Inject constructor(
                 if (update.kind is AttachmentDownloader.Update.Kind.progress) {
                     return@onEach
                 }
-                if (attachmentToShare == (update.key to update.libraryId)) {
+                val share = attachmentToShare
+                if (share != null && share.key == update.key && share.libraryId == update.libraryId) {
                     attachmentToShare = null
-                    if (update.kind is AttachmentDownloader.Update.Kind.ready) shareDownloadedAttachment(update.key, update.libraryId)
-                    else if (update.kind is AttachmentDownloader.Update.Kind.failed) updateState { copy(error = ItemDetailError.cantShareDocument) }
+                    when (update.kind) {
+                        AttachmentDownloader.Update.Kind.ready -> shareDownloadedAttachment(share)
+                        is AttachmentDownloader.Update.Kind.failed -> failShare(share)
+                        AttachmentDownloader.Update.Kind.cancelled -> updateState { copy(isExportingAnnotatedPdf = false) }
+                        else -> Unit
+                    }
                     return@onEach
                 }
                 if (viewState.attachmentToOpen != update.key) {
@@ -1474,6 +1553,9 @@ class ItemDetailsViewModel @Inject constructor(
                 is LongPressOptionItem.ShareDocument -> {
                     shareAttachment(longPressOptionItem.attachment)
                 }
+                is LongPressOptionItem.ExportAnnotatedPdf -> {
+                    shareAttachment(longPressOptionItem.attachment, annotated = true)
+                }
                 is LongPressOptionItem.DeleteAttachmentFile -> {
                     deleteFile(longPressOptionItem.attachment)
                 }
@@ -1522,6 +1604,7 @@ class ItemDetailsViewModel @Inject constructor(
         val attachmentType = attachment.type
         if (attachmentType is Attachment.Kind.file) {
             actions.add(LongPressOptionItem.ShareDocument(attachment))
+            if (attachmentType.supportsAnnotatedExport()) actions.add(LongPressOptionItem.ExportAnnotatedPdf(attachment))
             if (attachmentType.contentType in listOf("application/pdf", "application/epub+zip")) {
                 actions.add(LongPressOptionItem.PinReaderShortcut(attachment))
             }
@@ -2149,6 +2232,7 @@ data class ItemDetailsViewState(
     var updateAttachmentKey: String? = null,
     var attachmentToOpen: String? = null,
     var isLoadingData: Boolean = false,
+    val isExportingAnnotatedPdf: Boolean = false,
     var backgroundProcessedItems: ImmutableSet<String> = emptyImmutableSet(),
     val longPressOptionsHolder: LongPressOptionsHolder? = null,
     val fieldFocusKey: String? = null,

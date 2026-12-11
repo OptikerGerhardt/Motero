@@ -41,6 +41,11 @@ sealed class LongPressOptionItem(
         resIcon = Drawables.share_24
     )
 
+    data class ExportAnnotatedPdf(val attachment: Attachment) : LongPressOptionItem(
+        titleId = Strings.pdf_export_export_annotated,
+        resIcon = Drawables.download_24px,
+    )
+
     data class PinReaderShortcut(val attachment: Attachment): LongPressOptionItem(
         titleId = org.zotero.android.R.string.reader_pin_shortcut,
         resIcon = org.zotero.android.R.drawable.ic_reader_home,
