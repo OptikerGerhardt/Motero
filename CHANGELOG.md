@@ -1,6 +1,6 @@
 # Änderungen
 
-## Nächste Beta
+## 1.1.11-beta.346 — Motero Beta
 
 - Aktive Quick Tags in der schwebenden Annotationsleiste haben dieselbe Hintergrundfarbe wie im Annotationsfenster. Mehrere Tags lassen sich nacheinander umschalten. Eine Farbwahl oder ein Tipp daneben schließt die Leiste.
 
