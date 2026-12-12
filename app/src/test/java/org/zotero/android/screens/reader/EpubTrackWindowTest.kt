@@ -51,7 +51,7 @@ class EpubTrackWindowTest {
     }
 
     @Test
-    fun pdfChapterAndBookmarkShareTheirPageDotAndDoNotCaptureAdjacentPages() {
+    fun pdfTapFavorsNearbyMarkersWhileScrubbingKeepsExactPages() {
         val earlier = heading("earlier", .1f).copy(pageIndex = 10)
         val chapter = heading("chapter", .5f).copy(pageIndex = 50)
         val bookmark = EpubProgressMarker("bookmark", "flag", "Flag", .5f, "#ffd400", pageIndex = 50)
@@ -63,6 +63,13 @@ class EpubTrackWindowTest {
         assertEquals(listOf(earlier), window.previous.drop(1))
         assertEquals(listOf(later), window.next.drop(1))
         assertEquals(listOf(chapter, bookmark), window.markers)
+        assertEquals(listOf(chapter, bookmark), window.pdfHits(window.projectPage(51), 200f, 10f))
+        assertTrue(window.pdfHits(window.projectPage(53), 200f, 10f).isEmpty())
+        val left = bookmark.copy(pageIndex = 5, fraction = .05f)
+        val right = bookmark.copy(pageIndex = 95, fraction = .95f)
+        val edges = pdfTrackWindow(101, 50, 300.dp, listOf(left, earlier, chapter, later, right))
+        assertEquals(listOf(left, earlier), edges.previous.drop(1))
+        assertEquals(listOf(later, right), edges.next.drop(1))
     }
 
     private fun heading(id: String, at: Float, root: String = id, depth: Int = 0, parent: String? = null) =

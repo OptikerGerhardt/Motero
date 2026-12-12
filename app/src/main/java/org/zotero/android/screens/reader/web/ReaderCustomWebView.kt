@@ -25,6 +25,10 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
 
     var onUserGestureDetected: (() -> Unit)? = null
     var readerPointerMode = false
+    var passivePen = false
+    var penControlsVisible = false
+    var normalizeDrawingButton = false
+    private var ignoreContact = false
     private var routePointerStylus = false
     private var gestureDownX = 0f
     private var gestureDownY = 0f
@@ -38,15 +42,18 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         // DashboardActivity observes the raw press first. Keep WebView's
         // secondary-button selection path out of the neutral drawing stream.
-        if (readerPointerMode && DeviceInput.isStylusButtonEvent(event)) return true
+        if ((readerPointerMode || normalizeDrawingButton) && DeviceInput.isStylusButtonEvent(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (readerPointerMode && DeviceInput.isStylusButtonEvent(ev)) return true
+        if ((readerPointerMode || normalizeDrawingButton) && DeviceInput.isStylusButtonEvent(ev)) return true
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                routePointerStylus = readerPointerMode && DeviceInput.isStylusMotion(ev, 0)
+                val stylus = DeviceInput.isStylusMotion(ev, 0)
+                ignoreContact = stylus && passivePen && !penControlsVisible && !DeviceInput.isEraserButtonHeld
+                routePointerStylus = stylus && (readerPointerMode ||
+                    normalizeDrawingButton && ev.getToolType(0) != MotionEvent.TOOL_TYPE_ERASER)
                 gestureDownX = ev.x
                 gestureDownY = ev.y
                 gestureAlreadyReportedThisTouch = false
@@ -69,6 +76,20 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
                     onUserGestureDetected?.invoke()
                 }
             }
+        }
+        if (ignoreContact) {
+            if (ev.actionMasked == MotionEvent.ACTION_MOVE && DeviceInput.isEraserButtonHeld && ev.pointerCount == 1) {
+                // Start a real selection at the first held sample, never replay the passive trail.
+                ignoreContact = false
+                val down = pointerPenEvent(ev)
+                down.action = MotionEvent.ACTION_DOWN
+                try { super.dispatchTouchEvent(down) } finally { down.recycle() }
+            }
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                ignoreContact = false
+                routePointerStylus = false
+            }
+            return true
         }
         if (!routePointerStylus) return super.dispatchTouchEvent(ev)
         // The native bridge carries the barrel state without exposing a secondary

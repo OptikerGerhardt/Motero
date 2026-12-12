@@ -5,6 +5,9 @@ import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import androidx.core.util.writeBytes
+import android.util.AtomicFile
 import org.zotero.android.architecture.coroutines.Dispatchers
 import org.zotero.android.documentworker.web.DocumentWorkerWebCallChainExecutor
 import org.zotero.android.files.FileStore
@@ -30,23 +33,6 @@ class DocumentWorkerController @Inject constructor(
         @SerializedName("SDT_PACK_VERSION") val packVersion: Int,
     )
 
-    private var executor: DocumentWorkerWebCallChainExecutor? = null
-
-    private fun ensureExecutor(): DocumentWorkerWebCallChainExecutor {
-        var current = executor
-        if (current == null) {
-            current = DocumentWorkerWebCallChainExecutor(
-                context = context,
-                dispatchers = dispatchers,
-                gson = gson,
-                fileStore = fileStore,
-            )
-            current.start()
-            executor = current
-        }
-        return current
-    }
-
     private fun readMetadata(): DocumentWorkerMetadata {
         val file = File(fileStore.documentWorkerDirectory(), "metadata.json")
         return gson.fromJson(file.readText(), DocumentWorkerMetadata::class.java)
@@ -66,17 +52,19 @@ class DocumentWorkerController @Inject constructor(
         val schemaMajorVersion = metadata.schemaVersion.substringBefore('.').toIntOrNull() ?: 0
         val sourceHash = FileHelper.cachedMD5(file)
             ?: throw IllegalStateException("Unable to hash file for SDT generation: ${file.absolutePath}")
-        val cache = cacheFile(sourceHash)
-        val bytes = if (cache.exists()) {
-            cache.readBytes()
+        val cache = AtomicFile(cacheFile(sourceHash))
+        val bytes = if (cache.baseFile.length() > 0) {
+            cache.readFully()
         } else {
-            val generated = ensureExecutor().generateSDT(
-                file = file,
-                contentType = contentType,
-                sourceHash = sourceHash,
-                password = password,
-                onProgress = onProgress,
-            )
+            val worker = DocumentWorkerWebCallChainExecutor(context, dispatchers, gson, fileStore)
+            val generated = try {
+                worker.start()
+                withTimeout(600_000) {
+                    worker.generateSDT(file, contentType, sourceHash, password, onProgress)
+                }
+            } finally {
+                worker.close()
+            }
             cache.writeBytes(generated)
             generated
         }

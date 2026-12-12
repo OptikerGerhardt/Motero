@@ -31,6 +31,13 @@ internal data class EpubTrackWindow(
 
     fun markersAtPage(page: Int): List<EpubProgressMarker> = markers.filter { it.pageIndex == page }
 
+    fun pdfHits(position: Float, width: Float, radius: Float): List<EpubProgressMarker> {
+        val closest = markers.minByOrNull { abs(projectPage(requireNotNull(it.pageIndex)) - position) }
+            ?: return emptyList()
+        val page = requireNotNull(closest.pageIndex)
+        return if (abs(projectPage(page) - position) * width <= radius) markersAtPage(page) else emptyList()
+    }
+
     fun hits(at: Float, trackWidth: Float, targetRadius: Float, exactRadius: (EpubProgressMarker) -> Float): List<EpubProgressMarker> {
         fun distance(marker: EpubProgressMarker) = abs(at - trackWidth * project(marker.fraction))
         val nearby = markers.filter { distance(it) <= targetRadius }.sortedBy(::distance)
@@ -99,13 +106,15 @@ internal fun epubTrackWindow(
         val roots = chapters.groupBy { it.rootId ?: it.id }
         val activeRoot = chapters.lastOrNull { it.fraction <= current }?.let { it.rootId ?: it.id }
         fun edgeEntry(marker: EpubProgressMarker): Boolean {
+            if (marker.kind == "bookmark") return true
+            if (marker.kind != "chapter") return false
             val root = marker.rootId ?: marker.id
             return root == activeRoot || marker.depth == roots.getValue(root).minOf { it.depth }
         }
         return EpubTrackWindow(visibleRange.start, visibleRange.endInclusive,
             markers.filter { it.fraction in visibleRange },
-            chapters.filter { it.fraction < visibleRange.start && edgeEntry(it) },
-            chapters.filter { it.fraction > visibleRange.endInclusive && edgeEntry(it) })
+            markers.filter { it.fraction < visibleRange.start && edgeEntry(it) },
+            markers.filter { it.fraction > visibleRange.endInclusive && edgeEntry(it) })
     }
     val chapters = markers.filter { it.kind == "chapter" }
     if (chapters.size <= markerBudget) return EpubTrackWindow(0f, 1f, markers)

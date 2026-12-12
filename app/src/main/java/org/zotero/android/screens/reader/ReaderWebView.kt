@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import org.zotero.android.architecture.ui.CustomLayoutSize
 import org.zotero.android.screens.reader.web.ReaderCustomWebView
+import org.zotero.android.screens.reader.data.ReaderAnnotationTool
 
 @Composable
 fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
@@ -31,6 +32,10 @@ fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
         viewModel.viewStates.map { it.rendererGeneration to it.rendererFailed }.distinctUntilChanged()
     }
     val state by recovery.observeAsState(0 to false)
+    val selection = remember(viewModel) {
+        viewModel.viewStates.map { it.selectedAnnotationKey != null || it.selectedText != null || it.manualCropOpen || it.readingModeEnabled }.distinctUntilChanged()
+    }
+    val hasInteractiveContent by selection.observeAsState(false)
     val toolbarMode = remember(viewModel) {
         viewModel.viewStates.map { Triple(it.showCreationToolbar, it.isReaderLoading, it.activeTool) }.distinctUntilChanged()
     }
@@ -95,6 +100,9 @@ fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
         update = {
             it.setReaderBackground(background)
             it.readerPointerMode = !readerLoading && activeTool == null
+            it.passivePen = it.readerPointerMode && toolbarOpen && !hasInteractiveContent
+            it.normalizeDrawingButton = deviceProfile.eraserButtonMode == "hold" &&
+                (activeTool == ReaderAnnotationTool.ink || activeTool == ReaderAnnotationTool.eraser)
         }
     )
     }

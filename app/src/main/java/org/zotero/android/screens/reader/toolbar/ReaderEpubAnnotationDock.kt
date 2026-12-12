@@ -273,7 +273,7 @@ internal fun ReaderProgressTrack(
                             if (up != null) {
                                 up.consume()
                                 if (kotlin.math.abs(up.position.x - down.position.x) <= tapSlop) {
-                                    val hits = if (pdf) initial.markersAtPage(pageAt(up.position.x))
+                                    val hits = if (pdf) initial.pdfHits(trackPosition(up.position.x), trackWidth, 10.dp.toPx())
                                     else initial.hits(up.position.x - left, trackWidth, 24.dp.toPx()) {
                                         if (it.kind == "bookmark") 7.dp.toPx() else 3.5.dp.toPx()
                                     }

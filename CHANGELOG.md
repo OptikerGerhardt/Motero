@@ -1,6 +1,11 @@
 # Änderungen
 
-## Nächste Beta
+## 1.1.11-beta.348 — Motero Beta
+
+- Der PDF-Lesemodus lädt seine Analyse aus dem jeweiligen App-Verzeichnis. Die Prozentanzeige lässt sich zum Abbrechen antippen. Bei einem Startfehler ist ein neuer Versuch möglich.
+- Auf der PDF-Punktleiste haben Kapitel und Lesezeichen größere Trefferflächen. Die Pfeilmenüs enthalten auch farbige Lesezeichen. Ziehen wählt weiter einzelne Seiten.
+- Die Farbauswahl schließt die Markierungsauswahl. Der aktive Pointer fängt passive Stiftkontakte ab. Die Stifttaste verwendet beim Werkzeugwechsel die eingestellten Stift- und Radiererwerte.
+- BOOX kann nach dem Blättern per Taste und nach Wisch- oder Scrollgesten einen Vollrefresh anfordern. Motero fasst kurz aufeinanderfolgende Anfragen zusammen.
 
 - Das Langdruckmenü eines PDF-Anhangs bietet neben „Dokument teilen“ auch „PDF mit Anmerkungen exportieren“. Motero erzeugt dafür eine separate PDF-Datei und öffnet den Android-Teilen-Dialog. Das Teilen-Symbol in den Reader-Einstellungen entfällt.
 

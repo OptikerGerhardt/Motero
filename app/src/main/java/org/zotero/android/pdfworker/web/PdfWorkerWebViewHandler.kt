@@ -79,6 +79,16 @@ class PdfWorkerWebViewHandler(
 
     }
 
+    fun destroy() {
+        uiMainCoroutineScope.launch {
+            if (::webViewPort.isInitialized) webViewPort.close()
+            if (::webView.isInitialized) {
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+    }
+
     fun evaluateJavascript(javascript: String, result: (String) -> Unit) {
         uiMainCoroutineScope.launch {
             webView.evaluateJavascript(javascript) { result ->
