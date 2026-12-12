@@ -46,6 +46,9 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   assert.equal(await palette.locator('[data-color][aria-pressed="true"]').evaluate(e=>e.style.background),'transparent');
   await palette.locator('[data-color="#2ea8e5"]').click();await page.waitForTimeout(120);assert.equal((await state()).annotations[0].color,'#2ea8e5');assert.equal((await state()).annotations[0].id,original.id);
   console.log('PASS long press reopens the same annotation quick palette and color updates preserve identity');
+  assert.deepEqual((await state()).selected,[]);
+  await touch("touchStart",[points.middle]);await page.waitForTimeout(540);await touch("touchEnd",[]);
+  assert.deepEqual((await state()).selected,[original.id]);
   await touch('touchStart',[points.dot]);await touch('touchMove',[points.middle]);
   await page.waitForFunction(()=>!!window._view._view._iframeWindow.document.querySelector('.boox-selection-magnifier'));
   await touch('touchEnd',[]);
