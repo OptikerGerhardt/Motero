@@ -154,6 +154,14 @@ class EpubProgressTrackInstrumentedTest {
         compose.runOnIdle { assertEquals(later, selected.last()) }
 
         track.performTouchInput { click(Offset(83.7.dp.toPx(), center.y)) }
-        compose.runOnIdle { assertEquals(listOf(44), pages) }
+        // One dot away still falls within the marker's enlarged 10dp target.
+        compose.onNodeWithText("Bookmark").performClick()
+        compose.runOnIdle {
+            assertEquals(bookmark, selected.last())
+            assertEquals(emptyList<Int>(), pages)
+        }
+        // Three dots away, a regular page must still be reachable.
+        track.performTouchInput { click(Offset(93.9.dp.toPx(), center.y)) }
+        compose.runOnIdle { assertEquals(listOf(46), pages) }
     }
 }

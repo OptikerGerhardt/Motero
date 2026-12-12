@@ -106,6 +106,10 @@ class ReaderWebCallChainExecutor @Inject constructor(
                     val event = data["event"].asString
                     Timber.i("ReaderWebCallChainExecutor: $event")
                     when (event) {
+                        "onPenControlsVisible" -> {
+                            val visible = data["params"]?.asJsonObject?.get("visible")?.asBoolean ?: return@launch
+                            readerWebViewHandler.setPenControlsVisible(visible)
+                        }
                         "onPageKeyRefreshReady" -> {
                             val request = data["params"]?.asJsonObject?.get("request")?.asLong ?: return@launch
                             if (request > 0) readerWebViewHandler.requestPageKeyRefresh(request)

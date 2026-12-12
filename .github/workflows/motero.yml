@@ -109,7 +109,7 @@ jobs:
         shell: bash
         run: |
           python3 scripts/package_reader_assets.py
-          ./gradlew :app:testDevReleaseUnitTest :app:assembleDevRelease -PmoteroPublicRelease=true --init-script scripts/test_jvm_agent.gradle --no-build-cache --no-daemon --max-workers=4 2>&1 | tee qa-ci/android-build.log
+          ./gradlew --init-script scripts/ci_repositories.gradle :app:testDevReleaseUnitTest :app:assembleDevRelease -PmoteroPublicRelease=true --init-script scripts/test_jvm_agent.gradle --no-build-cache --no-daemon --max-workers=4 2>&1 | tee qa-ci/android-build.log
           python3 scripts/collect_test_results.py --directory app/build/test-results/testDevReleaseUnitTest --output qa-ci/native-tests.json
       - name: Check publication refuses missing or development keys
         shell: bash

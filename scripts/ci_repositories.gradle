@@ -1,0 +1,19 @@
+// GitHub-hosted runners can hit Maven Central's shared IP limit, including
+// through the plugin portal redirect. Use Google's Central mirror in CI.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        google()
+        maven { url = centralMirror }
+        gradlePluginPortal()
+    }
+}
+beforeProject { project ->
+    project.buildscript.repositories {
+        google()
+        maven { url = centralMirror }
+    }
+    project.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repo ->
+        if (repo.url?.host == 'repo.maven.apache.org') repo.url = centralMirror
+    }
+}

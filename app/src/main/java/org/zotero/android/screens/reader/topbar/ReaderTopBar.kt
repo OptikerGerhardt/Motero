@@ -116,11 +116,13 @@ internal fun ReaderTopBar(
                     state = rememberTooltipState()
                 ) {
                     if (viewState.readingModeLoading) {
-                        Box(modifier = Modifier.size(48.dp)) {
+                        IconButton(onClick = toggleReadingMode) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp).align(androidx.compose.ui.Alignment.Center),
+                                progress = { viewState.readingProgress / 100f },
+                                modifier = Modifier.size(42.dp),
                                 strokeWidth = 2.dp,
                             )
+                            Text("${viewState.readingProgress}%", style = MaterialTheme.typography.labelSmall)
                         }
                     } else {
                         IconWithPaddingM3(

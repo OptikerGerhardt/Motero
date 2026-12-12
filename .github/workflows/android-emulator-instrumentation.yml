@@ -101,7 +101,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            ./gradlew :app:connectedDevDebugAndroidTest --no-daemon --max-workers=2 --stacktrace
+            ./gradlew --init-script scripts/ci_repositories.gradle :app:connectedDevDebugAndroidTest --no-daemon --max-workers=2 --stacktrace
 
       - name: Archive real instrumentation results
         if: always()

@@ -455,6 +455,8 @@ class ReaderViewModel @Inject constructor(
     }
     fun initEveryTime(webView: ReaderCustomWebView) {
         restartDisableForceScreenOnTimer()
+        readingJob?.cancel()
+        didSetSDTPack = false
         this.readerWebView = webView
         webView.selectionActionModeDelegate = object : ReaderSelectionActionModeDelegate {
             override fun hasValidSelection(): Boolean = viewState.selectedText != null
@@ -2655,6 +2657,7 @@ class ReaderViewModel @Inject constructor(
         if (mode !in setOf("area", "stroke")) return
         defaults.setActiveEraserMode(mode)
         updateState { copy(eraserMode = mode) }
+        applyDeviceProfile(org.zotero.android.ereader.DeviceProfileStore.state.value)
         if (viewState.activeTool == ReaderAnnotationTool.eraser) viewModelScope.launch {
             updateAnnotationToolDrawColorAndSize(ReaderAnnotationTool.eraser)
         }
@@ -3009,8 +3012,13 @@ class ReaderViewModel @Inject constructor(
     }
 
     private var didSetSDTPack = false
+    private var readingJob: Job? = null
 
     fun toggleReadingMode() {
+        if (readingJob?.isActive == true) {
+            readingJob?.cancel()
+            return
+        }
         val enable = !viewState.readingModeEnabled
         if (!enable) {
             viewModelScope.launch {
@@ -3018,30 +3026,31 @@ class ReaderViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch {
+        readingJob = viewModelScope.launch {
             try {
                 if (!didSetSDTPack) {
                     updateState {
-                        copy(readingModeLoading = true)
+                        copy(readingModeLoading = true, readingProgress = 0)
                     }
                     val pack = documentWorkerController.getOrGenerateSDTPack(
                         file = this@ReaderViewModel.originalFile,
                         onProgress = { progress ->
-                            Timber.i("ReaderViewModel: SDT generation progress: $progress")
+                            launch {
+                                updateState { copy(readingProgress = progress.coerceIn(0, 100)) }
+                            }
                         },
                     )
-                    readerWebCallChainExecutor.setSDTPack(
-                        bytesBase64 = android.util.Base64.encodeToString(
-                            pack.bytes,
-                            android.util.Base64.NO_WRAP
-                        ),
-                        packVersion = pack.packVersion,
-                        schemaMajorVersion = pack.schemaMajorVersion,
-                    )
-                    didSetSDTPack = true
-                    updateState {
-                        copy(readingModeLoading = false)
+                    kotlinx.coroutines.withTimeout(30_000) {
+                        readerWebCallChainExecutor.setSDTPack(
+                            bytesBase64 = android.util.Base64.encodeToString(
+                                pack.bytes,
+                                android.util.Base64.NO_WRAP
+                            ),
+                            packVersion = pack.packVersion,
+                            schemaMajorVersion = pack.schemaMajorVersion,
+                        )
                     }
+                    didSetSDTPack = true
                 }
                 val readerSettings = defaults.getReaderSettings()
                 readerWebCallChainExecutor.setAppearance(
@@ -3054,10 +3063,14 @@ class ReaderViewModel @Inject constructor(
                 )
                 readerWebCallChainExecutor.setReadingModeEnabled(true)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                android.widget.Toast.makeText(context, org.zotero.android.R.string.reader_mode_failed, android.widget.Toast.LENGTH_LONG).show()
                 Timber.e(e, "ReaderViewModel: failed to enable reading mode")
                 updateState {
-                    copy(readingModeLoading = false, error = Error.readingModeUnavailable)
+                    copy(error = Error.readingModeUnavailable)
                 }
+            } finally {
+                updateState { copy(readingModeLoading = false) }
             }
         }
     }
@@ -3488,6 +3501,7 @@ data class ReaderViewState(
     val annotationsUpdatedCounter: Int = 0,
     val readingModeEnabled: Boolean = false,
     val readingModeLoading: Boolean = false,
+    val readingProgress: Int = 0,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     ) : ViewState {

@@ -72,6 +72,15 @@ class ReaderWebViewHandler @Inject constructor(
         }
     }
 
+    fun setPenControlsVisible(visible: Boolean) {
+        uiMainCoroutineScope.launch {
+            if (webViewAlive) (webView as? ReaderCustomWebView)?.penControlsVisible = visible
+        }
+    }
+
+    private var latestRefresh = 0L
+    private var lastRefreshTime = -1000L
+
     fun requestPageKeyRefresh(request: Long) {
         uiMainCoroutineScope.launch {
             if (!::webView.isInitialized || !webViewAlive) return@launch
@@ -88,6 +97,8 @@ class ReaderWebViewHandler @Inject constructor(
                 acknowledge()
                 return@launch
             }
+            if (request <= latestRefresh) return@launch
+            latestRefresh = request
             val deadline = SystemClock.uptimeMillis() + 1400
             view.postVisualStateCallback(request, object : WebView.VisualStateCallback() {
                 override fun onComplete(requestId: Long) {
@@ -95,9 +106,11 @@ class ReaderWebViewHandler @Inject constructor(
                     view.postOnAnimation {
                         view.postOnAnimation {
                             if (webViewAlive && view === webView && view.isShown && view.hasWindowFocus() &&
-                                SystemClock.uptimeMillis() < deadline &&
+                                requestId == latestRefresh && SystemClock.uptimeMillis() < deadline &&
+                                SystemClock.uptimeMillis() - lastRefreshTime >= 850 &&
                                 org.zotero.android.ereader.DeviceProfileStore.state.value.fullRefreshAfterPageKey
                             ) {
+                                lastRefreshTime = SystemClock.uptimeMillis()
                                 org.zotero.android.ereader.BooxFullRefresh.request(view)
                             }
                             acknowledge()
@@ -151,6 +164,7 @@ class ReaderWebViewHandler @Inject constructor(
         onRendererGone: () -> Unit = {},
     ) {
         if (::webView.isInitialized) this.webView.removeOnLayoutChangeListener(edgeLayoutListener)
+        latestRefresh = 0L
         this.webView = webView
         this.webViewAlive = false
         edgeState = null
