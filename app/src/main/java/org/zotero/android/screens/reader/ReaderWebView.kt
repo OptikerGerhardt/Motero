@@ -100,6 +100,7 @@ fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
         update = {
             it.setReaderBackground(background)
             it.readerPointerMode = !readerLoading && activeTool == null
+            it.penAsTouch = it.readerPointerMode && !toolbarOpen
             it.passivePen = it.readerPointerMode && toolbarOpen && !hasInteractiveContent
             it.normalizeDrawingButton = deviceProfile.eraserButtonMode == "hold" &&
                 (activeTool == ReaderAnnotationTool.ink || activeTool == ReaderAnnotationTool.eraser)
