@@ -6,13 +6,15 @@ on:
 permissions:
   contents: write
   actions: read
-concurrency: publish-motero-beta-348
+concurrency:
+  group: publish-motero-beta-348
+  cancel-in-progress: true
 jobs:
   publish:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
-      SOURCE: b1b1174b635276ab2ca7320d89d9032a3c7d746a
+      SOURCE: 4f1c8ff24474b761e2fa7ccba18f9e2d1237e0fd
       TAG: v1.1.11-beta.348
     steps:
       - name: Confirm Beta signing binding
