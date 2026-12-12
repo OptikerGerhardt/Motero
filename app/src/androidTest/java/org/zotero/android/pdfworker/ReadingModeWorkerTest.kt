@@ -31,11 +31,14 @@ class ReadingModeWorkerTest {
         }
         val pdf = File.createTempFile("reading mode ", ".pdf", context.cacheDir)
         try {
-            PdfDocument().use { document ->
+            val document = PdfDocument()
+            try {
                 val page = document.startPage(PdfDocument.PageInfo.Builder(400, 600, 1).create())
                 page.canvas.drawText(pdf.name, 20f, 60f, Paint().apply { textSize = 14f })
                 document.finishPage(page)
                 pdf.outputStream().use { document.writeTo(it) }
+            } finally {
+                document.close()
             }
             val worker = DocumentWorkerController(context, dispatchers, gson, store)
             val pack = withTimeout(90_000) { worker.getOrGenerateSDTPack(pdf) }
