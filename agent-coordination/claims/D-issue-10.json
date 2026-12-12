@@ -6,5 +6,5 @@
   "expiresAt": "2026-12-12T22:45:29.556987+00:00",
   "action": "Implement and verify JSON PDF outline import",
   "target": "D#10 / PR #36 JSON import",
-  "state": "active"
+  "state": "released"
 }
