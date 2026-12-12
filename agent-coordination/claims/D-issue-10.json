@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 4,
-  "token": "codex-outline-641ea6b3f89e4918bce565a269246928",
-  "acquiredAt": "2026-12-11T17:00:59.645580+00:00",
-  "expiresAt": "2026-12-11T17:28:59.645580+00:00",
-  "action": "Implement and verify in-place PDF outline saving",
-  "target": "D#10 / follow-up to PR #26",
-  "state": "released"
+  "token": "codex-outline-json-4d00a3da8fd840bf8cdc984f670ec06d",
+  "acquiredAt": "2026-12-12T22:17:29.556987+00:00",
+  "expiresAt": "2026-12-12T22:45:29.556987+00:00",
+  "action": "Implement and verify JSON PDF outline import",
+  "target": "D#10 / PR #36 JSON import",
+  "state": "active"
 }
