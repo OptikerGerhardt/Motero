@@ -45,6 +45,8 @@ export function showAnnotationPalette(annotations) {
 				let current = this.view._annotations.filter(a => ids.has(a.id) && !a.readOnly);
 				if (!this.view._readOnly && current.length) this.view._onUpdateAnnotations(current.map(a => ({ id: a.id, color })));
 				this.closePalette();
+				this.view._onSelectAnnotations([]);
+				this.view._onSetAnnotationPopup(null);
 			});
 			colors.append(button);
 		});

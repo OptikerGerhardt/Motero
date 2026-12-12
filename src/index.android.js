@@ -151,6 +151,7 @@ window.createView = (encodedOptions) => {
 		data: { url },
 		onInitialized: () => {
 			if (options.deviceProfile?.protectReaderEdges) installReaderEdgeEvents(window._view?._activeView);
+            observePageGestures(window._view);
             postMessage('onViewContentInitialized');
 		},
         onChangeHistory: ({ undoSteps, redoSteps }) => postMessage('onHistoryChanged', { canUndo: undoSteps.length > 0, canRedo: redoSteps.length > 0 }),
@@ -445,23 +446,84 @@ window.navigate = async (options) => {
 	return window._view?.navigate(decodedLocation);
 };
 
+// A finger drag can emit many scroll events. Only refresh once the new
+// reading position has settled. Pen, pinch and stationary taps never arm it.
+let cancelGestureRefresh;
+function observePageGestures(owner) {
+    const active = owner?._activeView;
+    const win = active?._iframeWindow;
+    if (!win || win === owner._gestureWindow) return;
+    owner._gestureWindow = win;
+    // Let Android consume passive tip contacts before Chromium sees a tap.
+    // Popup controls and outside-dismiss gestures still need the original event.
+    const root = win.document.documentElement;
+    let controlsVisible = false;
+    const updateControls = () => {
+        if (owner !== window._view) return;
+        const visible = !!root.querySelector('.boox-highlight-palette, .motero-bookmark-picker, .boox-manual-crop');
+        if (visible === controlsVisible) return;
+        controlsVisible = visible;
+        postMessage('onPenControlsVisible', { visible });
+    };
+    new MutationObserver(updateControls).observe(root, {childList: true});
+    updateControls();
+    let touch, timer;
+    function position() {
+        const viewer = win.PDFViewerApplication?.pdfViewer;
+        if (viewer) return [viewer.currentPageNumber, viewer.container.scrollLeft, viewer.container.scrollTop];
+        return [active.flow?.startCFI?.toString(), active.flow?.startCFIOffset, win.scrollY];
+    }
+    function cancel() {
+        clearTimeout(timer);
+        touch = null;
+    }
+    function settle() {
+        if (!touch?.released) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            const start = touch.start;
+            cancel();
+            if (owner !== window._view || active !== owner._activeView || !owner._deviceProfile?.fullRefreshAfterPageKey) return;
+            if (position().some((value, i) => value !== start[i])) waitForPageKeyRefresh(owner, active);
+        }, 350);
+    }
+    win.addEventListener('pointerdown', event => {
+        cancel();
+        if (event.pointerType !== 'touch' || !event.isPrimary || active._penInput?.busy
+            || !owner._deviceProfile?.fullRefreshAfterPageKey) return;
+        cancelGestureRefresh = cancel;
+        touch = { start: position() };
+    }, true);
+    // Browser scrolling can cancel pointer events before the finger lifts.
+    win.addEventListener('touchend', event => {
+        if (!touch || event.touches.length) return;
+        touch.released = true;
+        settle();
+    }, true);
+    win.addEventListener('touchcancel', cancel, true);
+    win.addEventListener('scroll', settle, true);
+}
+
 let hardwareNavigationQueue = Promise.resolve();
 let pageKeyRefreshID = 0;
 let pendingPageKeyRefresh;
+let refreshEpoch = 0;
 window.finishPageKeyRefresh = id => {
     if (pendingPageKeyRefresh?.id === id) pendingPageKeyRefresh.done();
 };
 
 async function waitForPageKeyRefresh(owner, active) {
+    const epoch = ++refreshEpoch;
     const viewer = active._iframeWindow?.PDFViewerApplication?.pdfViewer;
     const deadline = performance.now() + 2200;
     // PDF.js can move the viewport before its destination canvas is drawn.
     while (true) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (owner !== window._view || active !== owner._activeView || document.hidden
+        if (epoch !== refreshEpoch || owner !== window._view || active !== owner._activeView || document.hidden
                 || performance.now() >= deadline) return;
         if (!viewer || isHardwareReadingUnitRendered(viewer)) break;
     }
+    pendingPageKeyRefresh?.done();
     await new Promise(resolve => {
         const id = ++pageKeyRefreshID;
         const timeout = setTimeout(done, 1800);
@@ -476,6 +538,8 @@ async function waitForPageKeyRefresh(owner, active) {
 }
 
 window.turnPageWithHardwareButton = (next, fraction = 2 / 3, fullRefresh = false) => {
+    cancelGestureRefresh?.();
+    const epoch = ++refreshEpoch;
     let owner = window._view;
     let active = owner?._activeView;
     hardwareNavigationQueue = hardwareNavigationQueue.catch(() => {}).then(async () => {
@@ -486,7 +550,7 @@ window.turnPageWithHardwareButton = (next, fraction = 2 / 3, fullRefresh = false
         let result = await navigateWithHardwareButton(active, next, fraction);
         if (result === 'page' || result === 'scroll' || result === 'column') {
             postMessage('onEdgePageTurnTap');
-            if (fullRefresh) await waitForPageKeyRefresh(owner, active);
+            if (fullRefresh && epoch === refreshEpoch) await waitForPageKeyRefresh(owner, active);
         }
         return result;
     });

@@ -57,13 +57,14 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await pen('mouseReleased',350,360,0);
   assert.equal(await page.evaluate(()=>window._view._annotationManager._annotations.reduce((n,a)=>n+(a.position.paths?.length||0),0)),after);
   console.log('PASS losing focus during a stroke commits collected samples exactly once');
-  await page.evaluate(()=>{const v=window._view._view;window.setTool({type:'pointer'});v._booxReader.showPalette([v._annotations[0]]);});
+  await page.evaluate(()=>{const v=window._view._view;window.setTool({type:'pointer'});window._view.selectAnnotations([v._annotations[0].id]);v._booxReader.showPalette([v._annotations[0]]);});
   const colorPoint=await page.evaluate(()=>{const v=window._view._view,b=v._booxReader.palette.querySelector('[data-color="#5fb236"]'),r=b.getBoundingClientRect(),f=v._iframe.getBoundingClientRect();return{x:f.left+r.left+r.width/2,y:f.top+r.top+r.height/2};});
   await pen('mousePressed',colorPoint.x,colorPoint.y);
   assert.equal(await page.evaluate(()=>!!window._view._view._booxReader.palette?.isConnected),true,'pen down on color keeps the quickbar alive');
   await pen('mouseReleased',colorPoint.x,colorPoint.y,0);
   await page.waitForFunction(()=>window._view._view._annotations[0].color==='#5fb236');
-  console.log('PASS real pen tap chooses a quickbar color without resetting selection');
+  await page.waitForFunction(()=>window._view.getSelectedAnnotationIDs().length===0);
+  console.log('PASS pen color choice clears selection');
   await page.evaluate(async()=>{window.clearTool();window.setReaderChromeVisible(true);await window._view._view._ensureBasicPageData(0);});
   const wordPoints=indices=>page.evaluate(indices=>{const v=window._view._view,p=v._pageFitting.viewer.getPageView(0),r=p.div.getBoundingClientRect(),f=v._iframe.getBoundingClientRect();const chars=v._pdfPages[0].chars;const points=indices.map(i=>{const c=chars[i],xy=p.viewport.convertToViewportPoint((c.rect[0]+c.rect[2])/2,(c.rect[1]+c.rect[3])/2);return{x:r.left+f.left+xy[0],y:r.top+f.top+xy[1]};});return points;},indices);
   const word=await wordPoints([70,84]);

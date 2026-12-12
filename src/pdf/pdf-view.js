@@ -484,6 +484,11 @@ class PDFView {
             onEraser: (active, physical, held) => this._options.onPenEraser?.(active, physical, held),
             onRoute: event => {
                 if (routeReadingPen(this, event)) return true;
+                // Keep drawing samples, suppress the secondary mouse drag generated
+                // by some Android pen drivers while the barrel button is held.
+                if (event.cancelable && ['ink', 'eraser'].includes(this._tool.type)) {
+                    event.preventDefault();
+                }
                 const action = this.action;
                 const drawing = this._tool.type === 'eraser' ? 'erase' : this._tool.type;
                 if (event.type === 'pointermove' && this._pointerDownTap?.pointerId === event.pointerId
