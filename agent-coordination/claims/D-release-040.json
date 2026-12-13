@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "codex-release-5b863cf3bfa2405c88f697feb6c0ea9b",
+  "acquiredAt": "2026-12-13T14:51:01.052859+00:00",
+  "expiresAt": "2026-12-13T15:19:01.052859+00:00",
+  "action": "Prepare owner-approved 0.4.0 release",
+  "target": "Desktop release 0.4.0",
+  "state": "active"
+}
