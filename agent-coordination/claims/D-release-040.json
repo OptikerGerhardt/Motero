@@ -6,5 +6,5 @@
   "expiresAt": "2026-12-13T15:19:01.052859+00:00",
   "action": "Prepare owner-approved 0.4.0 release",
   "target": "Desktop release 0.4.0",
-  "state": "active"
+  "state": "released"
 }
