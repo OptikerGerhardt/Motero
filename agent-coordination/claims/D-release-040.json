@@ -1,1 +1,1 @@
-{"protocol": 1, "worker": 4, "token": "20c32a03c1744e92822e5ff7499676b3", "acquiredAt": "2026-12-13T15:24:03.284152+00:00", "expiresAt": "2026-12-13T15:36:03.284152+00:00", "action": "Owner requested release update feed integration", "target": "D#38", "state": "active"}
+{"protocol": 1, "worker": 4, "token": "20c32a03c1744e92822e5ff7499676b3", "acquiredAt": "2026-12-13T15:24:03.284152+00:00", "expiresAt": "2026-12-13T15:36:03.284152+00:00", "action": "Owner requested release update feed integration", "target": "D#38", "state": "released"}
