@@ -439,8 +439,10 @@ class ReaderViewModel @Inject constructor(
     private var automaticRecoveryUsed = false
     fun onReaderRendererGone() {
         postScrubTrimJob?.cancel()
+        didSetSDTPack = false
+        readingJob?.cancel()
         pendingBookmarkChoices.clear()
-        updateState { copy(manualCropOpen = false, bookmarkColorsOpen = false, epubProgressMarkers = emptyList(), isReaderLoading = true, selectedAnnotationKey = null,
+        updateState { copy(readingModeEnabled = false, activeTool = null, manualCropOpen = false, bookmarkColorsOpen = false, epubProgressMarkers = emptyList(), isReaderLoading = true, selectedAnnotationKey = null,
             readerAnnotationArgs = null, readerAnnotationMoreArgs = null, showCreationToolbar = false, selectedText = null, rendererFailed = automaticRecoveryUsed,
             canUndoAnnotation = false, canRedoAnnotation = false, rendererGeneration = if (automaticRecoveryUsed) rendererGeneration else rendererGeneration + 1) }
         automaticRecoveryUsed = true
@@ -1916,7 +1918,11 @@ class ReaderViewModel @Inject constructor(
 
             is ReaderWebData.setReadingModeEnabled -> {
                 updateState {
-                    copy(readingModeEnabled = successValue.enabled)
+                    copy(readingModeEnabled = successValue.enabled, pdfToolOptionsVisible = false)
+                }
+                if (viewState.activeTool != null) {
+                    updateState { copy(activeTool = null) }
+                    viewModelScope.launch { readerWebCallChainExecutor.clearTool() }
                 }
                 if (successValue.enabled && !viewState.isTopBarVisible) {
                     updateState {
@@ -2071,7 +2077,7 @@ class ReaderViewModel @Inject constructor(
         }
         val screenPageIndex = stats?.get("epubScreenPageIndex")?.asInt
         val screenPageCount = stats?.get("epubScreenPageCount")?.asInt
-        val epubPageChanged = viewState.fileType == ReaderFileType.EPUB &&
+        val epubPageChanged = (viewState.fileType == ReaderFileType.EPUB || viewState.readingModeEnabled) &&
             (pageIndex != viewState.epubPageIndex || pagesCount != viewState.epubPageCount ||
                 screenPageIndex != viewState.epubScreenPageIndex || screenPageCount != viewState.epubScreenPageCount)
         if (viewState.pageProgress != pageProgress || viewState.progressMode != progressMode ||
@@ -2209,7 +2215,8 @@ class ReaderViewModel @Inject constructor(
     fun displayedSortedKeys(): List<String> {
         return viewState.sortedKeys.filter { key ->
             if (viewState.bookmarksOnly && annotation(key)?.isReaderBookmark() != true) return@filter false
-            if (!viewState.readingModeEnabled) return@filter true
+            if (!viewState.readingModeEnabled || viewState.activeTool in listOf(ReaderAnnotationTool.ink,
+                ReaderAnnotationTool.eraser, ReaderAnnotationTool.text, ReaderAnnotationTool.image)) return@filter true
             when (annotation(key)?.type) {
                 AnnotationType.highlight, AnnotationType.underline, AnnotationType.note -> true
                 else -> false
@@ -3265,10 +3272,10 @@ class ReaderViewModel @Inject constructor(
                 if (viewState.fileType == ReaderFileType.PDF || viewState.fileType == ReaderFileType.EPUB) {
                     readerWebCallChainExecutor.setSpreadMode(readerSettings.spreadsMode)
                 }
-                if (viewState.fileType == ReaderFileType.EPUB) {
+                if (viewState.fileType == ReaderFileType.EPUB || viewState.readingModeEnabled) {
                     readerWebCallChainExecutor.setFlowMode(readerSettings.pageLayoutFlowMode)
                 }
-                if (viewState.fileType == ReaderFileType.PDF) {
+                if (viewState.fileType == ReaderFileType.PDF && !viewState.readingModeEnabled) {
                     readerWebCallChainExecutor.setScrollMode(readerSettings.scrollMode)
                     readerWebCallChainExecutor.setPageNavigation(readerSettings.effectivePageNavigation())
                     readerWebCallChainExecutor.setDirectHighlight(!readerSettings.nativeTextSelection)
@@ -3519,7 +3526,7 @@ data class ReaderViewState(
     }
 
     fun isScrubberVisible(): Boolean {
-        return fileType == ReaderFileType.PDF && !readingModeEnabled && isTopBarVisible && !manualCropOpen
+        return fileType == ReaderFileType.PDF && isTopBarVisible && !manualCropOpen
     }
 
 

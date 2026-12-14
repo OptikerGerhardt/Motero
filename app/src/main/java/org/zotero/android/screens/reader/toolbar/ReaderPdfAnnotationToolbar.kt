@@ -44,17 +44,23 @@ import org.zotero.android.uicomponents.Strings
 /** An overlay dock: opening tools never resizes the PDF viewport. */
 @Composable
 internal fun ReaderPdfAnnotationToolbar(viewModel: ReaderViewModel, state: ReaderViewState, modifier: Modifier = Modifier, enabled: Boolean = true, showRedo: Boolean = false) {
-    val tools = if (state.fileType == org.zotero.android.screens.reader.data.ReaderFileType.EPUB) listOf(
+    val textTools = listOf(
         Triple(ReaderAnnotationTool.highlight, Drawables.annotate_highlight, Strings.pdf_annotation_toolbar_highlight),
         Triple(ReaderAnnotationTool.underline, Drawables.annotate_underline, Strings.pdf_annotation_toolbar_underline),
         Triple(ReaderAnnotationTool.note, Drawables.annotate_note, Strings.pdf_annotation_toolbar_note),
-    ) else listOf(
+    )
+    val sourceTools = listOf(
         Triple(ReaderAnnotationTool.note, Drawables.annotate_note, Strings.pdf_annotation_toolbar_note),
         Triple(ReaderAnnotationTool.text, Drawables.annotate_text, Strings.pdf_annotation_toolbar_text),
         Triple(ReaderAnnotationTool.image, Drawables.annotate_area, Strings.pdf_annotation_toolbar_image),
         Triple(ReaderAnnotationTool.ink, Drawables.annotate_ink, Strings.pdf_annotation_toolbar_ink),
         Triple(ReaderAnnotationTool.eraser, Drawables.annotate_eraser, Strings.pdf_annotation_toolbar_eraser),
     )
+    val tools = when {
+        state.readingModeEnabled -> textTools + sourceTools.drop(1)
+        state.fileType == org.zotero.android.screens.reader.data.ReaderFileType.EPUB -> textTools
+        else -> sourceTools
+    }
     Row(modifier.fillMaxHeight().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         val historyEnabled = enabled && !state.isReaderLoading

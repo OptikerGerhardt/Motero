@@ -1,5 +1,6 @@
 package org.zotero.android.screens.reader.toolbar
 
+import androidx.compose.foundation.background
 import org.zotero.android.ereader.rejectPenPalms
 import androidx.compose.animation.core.animateDpAsState
 import org.zotero.android.ereader.deviceTween as tween
@@ -39,9 +40,10 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
         .padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.BottomCenter) {
         val trackWidth = minOf(maxWidth * .8f, 560.dp)
         val pageCount = state.pdfPageCount.takeIf { it > 0 } ?: previews.thumbnailCache.size
-        val previewWidth = if (profile.pdfProgressTrack) pdfTrackWidth(pageCount, trackWidth) else minOf(trackWidth,
+        val useDots = state.readingModeEnabled || profile.pdfProgressTrack
+        val previewWidth = if (useDots) pdfTrackWidth(pageCount, trackWidth) else minOf(trackWidth,
             (previews.thumbnailCache.size.coerceAtLeast(1) * 38 + 10).dp).coerceAtLeast(48.dp)
-        val toolLayout = readerToolDockLayout(maxWidth.value, epub = false)
+        val toolLayout = readerToolDockLayout(maxWidth.value, epub = false, readingMode = state.readingModeEnabled)
         val toolWidth = toolLayout.width.dp
         val (width, slide) = readerDockTransition(if (tools) toolWidth else previewWidth, tools)
         val contentWidth = minOf(width, toolWidth)
@@ -53,7 +55,15 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
             tween(180), label = "dock options height")
         val travelPx = with(density) { 60.dp.toPx() }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ReaderPageIndicatorLabel(visible = !tools, viewModel = scrubber)
+            if (state.readingModeEnabled && !tools && pageCount > 0) {
+                androidx.compose.material3.Text(
+                    stringResource(R.string.reader_pdf_page_of_count, (state.epubPageIndex ?: 0) + 1, pageCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            } else ReaderPageIndicatorLabel(visible = !tools, viewModel = scrubber)
             Surface(Modifier.width(width).rejectPenPalms(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(optionsHeight).clipToBounds(), contentAlignment = Alignment.BottomCenter) {
@@ -64,8 +74,8 @@ internal fun ReaderPdfBottomDock(viewModel: ReaderViewModel, state: ReaderViewSt
                     Box(Modifier.fillMaxWidth().height(60.dp).clipToBounds()) {
                         val previewModifier = Modifier.align(Alignment.Center)
                             .graphicsLayer { translationY = -travelPx * slide }
-                        if (profile.pdfProgressTrack) {
-                            val index = previews.selectedPage ?: 0
+                        if (useDots) {
+                            val index = if (state.readingModeEnabled) state.epubPageIndex ?: 0 else previews.selectedPage ?: 0
                             val markers = remember(pageCount, state.outlineSnapshot, state.annotationsUpdatedCounter, state.sortedKeys) {
                                 viewModel.pdfTrackMarkers(pageCount)
                             }

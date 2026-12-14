@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.1.11-beta.349 — Motero Beta
+
+- Der PDF-Lesemodus verwendet die Punktleiste der PDF mit Originalseiten, Gliederung und gemeinsamen Lesezeichen. Die Einstellungen bieten EPUB-Typografie, Ränder, Scrollen und Blättern ohne Zuschnitt.
+- Die Stifttaste markiert direkt im Lesetext. Für Freihandstriche, Radieren, Textfelder und Bereiche erscheint die Originalseite. Nach Abwahl des Werkzeugs kehrt der Lesetext zurück.
+- Beim fortlaufenden Scrollen orientieren sich Linie und Hilfskreis an der Seite unter der bisherigen Lesekante (#124).
+- Der optionale BOOX-Vollrefresh wartet auf eine geänderte und stabil gezeichnete Ansicht (#114).
+
 ## 1.1.11-beta.348 — Motero Beta
 
 - Der PDF-Lesemodus lädt seine Analyse aus dem jeweiligen App-Verzeichnis. Die Prozentanzeige lässt sich zum Abbrechen antippen. Bei einem Startfehler ist ein neuer Versuch möglich.
