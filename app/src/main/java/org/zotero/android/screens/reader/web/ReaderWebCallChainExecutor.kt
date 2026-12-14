@@ -901,7 +901,17 @@ class ReaderWebCallChainExecutor @Inject constructor(
 
     suspend fun setReadingModeEnabled(enabled: Boolean) {
         return suspendCancellableCoroutine { cont ->
-            val javascript = "javascript:setReadingModeEnabled({ enabled: $enabled });"
+            val settings = defaults.getReaderSettings()
+            val layout = gson.toJson(mapOf(
+                "enabled" to enabled,
+                "flow" to if (settings.pageLayoutFlowMode == PageLayoutFlowMode.PAGINATED) "paginated" else "scrolled",
+                "spread" to when (settings.spreadsMode) {
+                    PageSpreadsMode.NONE -> 0
+                    PageSpreadsMode.ODD -> 1
+                    PageSpreadsMode.EVEN -> 2
+                },
+            ))
+            val javascript = "javascript:setReadingModeEnabled($layout);"
             readerWebViewHandler.evaluateJavascript(javascript) {
                 cont.resume(Unit)
             }

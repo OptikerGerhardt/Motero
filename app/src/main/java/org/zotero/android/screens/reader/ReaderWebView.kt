@@ -33,7 +33,7 @@ fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
     }
     val state by recovery.observeAsState(0 to false)
     val selection = remember(viewModel) {
-        viewModel.viewStates.map { it.selectedAnnotationKey != null || it.selectedText != null || it.manualCropOpen || it.readingModeEnabled }.distinctUntilChanged()
+        viewModel.viewStates.map { it.selectedAnnotationKey != null || it.selectedText != null || it.manualCropOpen }.distinctUntilChanged()
     }
     val hasInteractiveContent by selection.observeAsState(false)
     val toolbarMode = remember(viewModel) {

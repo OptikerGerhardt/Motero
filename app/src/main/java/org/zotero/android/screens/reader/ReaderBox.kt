@@ -144,8 +144,8 @@ internal fun ReaderBox(
             val epubSide = with(density) {
                 maxOf(horizontalInsets.getLeft(this, direction), horizontalInsets.getRight(this, direction)).toDp().value
             }
-            androidx.compose.runtime.LaunchedEffect(epubTop, epubBottom, epubSide, viewportHeight, viewState.fileType) {
-                if (viewState.fileType == ReaderFileType.EPUB) {
+            androidx.compose.runtime.LaunchedEffect(epubTop, epubBottom, epubSide, viewportHeight, viewState.fileType, viewState.readingModeEnabled) {
+                if (viewState.fileType == ReaderFileType.EPUB || viewState.readingModeEnabled) {
                     viewModel.setReaderViewportInsets(epubTop, epubBottom, epubSide, viewportHeight)
                 }
             }
@@ -175,7 +175,7 @@ internal fun ReaderBox(
                     WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout).getTop(this).toDp()
                 }).background(MaterialTheme.colorScheme.surface))
             }
-            if ((viewState.fileType == ReaderFileType.HTML || viewState.readingModeEnabled) && viewState.showCreationToolbar && viewState.isTopBarVisible && !viewState.manualCropOpen) {
+            if (viewState.fileType == ReaderFileType.HTML && viewState.showCreationToolbar && viewState.isTopBarVisible && !viewState.manualCropOpen) {
                 ReaderAnnotationCreationToolbar(
                     viewState = viewState,
                     viewModel = viewModel,
@@ -219,7 +219,7 @@ internal fun ReaderBox(
             if (viewState.fileType == ReaderFileType.PDF && !viewState.manualCropOpen) {
                 val profile by org.zotero.android.ereader.DeviceProfileStore.state.collectAsState()
                 val dockVisible = viewState.isScrubberVisible() &&
-                    (profile.pdfProgressTrack || !isOverlayMode || !viewState.showSideBar)
+                    (viewState.readingModeEnabled || profile.pdfProgressTrack || !isOverlayMode || !viewState.showSideBar)
                 val isScrubberVisible = viewState.isScrubberVisible() && !viewState.showCreationToolbar
                 androidx.compose.animation.AnimatedVisibility(
                     visible = dockVisible,

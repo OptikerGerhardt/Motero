@@ -15,6 +15,8 @@ class ReaderToolDockLayoutTest {
     @Test fun `EPUB stays compact and both layouts adapt when rotating`() {
         assertEquals(248f, readerToolDockLayout(280f, true).width, 0f)
         assertEquals(296f, readerToolDockLayout(800f, true).width, 0f)
+        assertEquals(488f, readerToolDockLayout(800f, false, readingMode = true).width, 0f)
+        assertEquals(320f, readerToolDockLayout(320f, false, readingMode = true).width, 0f)
         for (width in listOf(240f, 280f, 344f, 392f, 800f)) for(epub in listOf(false,true)) {
             val layout = readerToolDockLayout(width, epub)
             assertTrue(layout.width <= width)
