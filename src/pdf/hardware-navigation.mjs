@@ -67,6 +67,7 @@ export function isHardwareReadingUnitRendered(viewer) {
 export async function navigateWithHardwareButton(view, next, fraction = 2 / 3) {
 	if (!view || view._destroyed || view._pageFitting?.editor) return 'ignored';
 	let viewer = view._iframeWindow?.PDFViewerApplication?.pdfViewer;
+	if (view.androidReading) return view.androidReading.turn(next, fraction);
 	if (!viewer) {
 		let navigate = next ? view.navigateToNextPage : view.navigateToPreviousPage;
 		if (!navigate || view.initialized === false) return 'ignored';

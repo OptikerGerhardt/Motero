@@ -232,6 +232,10 @@ window.createView = (encodedOptions) => {
             installReaderEdgeEvents(window._view?._activeView);
             updateReaderEdgeState();
         } : undefined,
+        onReadingSurfaceChanged: () => {
+            postMessage('onPenControlsVisible', {visible:false});
+            if (window._view?._deviceProfile?.protectReaderEdges) installReaderEdgeEvents(window._view._activeView);
+        },
         onBookmarkColorsOpen: open => postMessage('onBookmarkColorsOpen', { open }),
         onBookmarkColorChosen: (id, color) => postMessage('onBookmarkColorChosen', { id, color }),
 	});
@@ -293,6 +297,7 @@ window.setReaderBookmarkColor = color => {
     if (!/^#[0-9a-f]{6}$/i.test(color || '')) return;
     if (window._view) window._view._options.bookmarkColor = color;
     if (window._view?._view) window._view._view._options.bookmarkColor = color;
+    if (window._view?._sdtView) window._view._sdtView._options.bookmarkColor = color;
 };
 window.setFloatingQuickTags = (tags, selectedBackground) => {
     if (/^#[0-9a-f]{6}$/i.test(selectedBackground || '')) {
@@ -308,17 +313,28 @@ window.setFloatingQuickTags = (tags, selectedBackground) => {
 window.setReaderHighlightColor = color => {
     if (!/^#[0-9a-f]{6}$/i.test(color || '')) return;
     if (window._view) window._view._options.readerHighlightColor = color;
-    const view = window._view?._activeView;
-    if (view) view._options.readerHighlightColor = color;
+    for (const view of [window._view?._view,window._view?._sdtView]) {
+        if (view) view._options.readerHighlightColor = color;
+    }
 };
 window.setReaderIndicatorInsets = value => {
     if (!window._view) return;
     window._view._options.indicatorInsets = value;
+    if (window._view._sdtView) window._view._sdtView._options.indicatorInsets = value;
     const view = window._view._view;
     if (view) { view._options.indicatorInsets = value; view._booxReader?.scheduleIndicators(); view._renderAnnotations?.(); }
 };
 window.setReaderViewportInset = value => window._view?._view?.setReaderViewportInset?.(value);
-window.setReaderViewportInsets = value => window._view?._view?.setReaderViewportInsets?.(value);
+window.setReaderViewportInsets = value => {
+    const owner = window._view;
+    if (!owner) return;
+    owner._options.viewportInsets = value;
+    const active = owner._sdtView || owner._activeView;
+    if (active?.androidReading) {
+        active._options.viewportInsets = value;
+        active.androidReading.applyAppearance(active.appearance);
+    } else active?.setReaderViewportInsets?.(value);
+};
 window.setReaderProgress = value => {
     if (window._view) window._view._options.readingProgress = value;
     window._readingProgress?.update(value);
@@ -425,6 +441,17 @@ window.navigate = async (options) => {
 	const decodedLocation = JSON.parse(decodeBase64(options.location));
 	log("Show location: " + JSON.stringify(decodedLocation));
 	if (decodedLocation.pdfOutlineDestination) {
+        const owner = window._view;
+        if (owner?._activeView?.androidReading) {
+            const position = decodedLocation.position ?? (decodedLocation.dest
+                ? await owner._view._getPositionFromDestination(decodedLocation.dest) : null);
+            if (owner !== window._view || !owner._sdtView) return false;
+            const pageIndex = position?.pageIndex ?? decodedLocation.pageIndex;
+            if (decodedLocation.href) owner.navigate({href:decodedLocation.href});
+            else if (Number.isInteger(pageIndex)) owner.navigate({pageIndex});
+            else return false;
+            return true;
+        }
 		const view = window._view?._activeView;
 		if (!view) return false;
 		try {
@@ -452,14 +479,15 @@ let cancelGestureRefresh;
 function observePageGestures(owner) {
     const active = owner?._activeView;
     const win = active?._iframeWindow;
-    if (!win || win === owner._gestureWindow) return;
-    owner._gestureWindow = win;
+    if (!win || active._observingGestures) return;
+    active._observingGestures = true;
+
     // Let Android consume passive tip contacts before Chromium sees a tap.
     // Popup controls and outside-dismiss gestures still need the original event.
     const root = win.document.documentElement;
     let controlsVisible = false;
     const updateControls = () => {
-        if (owner !== window._view) return;
+        if (owner !== window._view || owner._activeView !== active) return;
         const visible = !!root.querySelector('.boox-highlight-palette, .motero-bookmark-picker, .boox-manual-crop');
         if (visible === controlsVisible) return;
         controlsVisible = visible;
@@ -468,11 +496,7 @@ function observePageGestures(owner) {
     new MutationObserver(updateControls).observe(root, {childList: true});
     updateControls();
     let touch, timer;
-    function position() {
-        const viewer = win.PDFViewerApplication?.pdfViewer;
-        if (viewer) return [viewer.currentPageNumber, viewer.container.scrollLeft, viewer.container.scrollTop];
-        return [active.flow?.startCFI?.toString(), active.flow?.startCFIOffset, win.scrollY];
-    }
+    const position = () => readingPosition(active);
     function cancel() {
         clearTimeout(timer);
         touch = null;
@@ -484,13 +508,14 @@ function observePageGestures(owner) {
             const start = touch.start;
             cancel();
             if (owner !== window._view || active !== owner._activeView || !owner._deviceProfile?.fullRefreshAfterPageKey) return;
-            if (position().some((value, i) => value !== start[i])) waitForPageKeyRefresh(owner, active);
+            if (position() !== start) waitForPageKeyRefresh(owner, active, start);
         }, 350);
     }
     win.addEventListener('pointerdown', event => {
         cancel();
         if (event.pointerType !== 'touch' || !event.isPrimary || active._penInput?.busy
             || !owner._deviceProfile?.fullRefreshAfterPageKey) return;
+        ++refreshEpoch;
         cancelGestureRefresh = cancel;
         touch = { start: position() };
     }, true);
@@ -512,16 +537,33 @@ window.finishPageKeyRefresh = id => {
     if (pendingPageKeyRefresh?.id === id) pendingPageKeyRefresh.done();
 };
 
-async function waitForPageKeyRefresh(owner, active) {
+function readingPosition(active) {
+    const win = active._iframeWindow;
+    const viewer = win.PDFViewerApplication?.pdfViewer;
+    const pos = viewer ? [viewer.currentPageNumber, viewer.container.scrollLeft, viewer.container.scrollTop,
+        active._pageFitting?.column?.index] : [active.flow?.startCFI?.toString(), active.flow?.startCFIOffset,
+        win.scrollX, win.scrollY, active.flow?.pageIndex];
+    return JSON.stringify(pos);
+}
+
+async function waitForPageKeyRefresh(owner, active, start) {
     const epoch = ++refreshEpoch;
     const viewer = active._iframeWindow?.PDFViewerApplication?.pdfViewer;
-    const deadline = performance.now() + 2200;
+    const deadline = performance.now() + 3600;
+    let last = start, stableSince = null;
     // PDF.js can move the viewport before its destination canvas is drawn.
     while (true) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (epoch !== refreshEpoch || owner !== window._view || active !== owner._activeView || document.hidden
                 || performance.now() >= deadline) return;
-        if (!viewer || isHardwareReadingUnitRendered(viewer)) break;
+        const current = readingPosition(active);
+        // Page index changes can precede the scroll, crop and canvas updates.
+        // Require a changed, painted position to remain stable through settling.
+        if (current === start || viewer && (!isHardwareReadingUnitRendered(viewer)
+            || active._pageFitting?.applying || active._pendingPageTurn || active._scrolling)) stableSince = null;
+        else if (current !== last || stableSince == null) stableSince = performance.now();
+        else if (performance.now() - stableSince >= 420) break;
+        last = current;
     }
     pendingPageKeyRefresh?.done();
     await new Promise(resolve => {
@@ -539,6 +581,7 @@ async function waitForPageKeyRefresh(owner, active) {
 
 window.turnPageWithHardwareButton = (next, fraction = 2 / 3, fullRefresh = false) => {
     cancelGestureRefresh?.();
+    pendingPageKeyRefresh?.done();
     const epoch = ++refreshEpoch;
     let owner = window._view;
     let active = owner?._activeView;
@@ -547,10 +590,11 @@ window.turnPageWithHardwareButton = (next, fraction = 2 / 3, fullRefresh = false
             || owner.getFocusedTextAnnotationID()) return 'ignored';
         let element = active?._iframeWindow?.document?.activeElement;
         if (element?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element?.tagName)) return 'ignored';
+        const start = fullRefresh ? readingPosition(active) : null;
         let result = await navigateWithHardwareButton(active, next, fraction);
         if (result === 'page' || result === 'scroll' || result === 'column') {
             postMessage('onEdgePageTurnTap');
-            if (fullRefresh && epoch === refreshEpoch) await waitForPageKeyRefresh(owner, active);
+            if (fullRefresh && epoch === refreshEpoch) await waitForPageKeyRefresh(owner, active, start);
         }
         return result;
     });
@@ -603,7 +647,21 @@ window.sdtAnchorToPosition = async (options) => {
 window.setReadingModeEnabled = async (options) => {
 	log("Set Reading Mode enabled: " + options.enabled);
 	try {
-		await window._view.setReadingModeEnabled(options.enabled);
+		const owner = window._view;
+        owner._readingLayout = {flow:options.flow, spread:options.spread};
+        owner._activeView._directHighlight?.reset();
+        window.dismissBookmarkColors();
+        owner.selectAnnotations([]);
+        owner.setTool();
+        await owner.setReadingModeEnabled(options.enabled);
+        if (owner !== window._view) return;
+        observePageGestures(owner);
+        postMessage('onPenControlsVisible', {visible:false});
+        if (owner._deviceProfile?.protectReaderEdges) installReaderEdgeEvents(owner._activeView);
+        if (owner._sdtView?.androidReading) {
+            owner._sdtView._updateViewState();
+            owner._sdtView._updateViewStats();
+        }
 	}
 	catch (error) {
 		log("Reading Mode unavailable: " + error);

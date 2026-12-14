@@ -35,6 +35,7 @@ export class PDFReadingPositionCue {
         this.viewer = this.win.PDFViewerApplication.pdfViewer;
     }
     schedule(edge = null) {
+        if (!edge && this.view._pageNavigation?.mode === 'continuous') edge = this.view._booxReader?.edge;
         this.clear();
         if (!this.enabled) return;
         const request = this.pending = {edge, pageIndex: edge?.pageIndex ?? this.viewer.currentPageNumber - 1};
@@ -53,7 +54,9 @@ export class PDFReadingPositionCue {
     async show(request) {
         const view = this.view, v = this.viewer, c = v.container, index = request.pageIndex;
         const valid = () => this.pending === request && this.enabled && !view._destroyed && !view._pageFitting?.editor
-            && !view._pageFitting?.zooming && !view._booxReader?.isOverview() && v.currentPageNumber === index + 1;
+            && !view._pageFitting?.zooming && !view._booxReader?.isOverview() && (v.currentPageNumber === index + 1 ||
+                request.edge && view._pageNavigation?.mode === 'continuous'
+                && v._getVisiblePages().views.some(entry => entry.id === index + 1));
         if (!valid()) { this.clearIfCurrent(request); return; }
         const page = v.getPageView(index);
         if (!page?.pdfPage) { this.clearIfCurrent(request); return; }
@@ -68,7 +71,7 @@ export class PDFReadingPositionCue {
         const frame = view._pageFitting?.layout?.boxes?.[index];
         const width = frame ? (viewport.width-frame.left-frame.right)*sx : p.width;
         const height = frame ? (viewport.height-frame.top-frame.bottom)*sy : p.height;
-        if (width <= c.clientWidth+2 && height <= c.clientHeight+2) { this.clearIfCurrent(request); return; }
+        if (!request.edge && width <= c.clientWidth+2 && height <= c.clientHeight+2) { this.clearIfCurrent(request); return; }
         if (frame) {
             clip.left = Math.max(clip.left,p.left+frame.left*sx);
             clip.top = Math.max(clip.top,p.top+frame.top*sy);

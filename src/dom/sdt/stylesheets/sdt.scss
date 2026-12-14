@@ -263,3 +263,62 @@ blockquote {
 }
 
 :root[data-margins="custom"] body { max-inline-size: none; padding-inline: var(--reader-side-margin); }
+
+:root.motero-sdt {
+    --side: var(--reader-side-margin-resolved, 5vw);
+    --before: max(0px, calc(var(--reader-safe-top, 0px) + var(--reader-block-top, 3vh)));
+    --after: max(0px, calc(var(--reader-safe-bottom, 0px) + var(--reader-block-bottom, 3vh)));
+    scroll-padding-top: var(--before);
+
+    body {
+        box-sizing: border-box;
+        padding: var(--before) var(--side) var(--after);
+        max-inline-size: 100%;
+        margin: 0;
+    }
+    #sdt-content {
+        zoom: 1;
+        font-size: calc(1em * var(--scale, 1));
+        -webkit-text-stroke-width: var(--reader-text-stroke, 0px);
+    }
+    @each $alignment in start, justify, center, end {
+        &[data-reader-text-alignment="#{$alignment}"] #sdt-content :is(p, li, blockquote) {
+            text-align: $alignment !important;
+        }
+    }
+    &.sdt-paged {
+        scroll-snap-type: x mandatory;
+        overflow-y: hidden;
+        overflow-x: auto;
+        scrollbar-width: none;
+        #sdt-content {
+            height: max(60px, calc(100vh - var(--before) - var(--after)));
+            column-count: 1;
+            column-fill: auto;
+            .sdt-page-start { break-before: column; }
+            column-gap: calc(2 * var(--side));
+        }
+        &.sdt-spread #sdt-content { column-count: 2; }
+        &.sdt-even #sdt-content::before {
+            content: "";
+            display: block;
+            height: 1px;
+            break-after: column;
+        }
+        img { max-height: calc(100vh - var(--before) - var(--after)); object-fit: contain; }
+    }
+    .motero-sdt-snaps {
+        position: absolute;
+        inset: 0 auto auto 0;
+        display: flex;
+        pointer-events: none;
+        i { flex: 0 0 100vw; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; }
+    }
+    .motero-sdt-bookmark {
+        position: fixed;
+        top: 0;
+        z-index: 9000;
+        pointer-events: none;
+        clip-path: polygon(0 0,100% 0,100% 100%,50% 77.5%,0 100%);
+    }
+}

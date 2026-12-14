@@ -1,4 +1,6 @@
 import queue from 'queue';
+import { AndroidReading } from './android-reading';
+import { isReaderBookmark } from '../../common/reader-bookmark.mjs';
 import {
 	AnnotationType,
 	WADMAnnotation,
@@ -92,7 +94,8 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 
 	private _destroyed = false;
 
-	private _lastVisibleBlockIndex: number | null = null;
+	androidReading?: AndroidReading;
+    private _lastVisibleBlockIndex: number | null = null;
 
 	private _pageProgressionRTL: boolean | null = null;
 
@@ -127,6 +130,13 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		await super._handleViewCreated(viewState);
 
 		this._setScale(viewState.scale ?? 1);
+        const mobile = this._options as any;
+        if (mobile.androidPDF) {
+            for (let page = 1; page < this._pagesCount; page++) {
+                this._getPageStartElement(page)?.classList.add('sdt-page-start');
+            }
+            this.androidReading = new AndroidReading(this, mobile.androidPDF, mobile.readingLayout || {});
+        }
 		this._initOutline();
 		if (getBlockCrops) {
 			this._prepareSourceCrops(getBlockCrops);
@@ -144,8 +154,9 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 	// Top-level SDT block index for the block nearest the top of the
 	// viewport, or null
 	getVisibleBlockIndex(_structure?: StructuredDocumentText): number | null {
-		let blocks = this._iframeDocument.querySelectorAll('#sdt-content > [data-ref-path]');
-		let bestRefPath: string | null = null;
+		if (this.androidReading) return this.androidReading.visibleBlock();
+        let blocks = this._iframeDocument.querySelectorAll('#sdt-content > [data-ref-path]');
+        let bestRefPath: string | null = null;
 		let bestDist = Infinity;
 		for (let block of blocks) {
 			let rect = block.getBoundingClientRect();
@@ -327,6 +338,7 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 	}
 
 	override destroy() {
+        this.androidReading?.destroy();
 		this._destroyed = true;
 		this._sourceCropObserver?.disconnect();
 		this._sourceCropRenderQueue?.end();
@@ -342,7 +354,8 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		return items.map(item => ({
 			title: item.title,
 			location: item.ref
-				? { href: '#sdt-' + item.ref.join('.') }
+				? { href: '#sdt-' + item.ref.join('.'),
+                    ...(this.androidReading ? {pageIndex: this._pageForBlock(item.ref[0]) ?? undefined} : {}) }
 				: item.target?.position?.pageIndex !== undefined
 					? { pageIndex: item.target.position.pageIndex }
 					: {},
@@ -418,7 +431,8 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 	}
 
 	protected override _getAnnotationDisplayedRange(annotation: Partial<WADMAnnotation> & Pick<WADMAnnotation, 'type' | 'position'>): Range | null {
-		let range = this.toDisplayedRange(annotation.position);
+		if (this.androidReading && isReaderBookmark(annotation)) return null;
+        let range = this.toDisplayedRange(annotation.position);
 		if (!range) return null;
 		// Note annotations anchor to a point -- display them on their block
 		if (annotation.type === 'note') {
@@ -571,7 +585,8 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 	override navigate(location: NavLocation, options: NavigateOptions = {}) {
 		if (location.href?.startsWith('#sdt-')) {
 			let el = this._iframeDocument.getElementById(location.href.slice(1));
-			if (el) {
+			if (el && this.androidReading) this.androidReading.show(el);
+            else if (el) {
 				scrollIntoView(el, {
 					behavior: options.behavior ?? 'smooth',
 					block: options.block ?? 'start',
@@ -612,7 +627,11 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		if (!range) {
 			return;
 		}
-		let rect = getBoundingPageRect(range);
+		if (this.androidReading?.paged) {
+            this.androidReading.show(range);
+            return;
+        }
+        let rect = getBoundingPageRect(range);
 		if (!rect || options.ifNeeded && isPageRectVisible(rect, this._iframeWindow, options.visibilityMargin ?? 0)) {
 			return;
 		}
@@ -640,7 +659,9 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		// Keep the hidden base view's position in sync, so page numbers stay
 		// correct and the document reopens where the user left off
 		let blockIndex = this.getVisibleBlockIndex();
-		this._lastVisibleBlockIndex = blockIndex;
+		if (this.androidReading && blockIndex === this._lastVisibleBlockIndex) return;
+        this._lastVisibleBlockIndex = blockIndex;
+        this.androidReading?.refresh();
 		if (blockIndex !== null) {
 			this._options.data.syncBaseView(blockIndex);
 		}
@@ -649,6 +670,10 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 	protected override _updateViewStats() {
 		let pageIndex = this._getVisiblePageIndex();
 		let viewStats: ViewStats = {
+            ...(this.androidReading && pageIndex !== null ? {
+                pageIndex, pageLabel: this._structure.catalog.pages?.[pageIndex]?.label || String(pageIndex+1),
+                percentage: (pageIndex+1) / Math.max(1, this._pagesCount),
+            } : {}),
 			canCopy: !!this._selectedAnnotationIDs.length || !(this._iframeWindow.getSelection()?.isCollapsed ?? true),
 			canZoomIn: this.scale === undefined || this.scale < this.MAX_SCALE,
 			canZoomOut: this.scale === undefined || this.scale > this.MIN_SCALE,
@@ -674,8 +699,11 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 	}
 
 	private _getVisiblePageIndex(): number | null {
-		let blockIndex = this._lastVisibleBlockIndex ?? this.getVisibleBlockIndex();
-		if (blockIndex === null) {
+		return this._pageForBlock(this._lastVisibleBlockIndex ?? this.getVisibleBlockIndex());
+    }
+
+    private _pageForBlock(blockIndex: number | null): number | null {
+        if (blockIndex === null) {
 			return null;
 		}
 		for (let pageIndex = 0; pageIndex < this._pagesCount; pageIndex++) {
@@ -693,10 +721,8 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 			return null;
 		}
 		for (let i = span.startIndex; i < span.endIndexExclusive; i++) {
-			let el = this._iframeDocument.querySelector<HTMLElement>(
-				`#sdt-content > [data-ref-path="${i}"]`
-			);
-			if (el) {
+			let el = this._iframeDocument.getElementById('sdt-' + i);
+            if (el) {
 				return el;
 			}
 		}
@@ -714,14 +740,16 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		for (let i = pageIndex; i < this._pagesCount; i++) {
 			let el = this._getPageStartElement(i);
 			if (el) {
-				scrollIntoView(el, { behavior: 'instant', block: 'start' });
+				if (this.androidReading) this.androidReading.show(el);
+                else scrollIntoView(el, { behavior: 'instant', block: 'start' });
 				return;
 			}
 		}
 		for (let i = pageIndex - 1; i >= 0; i--) {
 			let el = this._getPageStartElement(i);
 			if (el) {
-				scrollIntoView(el, { behavior: 'instant', block: 'start' });
+				if (this.androidReading) this.androidReading.show(el);
+                else scrollIntoView(el, { behavior: 'instant', block: 'start' });
 				return;
 			}
 		}
@@ -760,11 +788,13 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 	}
 
 	navigateToPreviousPage() {
-		this._navigateToAdjacentPage(-1);
+		if (this.androidReading) { this.androidReading.turn(false, 1); return; }
+        this._navigateToAdjacentPage(-1);
 	}
 
 	navigateToNextPage() {
-		this._navigateToAdjacentPage(1);
+		if (this.androidReading) { this.androidReading.turn(true, 1); return; }
+        this._navigateToAdjacentPage(1);
 	}
 
 	private _navigateLeft() {

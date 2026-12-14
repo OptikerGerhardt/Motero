@@ -59,7 +59,12 @@ export class PDFBooxReader {
 		this.onPage = () => {
 			this.bookmarkColors.dismiss();
 			this.closePalette();
-			if (this.edge && this.edge.pageIndex !== this.viewer.currentPageNumber - 1) this.clearEdge();
+			if (this.edge && this.view._pageNavigation?.mode === 'continuous') {
+                const edge = this.edge;
+                this.showEdge(edge);
+                if (this.edge) return;
+            }
+            if (this.edge && this.edge.pageIndex !== this.viewer.currentPageNumber - 1) this.clearEdge();
             this.readingCue?.schedule();
 		};
 		this.doc.addEventListener('pointerdown', this.onDown, true);
@@ -272,13 +277,22 @@ export class PDFBooxReader {
 	closePalette() { const palette = this.palette; this.palette = null; this.paletteAnchor = null; palette?.remove(); }
 
 	captureEdge(next) {
-		let v = this.viewer, p = v.getPageView(v.currentPageNumber - 1), c = v.container;
-		if (!p?.pdfPage) return null;
-		let r = p.div.getBoundingClientRect(), b = c.getBoundingClientRect();
-		let y = (next ? b.top + c.clientTop + c.clientHeight : b.top + c.clientTop) - r.top - p.div.clientTop;
-		if (y < 0 || y > p.div.clientHeight) return null;
-		return { pageIndex: p.id - 1, scale: v.currentScale, next,
-			point: p.getPagePoint(0, y) };
+		const v = this.viewer, c = v.container;
+        const bounds = c.getBoundingClientRect();
+        const edge = bounds.top + c.clientTop + (next ? c.clientHeight : 0);
+        // PDF.js can still designate the page with the largest visible area
+        // as current while the reading edge already lies on the next page.
+        const pages = this.view._pageNavigation?.mode === 'continuous'
+            ? v._getVisiblePages().views.map(entry => entry.view)
+            : [v.getPageView(v.currentPageNumber - 1)];
+        for (const p of pages) {
+            if (!p?.pdfPage) continue;
+            const r = p.div.getBoundingClientRect();
+            const y = edge - r.top - p.div.clientTop;
+            if (y < 0 || y > p.div.clientHeight) continue;
+            return { pageIndex: p.id - 1, scale: v.currentScale, next, point: p.getPagePoint(0, y) };
+        }
+        return null;
 	}
 
 	showEdge(edge) {
@@ -319,7 +333,8 @@ export class PDFBooxReader {
 		let edge = v.container.scrollTop > gesture.top ? gesture.forward : gesture.backward;
 		this.win.clearTimeout(this.scrollSettled);
 		this.scrollSettled = this.win.setTimeout(() => {
-			if (edge?.pageIndex === v.currentPageNumber - 1) this.showEdge(edge);
+			if (edge && (this.view._pageNavigation?.mode === 'continuous'
+                || edge.pageIndex === v.currentPageNumber - 1)) this.showEdge(edge);
 			else this.clearEdge();
 			this.gestureScroll = null;
 		}, 160);

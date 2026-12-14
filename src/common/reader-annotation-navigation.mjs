@@ -1,3 +1,4 @@
+import { isReaderBookmark } from './reader-bookmark.mjs';
 import { getHardwareScrollLimits } from '../pdf/hardware-navigation.mjs';
 
 export async function settleReaderViewport(view) {
@@ -23,6 +24,11 @@ export function navigateReaderAnnotation(view, annotation) {
         await settleReaderViewport(view);
         if(view._destroyed || view._readerAnnotationNavigation!==request)return false;
         const index=annotation.position?.pageIndex;
+        if (view.androidReading && Number.isInteger(index)) {
+            if (isReaderBookmark(annotation) || !view.toDisplayedRange(annotation.position)) view.navigate({pageIndex:index});
+            else view.navigate({position:annotation.position}, {behavior:'instant'});
+            return true;
+        }
         if (!Number.isInteger(index)) {
             await view.navigate({position:annotation.position});
         } else {

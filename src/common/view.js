@@ -96,6 +96,7 @@ class View {
 					this._view.setSelectedAnnotationIDs(ids);
 				}
 				this._sdtView?.setAnnotations(this._getSDTAnnotations(annotations));
+                this._sdtView?.androidReading?.refresh();
 			},
 			onChangeHistory: options.onChangeHistory,
 			onChangeFilter: nop
@@ -111,7 +112,7 @@ class View {
 	// The view the user currently interacts with: the Reading Mode overlay
 	// when enabled, otherwise the base view
 	get _activeView() {
-		return this._sdtView || this._view;
+		return this._editingSource ? this._view : this._sdtView || this._view;
 	}
 
 	_getCommonViewOptions() {
@@ -222,7 +223,7 @@ class View {
 			onSetOutline: (outline) => {
 				// Keep the base view's outline to restore once Reading Mode is disabled
 				this._baseViewOutline = outline;
-				if (!this._sdtView) {
+				if (!this._sdtView || this._view._booxReader && outline?.length) {
 					this._options.onSetOutline(outline);
 				}
 				// Propagate back to view, as in Reader
@@ -282,10 +283,12 @@ class View {
 	// the overlay
 	_handleViewStatsChange() {
 		let stats = this._baseViewStats;
-		if (this._sdtView && this._sdtViewStats) {
+		if (!this._editingSource && this._sdtView && this._sdtViewStats) {
 			stats = { ...this._sdtViewStats };
 			for (let key of BASE_VIEW_STATS_KEYS) {
-				if (this._baseViewStats && key in this._baseViewStats) {
+				if (this._sdtView.androidReading && Number.isInteger(stats.pageIndex)
+                    && ['pageIndex', 'pageLabel', 'percentage'].includes(key)) continue;
+                if (this._baseViewStats && key in this._baseViewStats) {
 					stats[key] = this._baseViewStats[key];
 				}
 				else {
@@ -294,7 +297,7 @@ class View {
 			}
 		}
 		if (stats) {
-			let textScale = this._type === 'epub' || this._sdtView ? this._activeView?.scale : undefined;
+			let textScale = this._type === 'epub' || this._sdtView && !this._editingSource ? this._activeView?.scale : undefined;
 			this._emitViewStats({ ...stats, ...(textScale ? { textScale } : {}) });
 		}
 	}
@@ -304,6 +307,9 @@ class View {
 		let view = new SDTView({
 			...this._getCommonViewOptions(),
 			tool: this._getSDTTool(this._tool),
+            mobileAnnotations: !!baseView._booxReader,
+            androidPDF: baseView._booxReader,
+            readingLayout: this._readingLayout,
 			annotations: this._getSDTAnnotations([...this._annotationManager._annotations]),
 			viewState: this._appearance ? { appearance: this._appearance, scale: this._appearance.textScale } : {},
 			location: baseView.getSDTLocation?.(sdt.structure) ?? null,
@@ -325,8 +331,8 @@ class View {
 				if (this._sdtView !== view) {
 					return;
 				}
-				this._options.onSetOutline(outline);
-				view.setOutline(outline);
+				if (!baseView._booxReader || !this._baseViewOutline?.length) this._options.onSetOutline(outline);
+                view.setOutline(outline);
 			},
 			data: {
 				structure: sdt.structure,
@@ -334,7 +340,7 @@ class View {
 				paged: this._type === 'pdf',
 				getSourceAnnotationMeta: position => baseView.getAnnotationMeta?.(position) ?? null,
 				syncBaseView: (blockIndex) => {
-					baseView.navigateToSDTBlock?.(sdt.structure, blockIndex);
+					if (!this._editingSource) baseView.navigateToSDTBlock?.(sdt.structure, blockIndex);
 				},
 				getImageForBlock: (blockRef) => {
 					return baseView.getSDTBlockImage?.(sdt.structure, blockRef)
@@ -350,6 +356,7 @@ class View {
 
 	_destroySDTView() {
 		let view = this._sdtView;
+        this._editingSource = false;
 		this._sdtView = null;
 		this._sdtViewStats = null;
 		view._iframe?.remove();
@@ -389,8 +396,19 @@ class View {
 					baseIframe.style.visibility = 'hidden';
 					baseIframe.style.position = 'absolute';
 				}
-				this._sdtView = this._createSDTView(sdt);
-				let initialized = await this._sdtView.initializedPromise;
+				let initialized;
+                try {
+                    this._sdtView = this._createSDTView(sdt);
+                    initialized = await this._sdtView.initializedPromise;
+                }
+                catch (error) {
+                    if (this._sdtView) this._destroySDTView();
+                    else if (baseIframe) {
+                        baseIframe.style.visibility = '';
+                        baseIframe.style.position = '';
+                    }
+                    throw error;
+                }
 				if (initialized === false) {
 					this._destroySDTView();
 					throw new Error('Reading Mode failed to initialize');
@@ -564,7 +582,37 @@ class View {
         }
         this._syncPenTool();
     }
+    // Freehand paths, text boxes and areas need the real PDF page. Keep
+    // the reflow mounted so leaving the tool restores the precise line.
+    _showSourceForTool(source) {
+        const overlay = this._sdtView;
+        if (!overlay?.androidReading || source === !!this._editingSource) return;
+        this._activeView._directHighlight?.reset();
+        this._activeView.bookmarkColors?.dismiss();
+        this._view._booxReader.closePalette();
+        this._editingSource = source;
+        for (const view of [overlay, this._view]) {
+            const hidden = this._activeView !== view;
+            view._iframe.style.visibility = hidden ? 'hidden' : '';
+            view._iframe.style.position = hidden ? 'absolute' : '';
+        }
+        if (source) {
+            this._sourcePage = overlay._getVisiblePageIndex();
+            if (Number.isInteger(this._sourcePage)) {
+                this._view.navigate({pageIndex:this._sourcePage}, {skipHistory:true, behavior:'instant'});
+            }
+        }
+        else {
+            const pageIndex = this._view._booxReader.viewer.currentPageNumber - 1;
+            if (pageIndex !== this._sourcePage) overlay.navigate({pageIndex}, {skipHistory:true});
+            overlay._handleViewUpdate();
+        }
+        this._options.onReadingSurfaceChanged?.();
+        this._handleViewStatsChange();
+    }
+
     _applyTool(tool) {
+        this._showSourceForTool(['ink','eraser','image','text'].includes(tool.type));
 		this._tool = tool;
 		this._view.setTool(tool);
 		this._sdtView?.setTool(this._getSDTTool(tool));
@@ -675,7 +723,9 @@ class View {
 	}
 
 	setDirectHighlight(enabled) {
-		this._view.setDirectHighlight?.(enabled);
+		this._options.directHighlight = enabled;
+        this._view.setDirectHighlight?.(enabled);
+        this._sdtView?.setDirectHighlight(enabled);
 	}
 
 	navigate(location) {
@@ -730,6 +780,7 @@ class View {
 	 * @param mode paginated|scrolled
 	 */
 	setFlowMode(mode) {
+        if (this._sdtView?.androidReading) return this._sdtView.androidReading.setLayout({flow:mode});
 		this._ensureType('epub');
 		this._view.setFlowMode(mode);
 	}
@@ -746,6 +797,7 @@ class View {
 	 * @param {import('../dom/epub/epub-view').SpreadMode} mode
 	 */
 	setSpreadMode(mode) {
+        if (this._sdtView?.androidReading) return this._sdtView.androidReading.setLayout({spread:mode});
 		this._ensureType('pdf', 'epub');
 		this._view.setSpreadMode(mode);
 	}
@@ -767,7 +819,8 @@ class View {
 			textScale: appearance.textScale,
 		};
 		this._view?.setAppearance?.(this._appearance);
-		this._sdtView?.setAppearance?.(this._appearance);
+		if (this._sdtView?.androidReading) this._sdtView.androidReading.applyAppearance(this._appearance);
+        else this._sdtView?.setAppearance?.(this._appearance);
 	}
 
 	/**

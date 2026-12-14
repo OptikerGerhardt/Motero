@@ -1,0 +1,117 @@
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert/strict');
+// SDT pack generated from the repository's six-page fixture using Motero's bundled PDF worker.
+const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dirname,'../test/fixtures/boox-pages.pdf');
+(async()=>{
+ const server=http.createServer((req,res)=>{let u=decodeURIComponent(new URL(req.url,'http://localhost').pathname),file=u==='/touch.pdf'?fixture:path.join(root,u);if(!fs.existsSync(file)){res.writeHead(404);res.end();return;}res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.pdf':'application/pdf'})[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let origin='http://127.0.0.1:'+server.address().port,browser;
+ try{
+  browser=await chromium.launch({executablePath:process.env.BOOX_TEST_BROWSER,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+  let page=await browser.newPage({viewport:{width:600,height:800},isMobile:true,hasTouch:true});page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.stack));
+  const cdp=await page.context().newCDPSession(page);
+  const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((p,i)=>({...p,id:i+1,radiusX:2,radiusY:2}))});
+  async function open(options={}){
+   await page.goto(origin+'/view.html');await page.evaluate(()=>{window.messages=[];let c=new MessageChannel();c.port1.onmessage=e=>window.messages.push(JSON.parse(e.data));window.postMessage('initPort','*',[c.port2]);});
+   await page.waitForFunction(()=>window.messages.some(x=>x.message?.event==='onInitialized'));
+   await page.evaluate(o=>window.createView(btoa(JSON.stringify(o))),{type:'pdf',url:origin+'/touch.pdf',annotations:[],directHighlight:true,viewState:{pageIndex:0,scale:'page-width',scrollMode:0,spreadMode:0},...options});
+   await page.waitForFunction(()=>window._view?._view?._resolveInitializedPromise===null);await page.evaluate(()=>window._view._view._ensureBasicPageData(0));
+  }
+  await open();
+  await page.evaluate(async bytes=>{
+    window.setSDTPack({bytes,packVersion:1,schemaMajorVersion:1});
+    window.setAppearance({margins:7,topMargin:3,bottomMargin:4,fontFamily:'sans-serif',textScale:1.1,textAlignment:'start',fontBoldness:0.5,lineHeight:1.3,wordSpacing:0,letterSpacing:0});
+    await window.setReadingModeEnabled({enabled:true,flow:'scrolled'});
+    if (!window._view._sdtView) throw Error('SDT not loaded');
+    window.sdt=window._view._sdtView;
+  },fs.readFileSync(path.resolve(__dirname,'../test/fixtures/boox-pages.sdt.b64'),'utf8').trim());
+  const go = pageIndex => page.evaluate(pageIndex => window.navigate({
+    location:btoa(JSON.stringify({pageIndex}))
+  }),pageIndex);
+  const atPage = i => page.waitForFunction(i=>window.sdt._getVisiblePageIndex()===i,i);
+  await atPage(0);
+  assert.deepEqual(await page.evaluate(()=>{
+    const v=window.sdt,w=v._iframeWindow,d=w.document;
+    return [!!v._directHighlight,w.getComputedStyle(d.body).paddingLeft,
+      w.getComputedStyle(d.querySelector('p')).textAlign,!!v._pageFitting];
+  }),[true,'42px','start',false]);
+  await page.touchscreen.tap(540,33);
+  await page.waitForFunction(()=>!window.sdt.androidReading.flag.hidden);
+  const mark = await page.evaluate(()=>window._view._view._booxReader.findBookmark(0).id);
+  await touch('touchStart',[{x:540,y:33}]);
+  await page.waitForFunction(()=>window.sdt.bookmarkColors.isOpen);
+  await touch('touchEnd',[]);
+  await page.evaluate(()=>window.dismissBookmarkColors());
+  await page.waitForFunction(()=>!window.sdt.bookmarkColors.layer);
+  await go(3);
+  await atPage(3);
+  assert.ok(await page.evaluate(()=>window.sdt.androidReading.flag.hidden));
+  assert.ok(await page.evaluate(id=>window.focusReaderBookmark(id),mark));
+  await atPage(0);
+  await page.evaluate(()=>window.navigate({location:btoa(JSON.stringify({position:{pageIndex:3},pdfOutlineDestination:true}))}));
+  await atPage(3);
+  console.log('PASS page dots, outline and shared PDF bookmark');
+  await page.evaluate(()=>window._view.setFlowMode('paginated'));
+  await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX>0);
+  await atPage(3);
+  const x = await page.evaluate(()=>window.sdt._iframeWindow.scrollX);
+  assert.equal(await page.evaluate(()=>window.turnPageWithHardwareButton(true)),'page');
+  assert.equal(await page.evaluate(()=>window.sdt._iframeWindow.scrollX),x+600);
+  await page.evaluate(()=>window._view.setSpreadMode(1));
+  assert.equal(await page.evaluate(()=>window.sdt._iframeWindow.getComputedStyle(window.sdt.androidReading.content).columnCount),'2');
+  await page.evaluate(()=>{window._view.setSpreadMode(0);window._view.setFlowMode('scrolled');});
+  await go(0);
+  await atPage(0);
+  console.log('PASS pagination, spreads, return to continuous');
+  await page.evaluate(()=>window.setTool({type:'ink',color:'#2ea8e5',size:3}));
+  assert.equal(await page.evaluate(()=>window._view._activeView===window._view._view),true);
+  await page.evaluate(()=>window.setPenEraser(true));
+  assert.equal(await page.evaluate(()=>window._view._activeView._tool.type),'eraser');
+  await page.evaluate(()=>{window.setPenEraser(false);window.clearTool()});
+  assert.equal(await page.evaluate(()=>window._view._activeView===window.sdt),true);
+  await atPage(0);
+  console.log('PASS ink and eraser use the original PDF and return to the same SDT');
+  await page.evaluate(()=>{window.setAnnotationToolbarOpen(true);window.setPenEraser(true)});
+  const [a,b]=await page.evaluate(()=>{
+    const doc=window.sdt._iframeDocument, span=doc.querySelector('#sdt-content [data-text-index]');
+    const text=span.firstChild;
+    return [2,17].map(i=>{const r=doc.createRange();r.setStart(text,i);r.setEnd(text,i+1);
+      const box=r.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2];});
+  });
+  const pen=(type,[x,y],buttons=1)=>cdp.send('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',buttons,pointerType:'pen',clickCount:type==='mouseMoved'?0:1,force:.5});
+  await pen('mousePressed',a);await pen('mouseMoved',b);
+  await page.evaluate(()=>window.setPenEraser(false));
+  await pen('mouseReleased',b,0);
+  await page.waitForFunction(()=>window._view._view._annotations.some(a=>a.type==='highlight'&&a.position.pageIndex===0));
+  await page.evaluate(()=>window.setReadingModeEnabled({enabled:false}));
+  assert.equal(await page.evaluate(()=>window._view._view._annotations.length),2);
+  console.log('PASS barrel highlights persist in the original PDF');
+  await open({pageNavigation:'continuous',pageFitting:{mode:'width',reference:'page',margin:0}});
+  await page.waitForFunction(()=>window._view._view._pageFitting?.applied);
+  await page.evaluate(async()=>{
+    const v=window._view._view,f=v._pageFitting,viewer=f.viewer,c=viewer.container;
+    const second=viewer.getPageView(1);
+    await v._ensureBasicPageData(1,await viewer.pdfDocument.getPage(2));
+    c.scrollTop+=second.div.getBoundingClientRect().top-c.getBoundingClientRect().top-c.clientHeight+150;
+    viewer.update();
+  });
+  await page.waitForFunction(()=>{
+    const v=window._view._view,b=v._booxReader;
+    return !v._scrolling && b.viewer.currentPageNumber===1 && b.captureEdge(true)?.pageIndex===1;
+  });
+  await page.evaluate(()=>{
+    window.started=performance.now();
+    window.turnPageWithHardwareButton(true,0.55,true);
+  });
+  await page.waitForFunction(()=>window._view._view._iframeWindow.document.querySelector('.motero-reading-position-cue'));
+  const [line,word]=await page.evaluate(()=>{
+    const d=window._view._view._iframeWindow.document;
+    return ['.boox-reading-edge','.motero-reading-position-cue'].map(selector=>d.querySelector(selector)?.getBoundingClientRect().top);
+  });
+  assert.ok(line>340 && line<380 && word>=line-35,JSON.stringify({line,word}));
+  await page.waitForFunction(()=>window.messages.some(m=>m.message?.event==='onPageKeyRefreshReady'));
+  assert.ok(await page.evaluate(()=>performance.now()-window.started>=420));
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(()=>window.messages.filter(m=>m.message?.event==='onPageKeyRefreshReady').length),1);
+  console.log('PASS continuous reading edge on following page and one delayed refresh');
+  assert.deepEqual(errors,[]);
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+})().catch(e=>{console.error(e);process.exitCode=1;});
