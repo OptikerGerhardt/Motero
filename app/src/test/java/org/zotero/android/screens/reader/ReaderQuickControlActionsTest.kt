@@ -50,7 +50,10 @@ class ReaderQuickControlActionsTest {
         val visible = ReaderViewState(fileType = ReaderFileType.PDF, isTopBarVisible = true)
         assertTrue(visible.isScrubberVisible())
         assertFalse(visible.copy(isTopBarVisible = false).isScrubberVisible())
-        assertFalse(visible.copy(readingModeEnabled = true).isScrubberVisible())
+        val reading = visible.copy(readingModeEnabled = true)
+        assertTrue(reading.isScrubberVisible())
+        assertFalse(reading.copy(isTopBarVisible = false).isScrubberVisible())
+        assertFalse(reading.copy(manualCropOpen = true).isScrubberVisible())
         assertFalse(visible.copy(fileType = ReaderFileType.EPUB).isScrubberVisible())
     }
 }
