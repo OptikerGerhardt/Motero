@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
-      SOURCE: fb88275169eabcff113927798c6f2a5b2503ffdf
+      SOURCE: c91aeece0ffd445cd40e701ed985295956ca9c5c
       TAG: v1.1.11-beta.350
     steps:
       - name: Confirm Beta signing binding
