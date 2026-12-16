@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
-      SOURCE: c91aeece0ffd445cd40e701ed985295956ca9c5c
+      SOURCE: 2dcf6bc5cd30afdb078e71310db66a04711fac92
       TAG: v1.1.11-beta.350
     steps:
       - name: Confirm Beta signing binding
@@ -123,6 +123,7 @@ jobs:
             exit 1
           fi
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          - Im Lesemodus fließt der Text über die ursprünglichen PDF-Seitengrenzen hinweg. Überschriften bleiben möglichst beim Folgeabsatz.
           - Beim Blättern im PDF-Lesemodus zeigt die Punktleiste die neu umbrochenen Bildschirmseiten. Kapitel und Lesezeichen führen zur passenden Leseseite. Randtipps und Wischgesten wechseln ganze Seiten.
           - Im Lesemodus und in EPUBs öffnet das Zusammenziehen zweier Finger beim Blättern eine Seitenübersicht. Antippen öffnet die gewünschte Seite. Die Blätterrichtung ist unabhängig von der PDF einstellbar.
           - Beim fortlaufenden Lesen im PDF-Lesemodus zeigen die Lautstärketasten bei aktivierter Lesehilfe die Lesekante und das erste neue Wort an.
