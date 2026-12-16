@@ -79,7 +79,9 @@ internal class ReaderSettingsViewModel @Inject constructor(
         updateState {
             copy(
                 selectedAppearanceOption = appearanceOption(readerSettings.effectiveAppearance()),
-                selectedScrollModeOption = convert(readerSettings.scrollMode),
+                selectedScrollModeOption = convert(if (loadedArgs.readingModeEnabled || loadedArgs.fileType == ReaderFileType.EPUB) {
+                    if (readerSettings.reflowVertical) PageScrollMode.VERTICAL else PageScrollMode.HORIZONTAL
+                } else readerSettings.scrollMode),
                 pageNavigation = readerSettings.effectivePageNavigation(),
                 selectedSpreadsOption = convert(readerSettings.spreadsMode),
                 selectedPageLayoutFlowMode = convert(readerSettings.pageLayoutFlowMode),
@@ -372,10 +374,12 @@ internal class ReaderSettingsViewModel @Inject constructor(
             ReaderSettingsOptions.AppearanceAutomatic -> readerSettings.selectAppearance("automatic")
 
             ReaderSettingsOptions.ScrollModeVertical -> {
-                readerSettings.scrollMode = PageScrollMode.VERTICAL
+                if (viewState.readingModeEnabled || viewState.fileType == ReaderFileType.EPUB) readerSettings.reflowVertical = true
+                else readerSettings.scrollMode = PageScrollMode.VERTICAL
             }
             ReaderSettingsOptions.ScrollModeHorizontal -> {
-                readerSettings.scrollMode = PageScrollMode.HORIZONTAL
+                if (viewState.readingModeEnabled || viewState.fileType == ReaderFileType.EPUB) readerSettings.reflowVertical = false
+                else readerSettings.scrollMode = PageScrollMode.HORIZONTAL
             }
             ReaderSettingsOptions.NavigationJumped -> readerSettings.pageNavigation = "jumped"
             ReaderSettingsOptions.NavigationContinuous -> readerSettings.pageNavigation = "continuous"

@@ -41,13 +41,17 @@ internal fun ReaderSettingsTable(
             } else viewState.selectedAppearanceOption,
             optionSelected = viewModel::onOptionSelected
         )
-        if (viewState.fileType == ReaderFileType.PDF && !viewState.readingModeEnabled) {
+        val pdfPages = viewState.fileType == ReaderFileType.PDF && !viewState.readingModeEnabled
+        if (pdfPages || ((viewState.readingModeEnabled || viewState.fileType == ReaderFileType.EPUB) &&
+                viewState.selectedPageLayoutFlowMode == ReaderSettingsOptions.PageLayoutFlowModePaginated)) {
             readerSettingsSettingRow(
                 titleResId = Strings.pdf_settings_scroll_mode_title,
                 options = viewState.scrollModeOptions,
                 selectedOption = viewState.selectedScrollModeOption,
                 optionSelected = viewModel::onOptionSelected
             )
+        }
+        if (pdfPages) {
             readerSettingsSettingRow(
                 options = listOf(ReaderSettingsOptions.NavigationJumped, ReaderSettingsOptions.NavigationContinuous),
                 selectedOption = if (viewState.pageNavigation == "jumped") ReaderSettingsOptions.NavigationJumped else ReaderSettingsOptions.NavigationContinuous,

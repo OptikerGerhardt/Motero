@@ -697,7 +697,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
         createReaderViewOptions.colorScheme = appearanceString
 
         val toJson = encodeAsJSONForJavascript(this.gson, createReaderViewOptions)
-        val javascript = "javascript:createView('${toJson}');"
+        val javascript = "javascript:window.moteroVertical=${defaults.getReaderSettings().reflowVertical};createView('${toJson}');"
         return suspendCancellableCoroutine { cont ->
             readerWebViewHandler.evaluateJavascript(javascript) {
                 cont.resume(Unit)
@@ -744,7 +744,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
         }
 
         return suspendCancellableCoroutine { cont ->
-            readerWebViewHandler.evaluateJavascript("window._view.setFlowMode('$flowModeString');") {
+            readerWebViewHandler.evaluateJavascript("window.moteroVertical=${defaults.getReaderSettings().reflowVertical};window._view.setFlowMode('$flowModeString');") {
                 cont.resume(Unit)
             }
         }
