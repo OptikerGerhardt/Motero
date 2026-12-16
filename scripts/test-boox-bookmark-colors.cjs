@@ -104,7 +104,7 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
         // stripe layer at the same position as the saved bookmark flag.
         // Changing the backing stripes must affect the notch, never the
         // interior of the painted flag. No annotation geometry is changed.
-        async function verifyOpaqueFlag() {
+        async function verifyTranslucentFlag() {
             const flag = frame.locator('.motero-bookmark-indicator[data-page-index="'+pageIndex+'"]');
             await flag.waitFor({state:'visible'});
             const box = await flag.boundingBox();
@@ -144,16 +144,21 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
             try {
                 const dark = await pixels('#000000','#ffffff');
                 const light = await pixels('#ffffff','#000000');
-                for (const sample of [...dark.body,...light.body]) {
-                    assert.ok(sample.every((value,i)=>Math.abs(value-[46,168,229][i])<=2),
-                        'painted blue flag must be opaque, got '+sample);
+                const color = [46,168,229];
+                for (const [j, pixel] of dark.body.entries()) {
+                 const opposite = light.body[j];
+                 for (const [i, channel] of color.entries()) {
+                  const values = [pixel[i], opposite[i]];
+                  assert.ok(Math.abs(Math.min(...values) - channel * .7) <= 2, '70% flag on black: ' + values);
+                  assert.ok(Math.abs(Math.max(...values) - (channel * .7 + 255 * .3)) <= 2, '70% flag on white: ' + values);
+                 }
                 }
                 assert.notDeepEqual(dark.notch,light.notch,'notch must reveal the backing stripes');
             } finally {
                 await flag.evaluate(node=>node.ownerDocument.getElementById('test-bookmark-backing-stripes')?.remove());
             }
         }
-        await verifyOpaqueFlag();
+        await verifyTranslucentFlag();
         const closed = await frame.locator('.motero-bookmark-indicator[data-page-index="'+pageIndex+'"]').boundingBox();
         await touch('touchStart', [{x:closed.x+closed.width/2, y:closed.y+12}]);
         await ribbon.waitFor({state:'visible'});
@@ -165,10 +170,10 @@ const palette = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee
         await page.keyboard.press('Escape');
         await ribbon.waitFor({state:'detached'});
         await page.evaluate(()=>window.setDeviceProfile({eReader:true}));
-        await verifyOpaqueFlag();
+        await verifyTranslucentFlag();
         await page.evaluate(()=>window.setDeviceProfile({eReader:false}));
         assert.deepEqual((await annotations()),[original],'visual compositing must not change the saved note');
-        console.log('PASS opaque PDF bookmark silhouette over contrasting stripes, including E-Ink');
+        console.log('PASS translucent PDF bookmark silhouette over contrasting stripes, including E-Ink');
 
 
         await page.evaluate(id => window._view._view._onUpdateAnnotations([{id,

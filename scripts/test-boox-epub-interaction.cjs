@@ -438,7 +438,7 @@ const root=path.resolve(__dirname,'../build/android');
    await page.waitForFunction(() => window._view._view._annotations[0]?.color === '#ffd400');
    await ribbon.waitFor({state:'detached'});
    await tap({x:frame.x,y:frame.y});await page.waitForFunction(()=>!window._view._annotationManager._annotations.length);
-   console.log('PASS '+flow+': upper-right opaque yellow bookmark flag and repeated tap removal');
+   console.log('PASS '+flow+': upper-right translucent yellow bookmark flag and repeated tap removal');
    for(const margins of [0,8,20]){
     await page.evaluate(m=>window._view.setAppearance({lineHeight:1.2,wordSpacing:0,letterSpacing:0,pageWidth:0,margins:m,fontFamily:'serif'}),margins);await page.waitForTimeout(150);
     const actual=await page.evaluate(()=>{const v=window._view._view,d=v._iframeDocument,p=d.querySelector('p'),r=p.getBoundingClientRect();return{width:r.width,margin:parseFloat(d.documentElement.style.getPropertyValue('--reader-side-margin')),position:v.flow.startCFI.toString()};});

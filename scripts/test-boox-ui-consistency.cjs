@@ -72,10 +72,10 @@ const root = path.resolve(__dirname, '../build/android');
    const path = node.querySelector('path');
    const viewport = v._pageFitting.viewer.container.getBoundingClientRect();
    const bounds = node.getBoundingClientRect();
-   return { opacity: w.getComputedStyle(path).opacity, fill: w.getComputedStyle(path).fill,
+   return { opacity: Number(w.getComputedStyle(path).opacity) * Number(w.getComputedStyle(path.parentNode).opacity), fill: w.getComputedStyle(path).fill,
     top: bounds.top - viewport.top, right: viewport.right - bounds.right };
   }, flagSelector);
-  assert.equal(flag.opacity, '1');
+  assert.equal(flag.opacity, 0.7);
   assert.equal(flag.fill, 'rgb(0, 0, 0)');
   assert.ok(Math.abs(flag.top) < 1 && Math.abs(flag.right - 32) < 1, JSON.stringify(flag));
   await page.waitForFunction(()=>window.messages.some(x=>x.message?.event==='onHistoryChanged' && x.message.params.canUndo));
@@ -88,7 +88,7 @@ const root = path.resolve(__dirname, '../build/android');
   await page.evaluate(()=>window._view._annotationManager.addAnnotation({type:'note',color:'#000000',comment:'ordinary note',pageLabel:'1',sortIndex:'00000|000200|00000',position:{pageIndex:0,rects:[[200,300,222,322]]}}));
   await page.waitForFunction(selector=>!window._view._view._iframeWindow.document.querySelector(selector), flagSelector);
   assert.equal(await page.evaluate(()=>window._view._view._pages[0]._originalPage.div.querySelectorAll('[data-reader-bookmark]').length),0);
-  console.log('PASS opaque black bookmark at the PDF viewport corner; ordinary notes retain shape; Undo travels through annotation history');
+  console.log('PASS translucent black bookmark at the PDF viewport corner; ordinary notes retain shape; Undo travels through annotation history');
 
   await page.evaluate(()=>{
    const m=window._view._annotationManager;

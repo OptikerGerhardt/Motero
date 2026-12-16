@@ -99,7 +99,7 @@ const root=path.resolve(__dirname,'../build/android');
   // backing in the note overlay models an underlying annotation's stripes.
   // Reversing that backing must not alter the flag's painted interior.
   const savedBeforeCompositing = await page.evaluate(()=>window._view._annotationManager._annotations);
-  async function verifyOpaqueEpubFlag(color) {
+  async function verifyTranslucentEpubFlag(color) {
    const bounds = await page.evaluate(()=>{
     const v=window._view._view, node=v._annotationShadowRoot.querySelector('svg[data-bookmark-flag]');
     const r=node.getBoundingClientRect(), f=v._iframe.getBoundingClientRect();
@@ -139,20 +139,25 @@ const root=path.resolve(__dirname,'../build/android');
    }
    try {
     const first=await sample(false), second=await sample(true);
-    for(const pixel of [...first.body,...second.body]){
-     assert.ok(pixel.every((v,i)=>Math.abs(v-color[i])<=2),'opaque EPUB flag body: '+pixel);
+    for (const [j, pixel] of first.body.entries()) {
+     const opposite = second.body[j];
+     for (const [i, channel] of color.entries()) {
+      const values = [pixel[i], opposite[i]];
+      assert.ok(Math.abs(Math.min(...values) - channel * .7) <= 2, '70% flag on black: ' + values);
+      assert.ok(Math.abs(Math.max(...values) - (channel * .7 + 255 * .3)) <= 2, '70% flag on white: ' + values);
+     }
     }
     assert.notDeepEqual(first.notch,second.notch,'flag notch remains transparent');
    } finally {
     await page.evaluate(()=>window._view._view._annotationShadowRoot.querySelector('[data-test-flag-stripes]')?.remove());
    }
   }
-  await verifyOpaqueEpubFlag([255,212,0]);
+  await verifyTranslucentEpubFlag([255,212,0]);
   await page.evaluate(()=>window.setDeviceProfile({eReader:true,penOnly:false}));
-  await verifyOpaqueEpubFlag([255,212,0]);
+  await verifyTranslucentEpubFlag([255,212,0]);
   await page.evaluate(()=>window.setDeviceProfile({eReader:false,penOnly:false}));
   assert.deepEqual(await page.evaluate(()=>window._view._annotationManager._annotations),savedBeforeCompositing);
-  console.log('PASS opaque EPUB bookmark silhouette over contrasting stripes in regular and E-Ink modes');
+  console.log('PASS translucent EPUB bookmark silhouette over contrasting stripes in regular and E-Ink modes');
 
   // A real selected highlight contributes a dashed border through the
   // widget portal. Force just its rendered border to overlap the saved
@@ -194,7 +199,8 @@ const root=path.resolve(__dirname,'../build/android');
    const covered=await overlapPixels(false,true),overlaid=await overlapPixels(true,true);
    const withoutBorder=await overlapPixels(false,false),exposed=await overlapPixels(true,false);
    assert.notDeepEqual(exposed,withoutBorder,'control: selected border actually crosses sampled pixels');
-   assert.deepEqual(overlaid,covered,'selected highlight border must paint behind the opaque flag');
+   assert.ok(overlaid.every((value,i)=>Math.abs((value-covered[i])-.3*(exposed[i]-withoutBorder[i]))<=2),
+    'only 30% of the underlying selection border should show through the flag');
    assert.deepEqual(await page.evaluate(id=>window._view._annotationManager._annotations.find(a=>a.id===id),overlapHighlight.id),overlapHighlight);
   }finally{
    await page.evaluate(id=>{
