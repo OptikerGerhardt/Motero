@@ -132,9 +132,6 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		this._setScale(viewState.scale ?? 1);
         const mobile = this._options as any;
         if (mobile.androidPDF) {
-            for (let page = 1; page < this._pagesCount; page++) {
-                this._getPageStartElement(page)?.classList.add('sdt-page-start');
-            }
             this.androidReading = new AndroidReading(this, mobile.androidPDF, mobile.readingLayout || {});
         }
 		this._initOutline();
