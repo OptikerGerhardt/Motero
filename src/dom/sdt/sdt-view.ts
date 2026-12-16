@@ -667,9 +667,18 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		}
 	}
 
+    navigateProgressMarker(kind: string, id: string, locator: string) {
+        return this.androidReading?.navigateMarker(kind, id, locator) ?? false;
+    }
+
+    navigateScreenPage(page: number) {
+        return this.androidReading?.navigate(page) ?? false;
+    }
+
 	protected override _updateViewStats() {
 		let pageIndex = this._getVisiblePageIndex();
 		let viewStats: ViewStats = {
+            ...this.androidReading?.stats(),
             ...(this.androidReading && pageIndex !== null ? {
                 pageIndex, pageLabel: this._structure.catalog.pages?.[pageIndex]?.label || String(pageIndex+1),
                 percentage: (pageIndex+1) / Math.max(1, this._pagesCount),

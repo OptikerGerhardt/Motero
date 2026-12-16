@@ -107,6 +107,7 @@ export class DOMDirectHighlight {
             const edgeTap = state && !state.active && !state.moved && view._tool.type === 'pointer'
                 && (event.clientX <= edge || event.clientX >= this.win.innerWidth - edge);
             if (edgeTap && !this.gesture.multitouch) {
+                view.androidReading?.edgeTap(event);
                 this.gesture.reset();
                 this.navigationUps.add(event);
                 return;

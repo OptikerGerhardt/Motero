@@ -246,7 +246,7 @@ export default class Page {
 			bookmark,
 			cornerBookmark,
 			annotationID: annotation.id,
-			opacity: bookmark && !cornerBookmark ? 0.7 : 1,
+			opacity: bookmark ? 0.7 : 1,
 		});
 	}
 

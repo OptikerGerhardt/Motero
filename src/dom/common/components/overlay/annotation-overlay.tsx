@@ -987,7 +987,7 @@ let CommentIcon = React.forwardRef<SVGSVGElement, CommentIconProps>((props, ref)
             data-bookmark-flag={bookmark ? true : undefined}
 			ref={ref}
 		>
-            {bookmark ? <path d={BOOKMARK_FLAG_PATH} fill="currentColor"/> : <IconNoteLarge/>}
+            {bookmark ? <path opacity={0.7} d={BOOKMARK_FLAG_PATH} fill="currentColor"/> : <IconNoteLarge/>}
 		</svg>
 		{props.selected && (
 			<SelectionBorder rect={new DOMRect(x, y, width, height)}/>

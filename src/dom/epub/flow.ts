@@ -13,6 +13,7 @@ import SectionRenderer from "./section-renderer";
 type ScreenPageTarget = { id: string; range: PersistentRange };
 
 export interface ScreenPageLayout {
+    preview?(index: number): HTMLElement | undefined;
     count: number;
     current(): number;
     navigate(page: number): void;
@@ -688,6 +689,7 @@ export class PaginatedFlow extends AbstractFlow {
 		this._iframeDocument.documentElement.addEventListener('selectionchange', this._handleSelectionChange);
 		this._iframe.classList.add('flow-mode-paginated');
 		this._iframeDocument.body.classList.add('flow-mode-paginated');
+        if (typeof (window as any).moteroVertical === 'boolean') this._iframeDocument.body.style.touchAction = 'none';
 	}
 
 	override destroy(): void {
@@ -703,6 +705,7 @@ export class PaginatedFlow extends AbstractFlow {
 		this._iframeDocument.documentElement.removeEventListener('selectionchange', this._handleSelectionChange);
 		this._iframe.classList.remove('flow-mode-paginated');
 		this._iframeDocument.body.classList.remove('flow-mode-paginated');
+        this._iframeDocument.body.style.removeProperty('touch-action');
 		this._iframeDocument.documentElement.classList.remove('epub-spread-clip');
 	}
 
@@ -802,6 +805,16 @@ export class PaginatedFlow extends AbstractFlow {
             current: () => {
                 const start = sections[this.currentSectionIndex]?.start ?? 0;
                 return Math.min(count - 1, start + Math.round((vertical ? this._offsetTop : this._offsetLeft) / stride));
+            },
+            preview: page => {
+                const section = sections.findLast(section => section.start <= page);
+                if (!section) return;
+                const container = this._sectionsContainer.cloneNode(false) as HTMLElement;
+                container.append(this._view.renderers[section.index].container.cloneNode(true));
+                const offset = -(page - section.start) * stride;
+                container.style.left = (vertical ? 0 : offset) + 'px';
+                container.style.top = (vertical ? offset : 0) + 'px';
+                return container;
             },
             navigate: page => {
                 const section = sections.findLast(section => section.start <= page);
@@ -1089,7 +1102,7 @@ export class PaginatedFlow extends AbstractFlow {
 		// coordinates when pen is used) instead of pointerup
 		this._touchLastX = event.clientX;
 		this._touchLastY = event.clientY;
-		let swipeAmount = (event.clientX - this._touchStartX) / PAGE_TURN_SWIPE_LENGTH_PX;
+		let swipeAmount = ((window as any).moteroVertical ? event.clientY - this._touchStartY : event.clientX - this._touchStartX) / PAGE_TURN_SWIPE_LENGTH_PX;
 		// If on the first/last page, clamp the CSS variable so the indicator doesn't expand all the way
 		if (swipeAmount < 0 && !this.canNavigateRight()) {
 			swipeAmount = Math.max(swipeAmount, -0.6);
@@ -1145,7 +1158,7 @@ export class PaginatedFlow extends AbstractFlow {
         if (target && this._view.tryCreateAndroidBookmark(clientX, clientY, target)) return true;
 
 		// Switch pages after swiping
-		let swipeAmount = (clientX - this._touchStartX) / PAGE_TURN_SWIPE_LENGTH_PX;
+		let swipeAmount = ((window as any).moteroVertical ? clientY - this._touchStartY : clientX - this._touchStartX) / PAGE_TURN_SWIPE_LENGTH_PX;
 		if (swipeAmount <= -1) {
 			this._onManualNavigation();
 			this.navigateRight();

@@ -25,6 +25,10 @@ export function navigateReaderAnnotation(view, annotation) {
         if(view._destroyed || view._readerAnnotationNavigation!==request)return false;
         const index=annotation.position?.pageIndex;
         if (view.androidReading && Number.isInteger(index)) {
+            if (isReaderBookmark(annotation) && view.androidReading.paged) {
+                view.androidReading.show(view.androidReading.bookmarkTarget(annotation));
+                return true;
+            }
             if (isReaderBookmark(annotation) || !view.toDisplayedRange(annotation.position)) view.navigate({pageIndex:index});
             else view.navigate({position:annotation.position}, {behavior:'instant'});
             return true;

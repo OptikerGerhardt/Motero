@@ -96,7 +96,7 @@ class View {
 					this._view.setSelectedAnnotationIDs(ids);
 				}
 				this._sdtView?.setAnnotations(this._getSDTAnnotations(annotations));
-                this._sdtView?.androidReading?.refresh();
+                this._sdtView?.androidReading?.annotationsChanged();
 			},
 			onChangeHistory: options.onChangeHistory,
 			onChangeFilter: nop

@@ -24,7 +24,7 @@ export class PDFViewportIndicators {
         const e=this.doc.createElement('div');e.className='motero-bookmark-indicator';e.dataset.pageIndex=String(index);e.setAttribute('aria-hidden','true');
         e.style.cssText='position:fixed;pointer-events:none;z-index:100';
         e.innerHTML=`<svg viewBox="${PDF_BOOKMARK_FLAG_VIEWBOX}" preserveAspectRatio="none"><path d="${PDF_BOOKMARK_FLAG_PATH}"/></svg>`;
-        e.firstChild.style.cssText='width:100%;height:100%;fill:currentColor';
+        e.firstChild.style.cssText='width:100%;height:100%;opacity:.7;fill:currentColor';
         this.doc.documentElement.append(e);this.flags.set(index,e);return e;
     }
     isOverview() {

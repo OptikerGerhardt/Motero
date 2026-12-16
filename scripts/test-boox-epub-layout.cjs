@@ -521,6 +521,17 @@ const root=path.resolve(__dirname,'../build/android');
   for (const mode of ['paginated','scrolled']) {
    await open(mode);
    await page.waitForFunction(() => window._view._view._screenLayout?.count > 5);
+   if (mode === 'paginated') {
+    const scale = await page.evaluate(()=>window._view._view.scale);
+    await touch('touchStart',[{x:60,y:320},{x:330,y:320}]);
+    await touch('touchMove',[{x:130,y:320},{x:260,y:320}]);
+    await touch('touchEnd',[]);
+    await page.waitForFunction(()=>document.querySelector('.motero-page-overview iframe')?.contentDocument?.querySelector('.sections')?.textContent.length > 10);
+    await page.locator('.motero-page-overview [data-page="1"]').tap();
+    await page.waitForFunction(()=>window._view._view._screenLayout.current()===1);
+    assert.equal(await page.evaluate(()=>window._view._view.scale),scale);
+    console.log('PASS EPUB overview preserves typography and selects the requested screen');
+   }
    const target = await page.evaluate(() => {
     const v = window._view._view;
     const start = v._screenLayout.current();

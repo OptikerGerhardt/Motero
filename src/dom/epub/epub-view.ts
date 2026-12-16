@@ -1418,6 +1418,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
     }
 
     navigateScreenPage(page: number) {
+        (this as any)._overview?.close();
         const layout = this._screenLayout;
         if (!layout || !Number.isInteger(page) || page < 0 || page >= layout.count) return false;
         layout.navigate(page);
@@ -1719,6 +1720,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 	}
 
 	setFlowMode(flowMode: FlowMode) {
+        (this as any)._overview?.close();
 		if (flowMode == this.flowMode) {
 			return;
 		}

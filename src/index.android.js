@@ -218,6 +218,7 @@ window.createView = (encodedOptions) => {
 			postMessage('onChangeViewStats', { stats: currentStats });
 		},
 		onBackdropTap: event => {
+            if (window._view?._activeView?.androidReading?.edgeTap(event)) return;
 			if (event?.pointerType === 'pen' && !window._view?._options.readerChromeVisible) return;
 			postMessage('onBackdropTap');
 		},

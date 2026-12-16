@@ -168,19 +168,20 @@ export class PDFBooxReader {
                     view._options.indicatorInsets, event.clientX, event.clientY));
 	}
 
-	addBookmark(pageIndex, selection) {
+	addBookmark(pageIndex, selection, anchor) {
 		let previous = this.bookmarkRequests.get(pageIndex) || Promise.resolve();
-		let request = previous.catch(() => {}).then(() => this.placeBookmark(pageIndex, selection));
+		let request = previous.catch(() => {}).then(() => this.placeBookmark(pageIndex, selection, anchor));
 		this.bookmarkRequests.set(pageIndex, request);
 		return request.finally(() => {
 			if (this.bookmarkRequests.get(pageIndex) === request) this.bookmarkRequests.delete(pageIndex);
 		});
 	}
 
-	async placeBookmark(pageIndex, selection) {
+	async placeBookmark(pageIndex, selection, anchor) {
 		let view = this.view, page = this.viewer.getPageView(pageIndex);
         if (!page || view._destroyed || view._readOnly) return;
-        const existing = this.findBookmark(pageIndex);
+        const find = () => anchor ? anchor.find() : this.findBookmark(pageIndex);
+        const existing = find();
         if (selection && existing?.id !== selection.id) return;
         if (existing) {
             if (existing.readOnly || existing.isExternal) return;
@@ -200,13 +201,14 @@ export class PDFBooxReader {
             if (view._destroyed) return;
             page.setPdfPage(pdfPage);
         }
-        if (selection && this.findBookmark(pageIndex)) return;
+        if (selection && find()) return;
         const viewport = page.pdfPage.getViewport({ scale: 1, rotation: page.viewport.rotation });
         const [left, top, right, bottom] = bookmarkFlagRect(viewport);
         const p0 = viewport.convertToPdfPoint(left, top);
         const p1 = viewport.convertToPdfPoint(right, bottom);
 		let position = { pageIndex, rects: [[Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]),
 			Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1])]] };
+        if (anchor?.position?.pageIndex === pageIndex) position = anchor.position;
         const requestedColor = selection?.color ?? view._options.bookmarkColor;
         const color = /^#[0-9a-f]{6}$/i.test(requestedColor || '') ? requestedColor : DEFAULT_BOOKMARK_COLOR;
         return view._onAddAnnotation({ type: 'note', color, position,

@@ -7,6 +7,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
  try{
   browser=await chromium.launch({executablePath:process.env.BOOX_TEST_BROWSER,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
   let page=await browser.newPage({viewport:{width:600,height:800},isMobile:true,hasTouch:true});page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.stack));
+  page.on("pageerror", e=>console.error(e.message));
   const cdp=await page.context().newCDPSession(page);
   const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((p,i)=>({...p,id:i+1,radiusX:2,radiusY:2}))});
   async function open(options={}){
@@ -52,12 +53,63 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await page.evaluate(()=>window._view.setFlowMode('paginated'));
   await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX>0);
   await atPage(3);
+  const stats = await page.evaluate(()=>window.sdt.androidReading.stats());
+  assert.equal(stats.epubProgressMarkers.find(m=>m.id===mark).pageIndex,0);
+  assert.ok(stats.epubScreenPageCount>=6);
+  assert.ok(await page.evaluate(()=>window.navigateEpubScreenPage(1)));
+  await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===600);
+  await page.evaluate(()=>window.sdt._iframeWindow.scrollTo(755,0));
+  await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===600);
+  await page.touchscreen.tap(585,380);
+  await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===1200);
+  await touch('touchStart',[{x:120,y:355},{x:480,y:355}]);
+  await touch('touchMove',[{x:220,y:355},{x:380,y:355}]);
+  await touch('touchEnd',[]);
+  await page.waitForSelector('.motero-page-overview iframe');
+  await page.waitForFunction(()=>document.querySelector(".motero-page-overview iframe")?.contentDocument?.querySelector("#sdt-content")?.textContent.length > 10);
+  await page.locator('.motero-page-overview [data-page="1"]').click();
+  await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===600);
+  console.log('PASS screen marker, snap, edge tap and paginated overview');
+  for (const vertical of [false,true]) {
+   await page.evaluate(v=>{window.moteroVertical=v;window.navigateEpubScreenPage(1);},vertical);
+   await touch('touchStart',[{x:350,y:400}]);
+   await touch('touchMove',[vertical?{x:350,y:280}:{x:230,y:400}]);
+   await touch('touchEnd',[]);
+   await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===1200);
+  }
+  await page.evaluate(()=>{window.moteroVertical=false;});
+  console.log('PASS horizontal and vertical single-screen swipes');
   const x = await page.evaluate(()=>window.sdt._iframeWindow.scrollX);
   assert.equal(await page.evaluate(()=>window.turnPageWithHardwareButton(true)),'page');
   assert.equal(await page.evaluate(()=>window.sdt._iframeWindow.scrollX),x+600);
+  const split = await page.evaluate(()=>{
+    const r=window.sdt.androidReading;
+    const block=r.blocks[0];
+    const extra=document.createElement('span');
+    extra.textContent='Multiple reflow screens. '.repeat(320);
+    block.append(extra);
+    const outline=window.sdt._structure.catalog.outline;
+    window.sdt._structure.catalog.outline=[{title:'Chapter',ref:[parseInt(r.blocks.at(-1).dataset.refPath)]}];
+    r.updateExtent();
+    const snapshot=r.stats();
+    const chapter=snapshot.epubProgressMarkers.find(m=>m.kind==='chapter');
+    window.navigateEpubProgressMarker(chapter);
+    const result=[snapshot.epubScreenPageCount,chapter.pageIndex,r.current,r.blocks.at(-1).getClientRects()[0].left];
+    extra.remove();
+    window.sdt._structure.catalog.outline=outline;
+    r.updateExtent();
+    r.navigate(1);
+    return result;
+  });
+  assert.ok(split[0]>stats.epubScreenPageCount && split[1]===split[2] && split[3]>=0 && split[3]<600,JSON.stringify(split));
+  console.log('PASS changed pagination places a chapter on its actual screen');
   await page.evaluate(()=>window._view.setSpreadMode(1));
   assert.equal(await page.evaluate(()=>window.sdt._iframeWindow.getComputedStyle(window.sdt.androidReading.content).columnCount),'2');
   await page.evaluate(()=>{window._view.setSpreadMode(0);window._view.setFlowMode('scrolled');});
+  await go(0);
+  await atPage(0);
+  await page.evaluate(()=>window.turnPageWithHardwareButton(true,0.55));
+  assert.ok(await page.evaluate(()=>window.sdt._iframeDocument.querySelector('.motero-reading-position-cue > div')!==null));
   await go(0);
   await atPage(0);
   console.log('PASS pagination, spreads, return to continuous');

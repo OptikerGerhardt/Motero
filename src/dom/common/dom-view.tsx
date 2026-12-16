@@ -1,3 +1,4 @@
+import { pagedPinch } from './paged-overview';
 import { refreshAnnotationPaletteTags } from '../../common/mobile-annotation-palette';
 import { beginPaletteEdit, finishPaletteEdit } from '../../common/annotation-edit-palette';
 import { DOMDirectHighlight } from './direct-highlight';
@@ -2168,7 +2169,8 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			event.preventDefault();
 
 			let pinchDistance = Math.hypot(event.touches[0].pageX - event.touches[1].pageX, event.touches[0].pageY - event.touches[1].pageY);
-			this.zoomBy((pinchDistance / this._lastPinchDistance - 1) / 10);
+			if (pagedPinch(this, pinchDistance / this._lastPinchDistance)) return;
+            this.zoomBy((pinchDistance / this._lastPinchDistance - 1) / 10);
 			this._lastPinchDistance = pinchDistance;
 		}
 	}
@@ -2387,6 +2389,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	}
 
     destroy() {
+        (this as any)._overview?.close();
         this._domDestroyed = true;
         if (this._scrollRenderFrame !== null) cancelAnimationFrame(this._scrollRenderFrame);
         this._directHighlight?.destroy();

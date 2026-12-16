@@ -287,9 +287,9 @@ blockquote {
         }
     }
     &.sdt-paged {
-        scroll-snap-type: x mandatory;
+        touch-action: none;
         overflow-y: hidden;
-        overflow-x: auto;
+        overflow-x: hidden;
         scrollbar-width: none;
         #sdt-content {
             height: max(60px, calc(100vh - var(--before) - var(--after)));
@@ -315,6 +315,7 @@ blockquote {
         i { flex: 0 0 100vw; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; }
     }
     .motero-sdt-bookmark {
+        opacity: .7;
         position: fixed;
         top: 0;
         z-index: 9000;
