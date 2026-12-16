@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.1.11-beta.350 — Motero Beta
+
+- Beim Blättern im PDF-Lesemodus zeigt die Punktleiste die neu umbrochenen Bildschirmseiten. Kapitel und Lesezeichen führen zur passenden Leseseite. Randtipps und Wischgesten wechseln ganze Seiten.
+- Im Lesemodus und in EPUBs öffnet das Zusammenziehen zweier Finger beim Blättern eine Seitenübersicht. Antippen öffnet die gewünschte Seite. Die Blätterrichtung ist unabhängig von der PDF einstellbar.
+- Beim fortlaufenden Lesen im PDF-Lesemodus zeigen die Lautstärketasten bei aktivierter Lesehilfe die Lesekante und das erste neue Wort an.
+- Lesezeichenfähnchen sind teiltransparent.
+
 ## 1.1.11-beta.349 — Motero Beta
 
 - Der PDF-Lesemodus verwendet die Punktleiste der PDF mit Originalseiten, Gliederung und gemeinsamen Lesezeichen. Die Einstellungen bieten EPUB-Typografie, Ränder, Scrollen und Blättern ohne Zuschnitt.

@@ -2073,7 +2073,8 @@ class ReaderViewModel @Inject constructor(
             val fraction = marker.get("fraction")?.takeIf { it.isJsonPrimitive }?.asFloat
                 ?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: return@mapNotNull null
             org.zotero.android.screens.reader.data.EpubProgressMarker(kind, locator, marker.stringOrNull("title").orEmpty(), fraction, marker.stringOrNull("color"),
-                id, marker.stringOrNull("parentId"), marker.stringOrNull("rootId"), marker.get("depth")?.asInt?.coerceAtLeast(0) ?: 0)
+                id, marker.stringOrNull("parentId"), marker.stringOrNull("rootId"), marker.get("depth")?.asInt?.coerceAtLeast(0) ?: 0,
+                marker.get("pageIndex")?.takeIf { it.isJsonPrimitive }?.asInt?.takeIf { it >= 0 })
         }
         val screenPageIndex = stats?.get("epubScreenPageIndex")?.asInt
         val screenPageCount = stats?.get("epubScreenPageCount")?.asInt
@@ -3216,7 +3217,8 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun navigateEpubProgress(fraction: Float, marker: org.zotero.android.screens.reader.data.EpubProgressMarker? = null) {
-        if (viewState.fileType != ReaderFileType.EPUB || viewState.isReaderLoading) return
+        if (viewState.isReaderLoading || (viewState.fileType != ReaderFileType.EPUB &&
+                (!viewState.readingModeEnabled || marker == null))) return
         if (marker != null) {
             val current = viewState.epubProgressMarkers.firstOrNull {
                 it.id == marker.id && it.kind == marker.kind && it.locator == marker.locator
@@ -3231,7 +3233,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun navigateEpubScreenPage(page: Int) {
-        if (viewState.fileType != ReaderFileType.EPUB || viewState.isReaderLoading ||
+        if ((viewState.fileType != ReaderFileType.EPUB && !viewState.readingModeEnabled) || viewState.isReaderLoading ||
             page < 0 || page >= (viewState.epubScreenPageCount ?: 0)) return
         readerWebCallChainExecutor.navigateEpubScreenPage(page)
     }

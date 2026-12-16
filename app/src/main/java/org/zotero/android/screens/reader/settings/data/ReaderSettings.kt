@@ -71,6 +71,7 @@ data class ReaderSettings(
     // Explicit choices from earlier builds are retained.
     var bookmarkColor: String? = null,
     var neutralHighlightColor: String? = null,
+    var reflowVertical: Boolean = false,
 ) {
     // Older versions saved the paper and interface separately. Migrate an
     // explicit paper first; subsequent choices have one source of truth.
