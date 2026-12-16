@@ -2,6 +2,7 @@
 
 ## 1.1.11-beta.350 — Motero Beta
 
+- Der Lesemodus füllt Seiten über die ursprünglichen PDF-Seitengrenzen hinweg. Überschriften bleiben möglichst mit den ersten vier Zeilen des Folgeabsatzes zusammen.
 - Beim Blättern im PDF-Lesemodus zeigt die Punktleiste die neu umbrochenen Bildschirmseiten. Kapitel und Lesezeichen führen zur passenden Leseseite. Randtipps und Wischgesten wechseln ganze Seiten.
 - Im Lesemodus und in EPUBs öffnet das Zusammenziehen zweier Finger beim Blättern eine Seitenübersicht. Antippen öffnet die gewünschte Seite. Die Blätterrichtung ist unabhängig von der PDF einstellbar.
 - Beim fortlaufenden Lesen im PDF-Lesemodus zeigen die Lautstärketasten bei aktivierter Lesehilfe die Lesekante und das erste neue Wort an.
