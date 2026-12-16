@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 4,
-  "token": "e9ff5afbf81c414c8f9ee99069cf5994",
-  "acquiredAt": "2026-12-16T16:31:33.050381+00:00",
-  "expiresAt": "2026-12-16T16:59:33.050381+00:00",
+  "token": "972da09e20e94f7e86546a8a254f5384",
+  "acquiredAt": "2026-12-16T16:36:02.752485+00:00",
+  "expiresAt": "2026-12-16T17:04:02.752485+00:00",
   "action": "Owner-requested Desktop reader and automatic update 0.5.0",
   "target": "D#40",
-  "state": "released"
+  "state": "active"
 }
