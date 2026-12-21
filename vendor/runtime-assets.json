@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "baseline_build": 305,
-  "description": "Unchanged runtime packages retained from the verified Motero 305 build. Sources are available in the pinned public submodules and original bundle scripts.",
+  "description": "Runtime packages from Motero 305 with the Android document worker from Zotero 2.0.0-305. See pinned submodules and bundle scripts.",
   "files": {
     "app/src/main/assets/PublicSuffixDatabase.list": "c75ab827afd7ffff59a51b14729c25dbfc3b45237eb40ccf02bec7b7d44304a4",
     "app/src/main/assets/assets/fonts/KaTeX_AMS-Regular.73ea273a.woff2": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
@@ -29,8 +29,8 @@
     "app/src/main/assets/citation/citation_proc_commit_hash.txt": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
     "app/src/main/assets/cslLocales/commit_hash.txt": "b14cd5e25279c4c92feed3e02ed4dc61ba409408f2cde4bf04c17fa30083ae75",
     "app/src/main/assets/cslLocales/cslLocales.zip": "b51d9b87551692b8e0d57872edcf2fe61b58fee65712eaa80891f096e9959b5c",
-    "app/src/main/assets/document-worker/document-worker.zip": "e42370ff65b84bbe15b6b8a4bd18d522566ad5735bc0437130fcdd258114a07f",
-    "app/src/main/assets/document-worker/document-worker_commit_hash.txt": "79be43b42178df440bd24636618dc44a3e33f1e5d2b351e5d672b5434bb6f763",
+    "app/src/main/assets/document-worker/document-worker.zip": "90e61b58de7f4d6f996c7e5ea5aeeee07adbc2eeedc0f4d2b3c723640dfc35da",
+    "app/src/main/assets/document-worker/document-worker_commit_hash.txt": "99032e39116066611dd58e928dd3370a63490a3e1636016fcc5c8f695c6a3c25",
     "app/src/main/assets/editor.css": "b971e4eaad5cc3deff1071b27244bb4018d06efb35437703bcab402fc87b1d52",
     "app/src/main/assets/editor.html": "3cc22bfde07ae5d7bf14e9fd1785b3b3ddd1c2c2b70d3031b33f8d52d3747190",
     "app/src/main/assets/editor.js": "7af0eb6f4ce9841090f398d651f8a5c5b0cd39ee425899f724ea06b3a5e71079",

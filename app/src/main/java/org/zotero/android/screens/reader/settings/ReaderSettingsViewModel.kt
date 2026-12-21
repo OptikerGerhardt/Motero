@@ -297,7 +297,7 @@ internal class ReaderSettingsViewModel @Inject constructor(
         scheduleDebouncedApply()
     }
     fun onTextScaleChanged(value: Float) {
-        val scale = (value * 10).roundToInt().coerceIn(6, 18) / 10f
+        val scale = (value * 10).roundToInt().coerceIn(6, 40) / 10f
         readerSettings.textScale = scale
         updateState { copy(textScale = scale) }
         scheduleDebouncedApply()

@@ -2021,7 +2021,7 @@ class ReaderViewModel @Inject constructor(
     private fun setViewStats(params: JsonObject) {
         params["stats"]?.takeIf { it.isJsonObject }?.asJsonObject?.get("textScale")
             ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asFloat
-            ?.takeIf { it.isFinite() && it in 0.6f..1.8f }?.let { scale ->
+            ?.takeIf { it.isFinite() && it in 0.6f..4f }?.let { scale ->
                 val settings = defaults.getReaderSettings()
                 if (kotlin.math.abs(settings.effectiveTextScale() - scale) > 0.001f) {
                     settings.textScale = scale

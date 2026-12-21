@@ -114,7 +114,7 @@ data class ReaderSettings(
     fun effectiveFontBoldness(): Float = epubFontBoldness?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     fun effectiveFontFamily(): String = epubFontFamily?.takeIf { it in setOf("original", "serif", "sans-serif") } ?: "serif"
     fun effectivePageNavigation(): String = if (pageNavigation == "jumped") "jumped" else "continuous"
-    fun effectiveTextScale(): Float = textScale.takeIf { it.isFinite() && it in 0.6f..1.8f } ?: 1f
+    fun effectiveTextScale(): Float = textScale.takeIf { it.isFinite() && it in 0.6f..4f } ?: 1f
     fun effectiveBookmarkColor(): String = bookmarkColor?.takeIf {
         it.matches(Regex("^#[0-9a-fA-F]{6}$"))
     } ?: org.zotero.android.database.objects.AnnotationsConfig.defaultActiveColor

@@ -31,6 +31,7 @@ class DocumentWorkerController @Inject constructor(
     private data class DocumentWorkerMetadata(
         @SerializedName("SDT_SCHEMA_VERSION") val schemaVersion: String,
         @SerializedName("SDT_PACK_VERSION") val packVersion: Int,
+        @SerializedName("SDT_PROCESSOR_VERSIONS") val processors: Map<String, Int>? = null,
     )
 
     private fun readMetadata(): DocumentWorkerMetadata {
@@ -38,8 +39,12 @@ class DocumentWorkerController @Inject constructor(
         return gson.fromJson(file.readText(), DocumentWorkerMetadata::class.java)
     }
 
-    private fun cacheFile(sourceHash: String): File {
-        return File(fileStore.sdtCacheDirectory(), "$sourceHash.sdt")
+    private fun cacheFile(sourceHash: String, metadata: DocumentWorkerMetadata, contentType: String): File {
+        // Source bytes alone do not identify the reflow. Outline and text mapping
+        // change with the processor even when the pack format is unchanged.
+        val processor = metadata.processors?.get(contentType.substringAfterLast('/')) ?: 0
+        val version = "${metadata.packVersion}-${metadata.schemaVersion}-$processor"
+        return File(fileStore.sdtCacheDirectory(), "$sourceHash-$version.sdt")
     }
 
     suspend fun getOrGenerateSDTPack(
@@ -52,7 +57,7 @@ class DocumentWorkerController @Inject constructor(
         val schemaMajorVersion = metadata.schemaVersion.substringBefore('.').toIntOrNull() ?: 0
         val sourceHash = FileHelper.cachedMD5(file)
             ?: throw IllegalStateException("Unable to hash file for SDT generation: ${file.absolutePath}")
-        val cache = AtomicFile(cacheFile(sourceHash))
+        val cache = AtomicFile(cacheFile(sourceHash, metadata, contentType))
         val bytes = if (cache.baseFile.length() > 0) {
             cache.readFully()
         } else {

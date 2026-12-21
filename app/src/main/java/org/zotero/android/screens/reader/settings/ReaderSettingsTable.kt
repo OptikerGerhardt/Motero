@@ -146,8 +146,8 @@ internal fun ReaderSettingsTable(
             readerSettingsSliderRow(
                 titleResId = org.zotero.android.R.string.reader_text_size,
                 value = viewState.textScale,
-                valueRange = 0.6f..1.8f,
-                steps = 11,
+                valueRange = 0.6f..4f,
+                steps = 33,
                 valueLabel = "${(viewState.textScale * 100).roundToInt()}%",
                 onValueChange = viewModel::onTextScaleChanged,
             )
