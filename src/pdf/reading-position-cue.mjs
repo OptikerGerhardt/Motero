@@ -59,11 +59,22 @@ export class PDFReadingPositionCue {
                 && v._getVisiblePages().views.some(entry => entry.id === index + 1));
         if (!valid()) { this.clearIfCurrent(request); return; }
         const page = v.getPageView(index);
-        if (!page?.pdfPage) { this.clearIfCurrent(request); return; }
+        if (!page) { this.clearIfCurrent(request); return; }
         const before = [c.scrollLeft,c.scrollTop,c.clientWidth,c.clientHeight,v.currentScale];
-        await view._ensureBasicPageData(index, page.pdfPage);
+        const pdfPage = page.pdfPage ?? await v.pdfDocument.getPage(index + 1);
+        if (!valid()) { this.clearIfCurrent(request); return; }
+        await view._ensureBasicPageData(index, pdfPage);
         const after = [c.scrollLeft,c.scrollTop,c.clientWidth,c.clientHeight,v.currentScale];
-        if (!valid() || before.some((x,i) => x !== after[i])) { this.clearIfCurrent(request); return; }
+        if (!valid()) { this.clearIfCurrent(request); return; }
+        if (before.some((x,i) => x !== after[i])) {
+            // A late crop pass can move the page during text extraction.
+            if (!request.retried && before[4] === after[4]) {
+                request.retried = true;
+                this.timer = this.win.setTimeout(() => this.show(request).catch(() => this.clearIfCurrent(request)), 180);
+            }
+            else this.clearIfCurrent(request);
+            return;
+        }
         const b = c.getBoundingClientRect(), p = page.div.getBoundingClientRect(), viewport = page.viewport;
         const clip = {left: b.left+c.clientLeft, top:b.top+c.clientTop,
             right:b.left+c.clientLeft+c.clientWidth, bottom:b.top+c.clientTop+c.clientHeight};
@@ -86,6 +97,16 @@ export class PDFReadingPositionCue {
         const edgeY = request.edge?.next !== false && request.edge?.point
             ? p.top+viewport.convertToViewportPoint(...request.edge.point)[1]*sy : clip.top;
         const word = firstReadingWord(view._pdfPages[index]?.chars, project, clip, edgeY);
+        // A trailing margin can be visible even when the first new text is
+        // already on the following sheet. Search only visible successors.
+        if (!word && request.edge?.next && view._pageNavigation?.mode === 'continuous') {
+            const following = v._getVisiblePages().views.map(entry => entry.id - 1)
+                .filter(i => i > index).sort((a,b) => a-b)[0];
+            if (following != null) {
+                const successor = this.pending = { pageIndex: following, edge: { next:true, pageIndex:following } };
+                return this.show(successor).catch(() => this.clearIfCurrent(successor));
+            }
+        }
         this.pending = null;
         if (!word) return; // Scans without text remain unchanged.
         const oval = this.element = this.win.document.createElement('div');

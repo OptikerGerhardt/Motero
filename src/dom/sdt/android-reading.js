@@ -88,7 +88,7 @@ export class AndroidReading {
     }
 
     screenOf(target) {
-        const rect = target?.getClientRects()[0];
+        const rect = this.view.displayedTarget(target)?.getClientRects()[0];
         if (!rect || !this.win.innerWidth) return null;
         if (!this.paged) return Math.min(this.count - 1, Math.max(0,
             Math.floor((this.win.scrollY + rect.top) / Math.max(1, this.win.innerHeight))));
@@ -145,9 +145,14 @@ export class AndroidReading {
     }
 
     annotationsChanged() {
+        // AnnotationManager replaces changed objects. Highlight edits must
+        // not resolve every bookmark from PDF coordinates twice per frame.
+        const bookmarks = this.pdf.view._annotations.filter(isReaderBookmark);
+        if (this.markers && this.bookmarks.length === bookmarks.length
+                && bookmarks.every((mark, i) => mark === this.bookmarks[i])) return;
         this.markers = null;
-        this.refresh();
         this.view._updateViewStats();
+        this.refresh();
     }
 
     stats() {
@@ -158,7 +163,7 @@ export class AndroidReading {
             const add = (kind, id, target, title, color) => {
                 const pageIndex = this.screenOf(target);
                 if (pageIndex == null) return;
-                this.targets.set(id, target);
+                this.targets.set(id, this.view.displayedTarget(target));
                 markers.push({ kind, id, title, color, locator: String(pageIndex), pageIndex,
                     fraction: pageIndex / Math.max(1, this.count - 1) });
             };
@@ -175,8 +180,8 @@ export class AndroidReading {
             };
             const catalog = this.view._structure.catalog;
             outline(catalog.outline?.length ? catalog.outline : this.pdf.view._outline);
-            for (const mark of this.pdf.view._annotations) {
-                if (!isReaderBookmark(mark)) continue;
+            this.bookmarks = this.pdf.view._annotations.filter(isReaderBookmark);
+            for (const mark of this.bookmarks) {
                 const target = this.bookmarkTarget(mark);
                 add('bookmark', mark.id, target, mark.comment, bookmarkColor(mark));
             }
@@ -287,6 +292,13 @@ export class AndroidReading {
     // One snap point per screen, even for an odd final column in a spread.
     updateExtent() {
         const width = this.win.innerWidth;
+        // Chromium rounds column width and column-gap independently. Even a
+        // 1/64 px error per sheet shifts late columns into the right margin.
+        this.root.style.removeProperty('--paged-side');
+        if (this.paged && width) {
+            const side = parseFloat(this.win.getComputedStyle(this.doc.body).paddingLeft);
+            if (Number.isFinite(side)) this.root.style.setProperty('--paged-side', Math.round(side) + 'px');
+        }
         const count = this.paged && width ? Math.ceil(this.content.scrollWidth / width) : 0;
         this.markers = null;
         this.count = this.paged ? count : Math.max(1,

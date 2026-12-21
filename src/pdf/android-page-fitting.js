@@ -1,3 +1,4 @@
+import { PDFOverviewGrid } from './overview-grid.mjs';
 import { analyzeReadingGeometry } from './reading-geometry.mjs';
 import { typicalReadingFrame } from './blank-page-frame.mjs';
 import { readerResourceBudget } from '../common/reader-resource-budget.mjs';
@@ -41,6 +42,7 @@ export class AndroidPageFitting {
 		this.preparedPages = new Map();
         this.layoutEpoch = 0;
 		this.layout = new CroppedPageLayout(this);
+        this.overviewGrid = new PDFOverviewGrid(this);
 		this.touches = 0;
         this.previousZoomScale = this.viewer.currentScale;
 		this.onDown = event => {
@@ -95,7 +97,7 @@ export class AndroidPageFitting {
 		this.onTouch = event => {
             if (this.inkActive()) { this.touches = 0; return; }
 			this.touches = event.touches.length;
-			if (this.touches > 1) { this.touchZoom = true; this.beginPeek(); }
+			if (this.touches > 1) { this.touchZoom = true; this.beginPeek(); this.overviewGrid.begin(event.touches); }
 			if (!this.touches) {
                 for (const id of this.touchPointers) this.pointers.delete(id);
                 this.touchPointers.clear();
@@ -128,6 +130,11 @@ export class AndroidPageFitting {
             const previousScale = this.previousZoomScale;
             const currentScale = scale ?? this.viewer.currentScale;
             this.previousZoomScale = currentScale;
+            const grid = this.overviewGrid;
+            if (grid.index != null && Math.abs(grid.levels[grid.index].scale - currentScale) > .001) {
+                grid.clear();
+                this.presentation = 'reading';
+            }
             if (!this.applying && !this.editor && !this.inkActive() && previousScale > 0
                     && (currentScale < previousScale - .002 || this.overviewZoomIndex != null)) {
                 if (currentScale < previousScale - .002 && this.overviewZoomIndex == null) {
@@ -151,11 +158,13 @@ export class AndroidPageFitting {
 			}
 		};
 		this.onRotation = () => {
+            this.overviewGrid.clear();
 			this.token++; this.clearClips();
 			this.preparedPages.clear(); this.geometry.clear(); this.layoutEpoch++;
 			if (this.active) this.schedule();
 		};
         this.onSpread = () => {
+            this.overviewGrid.clear();
             this.spreadNeedsRender = true;
             this.token++; this.inputEpoch++; this.clearClips(); this.applied=null;
             this.preparedPages.clear(); this.geometry.clear(); this.layoutEpoch++;
@@ -163,7 +172,12 @@ export class AndroidPageFitting {
             if (this.active) this.schedule(0);
             this.view._pageNavigation?.sync();
         };
-        this.onResize = () => { if (this.active) this.schedule(); };
+        this.onResize = () => {
+            if (this.overviewGrid.index != null && this.viewer.container.clientWidth) {
+                this.view._booxReader.enterPage(this.overviewGrid.origin).catch(console.error);
+            }
+            else if (this.active) this.schedule();
+        };
 		this.win.addEventListener('pointerdown', this.onDown, true);
 
 		this.win.addEventListener('pointerup', this.onUp, true);
@@ -197,6 +211,7 @@ export class AndroidPageFitting {
     }
 
 	configure(options, apply = true) {
+        this.overviewGrid.clear();
         this.doubleTapReturn=null;
         this.setStableColumnRaster(false);
         const cropMode = options?.cropMode === 'automatic' ? 'automatic' : options?.cropMode === 'manual' ? 'manual'
@@ -254,6 +269,7 @@ export class AndroidPageFitting {
         const index = this.overviewZoomIndex;
         if (index == null || !this.viewer.getPageView(index)?.div) return;
         this.view._pageNavigation?.sync();
+        if (this.overviewGrid.index != null) return this.overviewGrid.align();
         const [page] = this.pageFrames([index]);
         const viewport = this.viewportFrame();
         const c = this.viewer.container;
@@ -307,8 +323,17 @@ export class AndroidPageFitting {
     }
     finishGesture() {
         if (this.touches || this.pointers.size || this.inkActive() || this.editor) return;
+        const grid = this.overviewGrid;
+        const restore = grid.pinch?.restore;
+        grid.pinch = null;
         this.centerOverviewAnchor();
         this.clearOverviewAnchor();
+        if (restore) {
+            this.zooming = this.pendingPage = false;
+            this.peekStartIndex = this.peekAnchor = null;
+            this.view._booxReader.enterPage(grid.origin).catch(console.error);
+            return;
+        }
         this.peekStartIndex = null;
         if (this.zooming && this.gestureOrigin) {
             const changed = Math.abs(this.viewer.currentScale-this.gestureOrigin.scale)>0.002;
@@ -323,6 +348,7 @@ export class AndroidPageFitting {
                 this.view._updateViewStats();
                 return;
             }
+            grid.clear();
             this.active=this.options.mode !== 'none';
             if (this.gestureOrigin.presentation==='overview' && this.peekAnchor) this.peekAnchor.index=this.centeredPageIndex();
         }
@@ -1052,6 +1078,8 @@ export class AndroidPageFitting {
 	clearClips() { this.setStableColumnRaster(false); this.layout.clear(); }
 
 	destroy() {
+        this.win.removeEventListener('touchmove', this.overviewGrid.move, true);
+        this.overviewGrid.clear();
         this.clearOverviewAnchor();
 		this.editor?.close();
         this.win.clearTimeout(this.workResumeTimer);

@@ -610,7 +610,7 @@ class SnapshotView extends DOMView<SnapshotViewState, SnapshotViewData> {
 
 	// Unlike annotation, selection and overlay popups, find popup open state is determined
 	// with .open property. All popup properties are preserved even when it's closed
-	async setFindState(state: FindState) {
+	async setFindState(state: FindState, selectAgain = false) {
 		let previousState = this._findState;
 		this._findState = state;
 		if (!state.active && previousState && previousState.active !== state.active) {
@@ -662,7 +662,7 @@ class SnapshotView extends DOMView<SnapshotViewState, SnapshotViewData> {
 					this._find.findState.highlightAll = state.highlightAll;
 					this._renderAnnotations();
 				}
-				if (previousState && state.index !== null && previousState.index !== state.index) {
+				if (previousState && state.index !== null && (selectAgain || previousState.index !== state.index)) {
 					console.log('Navigate to result', state.index);
 					this._find.position = state.index;
 					let result = this._find.getResults()[state.index];

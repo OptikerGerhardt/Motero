@@ -86,7 +86,7 @@ const PEN_ACTIVE_TIMEOUT = 5 * 60 * 1000;
 abstract class DOMView<State extends DOMViewState, Data> {
 	readonly MIN_SCALE = 0.6;
 
-	readonly MAX_SCALE = 1.8;
+	readonly MAX_SCALE = 4;
 
 	initializedPromise: Promise<void>;
 

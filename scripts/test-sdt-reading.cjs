@@ -82,6 +82,38 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   const stats = await page.evaluate(()=>window.sdt.androidReading.stats());
   assert.equal(stats.epubProgressMarkers.find(m=>m.id===mark).pageIndex,0);
   assert.ok(stats.epubScreenPageCount>pagination.original);
+  const profile=await page.evaluate(()=>{
+    const r=window.sdt.androidReading,v=r.pdf.view,original=v._annotations;
+    const marks=Array.from({length:80},(_,i)=>({...original[0],id:'benchmark-'+i}));
+    const target=r.bookmarkTarget;
+    let lookups=0;
+    r.bookmarkTarget=function(m){lookups++;return target.call(this,m);};
+    try {
+      v._annotations=marks;
+      r.annotationsChanged();
+      lookups=0;
+      const start=performance.now();
+      for(let i=0;i<30;i++){
+        v._annotations=[...marks,{id:'highlight',type:'highlight',color:i%2?'#ff0000':'#ffaa00'}];
+        r.annotationsChanged();
+      }
+      const elapsed=performance.now()-start, repeated=lookups;
+      v._annotations=[{...marks[0],color:'#223344'},...marks.slice(1)];
+      r.annotationsChanged();
+      const color=r.stats().epubProgressMarkers.find(m=>m.id===marks[0].id)?.color;
+      v._annotations=[{...marks[0],position:{...marks[0].position,pageIndex:3}}];
+      r.annotationsChanged();
+      const moved=r.stats().epubProgressMarkers.find(m=>m.id===marks[0].id)?.pageIndex;
+      v._annotations=[];
+      r.annotationsChanged();
+      return {elapsed,repeated,color,moved,removed:!r.stats().epubProgressMarkers.some(m=>m.kind==='bookmark')};
+    }
+    finally {v._annotations=original;r.bookmarkTarget=target;r.annotationsChanged();}
+  });
+  console.log('SDT marker work for 30 highlight changes alongside 80 bookmarks',profile);
+  assert.equal(profile.color,'#223344');
+  assert.ok(profile.moved>0 && profile.removed);
+  assert.equal(profile.repeated,0);
   assert.ok(await page.evaluate(()=>window.navigateEpubScreenPage(1)));
   await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===600);
   await page.evaluate(()=>window.sdt._iframeWindow.scrollTo(755,0));
@@ -93,6 +125,18 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await touch('touchEnd',[]);
   await page.waitForSelector('.motero-page-overview iframe');
   await page.waitForFunction(()=>document.querySelector(".motero-page-overview iframe")?.contentDocument?.querySelector("#sdt-content")?.textContent.length > 10);
+  for (const [ratio,level] of [[.7,2],[.35,3],[.24,4],[.44,2]]) {
+    const grid=await page.evaluate(ratio=>{
+      window.sdt._overview.zoom(ratio);
+      const grid=document.querySelector('.motero-page-overview'),b=grid.getBoundingClientRect();
+      const whole=[...grid.children].filter(el=>{
+        const r=el.getBoundingClientRect();
+        return r.left>=b.left && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom;
+      });
+      return [Number(grid.dataset.level),whole.length,whole.findIndex(el=>el.getAttribute('aria-current')==='page')];
+    },ratio);
+    assert.deepEqual(grid,[level,level*level,level===2?1:2]);
+  }
   await page.locator('.motero-page-overview [data-page="1"]').click();
   await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===600);
   console.log('PASS screen marker, snap, edge tap and paginated overview');
@@ -159,6 +203,30 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await page.evaluate(()=>window.setPenEraser(false));
   await pen('mouseReleased',b,0);
   await page.waitForFunction(()=>window._view._view._annotations.some(a=>a.type==='highlight'&&a.position.pageIndex===0));
+  await page.setViewportSize({width:393,height:820});
+  await page.waitForFunction(()=>window.sdt._iframeWindow.innerWidth===393);
+  const alignment = await page.evaluate(()=>{
+    const r=window.sdt.androidReading,w=r.win;
+    window._view.setFlowMode('paginated');
+    r.applyAppearance({...r.view.appearance, textAlignment:'original', margins:7, textScale:4});
+    const p=r.doc.createElement('p');
+    p.textContent='Multiple reflow screens. This paragraph should line up with adjacent columns. '.repeat(180);
+    r.content.append(p);
+    r.updateExtent();
+    const last=p.getClientRects().length-2;
+    const index=r.screenOf(p)+last;
+    r.navigate(index);
+    const rect=p.getClientRects()[last];
+    const result=[r.view.scale, w.getComputedStyle(p).textAlign,rect.left,w.innerWidth-rect.right,index];
+    p.remove();
+    r.applyAppearance({...r.view.appearance,textAlignment:'end',textScale:1});
+    result.push(w.getComputedStyle(r.content.querySelector('p')).textAlign);
+    return result;
+  });
+  assert.deepEqual(alignment.slice(0,4),[4,'start',28,28]);
+  assert.ok(alignment[4]>60 && alignment[5]==='end',JSON.stringify(alignment));
+  console.log('PASS phone margins at a late column, 400% and explicit alignment');
+  await page.setViewportSize({width:600,height:800});
   await page.evaluate(()=>window.setReadingModeEnabled({enabled:false}));
   assert.equal(await page.evaluate(()=>window._view._view._annotations.length),2);
   console.log('PASS barrel highlights persist in the original PDF');
@@ -190,6 +258,20 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await page.waitForTimeout(600);
   assert.equal(await page.evaluate(()=>window.messages.filter(m=>m.message?.event==='onPageKeyRefreshReady').length),1);
   console.log('PASS continuous reading edge on following page and one delayed refresh');
+  await page.evaluate(()=>{
+    const b=window._view._view._booxReader,v=b.viewer,c=v.container;
+    const top=c.getBoundingClientRect().top+c.clientTop;
+    const start=v.getPageView(1).div.getBoundingClientRect().top;
+    // Simulate the captured viewport ending just before the second sheet.
+    b.showEdge({scale:v.currentScale,next:true,offset:c.scrollTop+start-top-1});
+  });
+  await page.waitForFunction(()=>{
+    const b=window._view._view._booxReader;
+    return b.edge?.pageIndex===1 && b.edgeElement?.isConnected && b.readingCue.element?.isConnected;
+  });
+  await page.evaluate(()=>window.setDeviceProfile({readingAssist:false}));
+  assert.equal(await page.evaluate(()=>!!window._view._view._booxReader.edgeElement),false);
+  console.log('PASS reading edge in a page gap follows the next sheet and clears with the global switch');
   assert.deepEqual(errors,[]);
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

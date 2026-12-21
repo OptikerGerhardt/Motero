@@ -5,6 +5,11 @@
 	text-align: justify;
 	text-rendering: optimizeLegibility;
 
+	// Justified text leaves big gaps between words on phone-size screens
+	@media (max-width: 600px) {
+		text-align: start;
+	}
+
 	// Dynamic leading (from readium-css)
 	--content-line-height-compensation: 1;
 	--content-line-height: calc(
@@ -287,6 +292,7 @@ blockquote {
         }
     }
     &.sdt-paged {
+        --side: var(--paged-side, var(--reader-side-margin-resolved, 5vw));
         touch-action: none;
         overflow-y: hidden;
         overflow-x: hidden;

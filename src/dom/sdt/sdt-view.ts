@@ -619,8 +619,18 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		}
 	}
 
+    // Source crops hide their text. Use the nearest displayed element for
+    // both scrolling and the measured location on the progress track.
+    displayedTarget(target: Range | Element | null): Range | Element | null {
+        if (!target || target.getClientRects().length) return target;
+        let element = 'commonAncestorContainer' in target
+            ? closestElement(target.commonAncestorContainer) : target.parentElement;
+        while (element && !element.getClientRects().length) element = element.parentElement;
+        return element;
+    }
+
 	override navigateToSelector(selector: Selector, options: NavigateOptions = {}) {
-		let range = this.toDisplayedRange(selector);
+		let range = this.displayedTarget(this.toDisplayedRange(selector));
 		if (!range) {
 			return;
 		}
@@ -873,7 +883,7 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		return [this._iframeDocument.body];
 	}
 
-	async setFindState(state: FindState) {
+	async setFindState(state: FindState, selectAgain = false) {
 		let previousState = this._findState;
 		this._findState = state;
 		if (!state.active && previousState && previousState.active !== state.active) {
@@ -922,11 +932,11 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 					this._find.findState.highlightAll = state.highlightAll;
 					this._renderAnnotations();
 				}
-				if (previousState && state.index !== null && previousState.index !== state.index) {
+				if (previousState && state.index !== null && (selectAgain || previousState.index !== state.index)) {
 					this._find.position = state.index;
 					let result = this._find.getResults()[state.index];
 					if (result) {
-						scrollIntoView(result.range.toRange(), { block: 'center' });
+						this.showSearchResult(result.range.toRange());
 					}
 					this._renderAnnotations();
 				}
@@ -934,11 +944,18 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		}
 	}
 
+    private showSearchResult(range: Range) {
+        const target = this.displayedTarget(range);
+        if (!target) return;
+        if (this.androidReading?.paged) this.androidReading.show(target);
+        else scrollIntoView(target, { block: 'center' });
+    }
+
 	findNext() {
 		if (this._find) {
 			let result = this._find.next();
 			if (result) {
-				scrollIntoView(result.range.toRange(), { block: 'center' });
+				this.showSearchResult(result.range.toRange());
 			}
 			this._renderAnnotations();
 		}
@@ -948,7 +965,7 @@ class SDTView extends DOMView<DOMViewState, SDTViewData> {
 		if (this._find) {
 			let result = this._find.prev();
 			if (result) {
-				scrollIntoView(result.range.toRange(), { block: 'center' });
+				this.showSearchResult(result.range.toRange());
 			}
 			this._renderAnnotations();
 		}

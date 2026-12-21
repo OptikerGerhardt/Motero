@@ -455,7 +455,7 @@ class View {
 			this._activeView.setFindState({
 				...this._findState,
 				...(params || {})
-			});
+			}, Number.isInteger(params?.index));
 		}
 		else {
 			this._activeView.setFindState({
@@ -574,7 +574,11 @@ class View {
             if (!v) continue;
             v._options.deviceProfile = profile;
             if (changed) (v._booxReader?.bookmarkColors ?? v.bookmarkColors)?.dismiss();
-            if (profile.readingAssist === false) v._booxReader?.readingCue?.clear();
+            if (profile.readingAssist === false) {
+                v._booxReader?.readingCue?.clear();
+                v._booxReader?.clearEdge();
+                v.androidReading?.cue?.remove();
+            }
             v._directHighlight?.reset();
             v._penInput?.applyProfile(profile);
             if (profile.penOnly === false) v.setPenActive?.(false);

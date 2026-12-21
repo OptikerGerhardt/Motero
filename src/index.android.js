@@ -1,3 +1,4 @@
+import '../pdfjs/compatibility.js';
 import { navigateReaderAnnotation } from './common/reader-annotation-navigation.mjs';
 import View from './common/view';
 import { ReadingProgress } from './common/reading-progress.mjs';
@@ -560,7 +561,7 @@ async function waitForPageKeyRefresh(owner, active, start) {
         const current = readingPosition(active);
         // Page index changes can precede the scroll, crop and canvas updates.
         // Require a changed, painted position to remain stable through settling.
-        if (current === start || viewer && (!isHardwareReadingUnitRendered(viewer)
+        if (current === start || viewer && (!isHardwareReadingUnitRendered(viewer, active._pageNavigation?.mode === 'continuous')
             || active._pageFitting?.applying || active._pendingPageTurn || active._scrolling)) stableSince = null;
         else if (current !== last || stableSince == null) stableSince = performance.now();
         else if (performance.now() - stableSince >= 420) break;

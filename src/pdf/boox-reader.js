@@ -222,6 +222,11 @@ export class PDFBooxReader {
 	}
 
 	async enterPage(pageIndex) {
+        const fitting = this.view._pageFitting;
+        if (fitting?.overviewGrid?.index != null) {
+            fitting.overviewGrid.clear();
+            fitting.presentation = 'reading';
+        }
 		let v = this.viewer, view = this.view;
 		let restoreFit = this.readingMode === 'pageFit' && this.readingFit;
 		let restoreContent = this.readingMode === 'content' && view._contentFit ;
@@ -278,7 +283,14 @@ export class PDFBooxReader {
 
 	closePalette() { const palette = this.palette; this.palette = null; this.paletteAnchor = null; palette?.remove(); }
 
-	captureEdge(next) {
+    edgeLimits(page) {
+        const crop = this.view._pageFitting?.layout?.boxes?.[page.id - 1];
+        const start = crop?.top || 0;
+        const end = (page.div.clientHeight ?? page.viewport.height ?? Infinity) - (crop?.bottom || 0);
+        return { start, end };
+    }
+
+    captureEdge(next) {
 		const v = this.viewer, c = v.container;
         const bounds = c.getBoundingClientRect();
         const edge = bounds.top + c.clientTop + (next ? c.clientHeight : 0);
@@ -291,20 +303,50 @@ export class PDFBooxReader {
             if (!p?.pdfPage) continue;
             const r = p.div.getBoundingClientRect();
             const y = edge - r.top - p.div.clientTop;
-            if (y < 0 || y > p.div.clientHeight) continue;
+            const limits = this.edgeLimits(p);
+            if (y < limits.start || y > limits.end) continue;
             return { pageIndex: p.id - 1, scale: v.currentScale, next, point: p.getPagePoint(0, y) };
         }
+        // The viewport can end in a page gap or over a page whose PDF
+        // proxy isn't ready. Resolve that document offset after scrolling.
+        if (this.view._pageNavigation?.mode === 'continuous' && v.scrollMode !== 1) {
+            return { scale: v.currentScale, next, offset: c.scrollTop + (next ? c.clientHeight : 0) };
+        }
         return null;
-	}
+    }
 
-	showEdge(edge) {
+    resolveEdge(edge) {
+        const v = this.viewer, c = v.container;
+        const top = c.getBoundingClientRect().top + c.clientTop;
+        const boundary = top + edge.offset - c.scrollTop;
+        if (boundary < top - 1 || boundary > top + c.clientHeight + 1) return null;
+        const pages = v._getVisiblePages().views.map(({view}) => view)
+            .sort((a,b) => a.div.getBoundingClientRect().top - b.div.getBoundingClientRect().top);
+        if (!edge.next) pages.reverse();
+        for (const p of pages) {
+            const start = p.div.getBoundingClientRect().top + p.div.clientTop;
+            const y = boundary - start;
+            const limits = this.edgeLimits(p);
+            if (edge.next ? y >= limits.end : y <= limits.start) continue;
+            const local = Math.max(limits.start, Math.min(limits.end, y));
+            return { ...edge, pageIndex: p.id - 1, point: p.getPagePoint(0, local) };
+        }
+        return null;
+    }
+
+    showEdge(edge) {
 		this.clearEdge();
-		if (!edge || edge.scale !== this.viewer.currentScale || this.view._destroyed) return;
+		if (!edge || edge.scale !== this.viewer.currentScale || this.view._destroyed
+                || this.view._options?.deviceProfile?.readingAssist === false) return;
+        if (edge.offset != null) edge = this.resolveEdge(edge);
+        if (!edge) return;
 		let p = this.viewer.getPageView(edge.pageIndex), c = this.viewer.container;
-		if (!p?.pdfPage) return;
-		let [, y] = p.viewport.convertToViewportPoint(...edge.point);
+		if (!p?.viewport) return;
+        let [, y] = p.viewport.convertToViewportPoint(...edge.point);
 		let b = c.getBoundingClientRect(), r = p.div.getBoundingClientRect();
-		if (r.top + y <= b.top + 2 || r.top + y >= b.bottom - 2) return;
+		if (r.top + y < b.top - 1 || r.top + y > b.bottom + 1) return;
+        const limits = this.edgeLimits(p);
+        y = Math.max(limits.start, Math.min(y, limits.end - 2));
 		let line = this.doc.createElement('div');
 		line.className = 'boox-reading-edge';
 		line.setAttribute('aria-hidden', 'true');

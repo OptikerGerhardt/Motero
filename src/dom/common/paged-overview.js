@@ -44,17 +44,17 @@ export function pagedPinch(view, ratio) {
         active.zoom(ratio);
         return true;
     }
-    if (ratio > .91) return true;
+    if (ratio > .91 || layout.count < 2) return true;
     const rect = view._iframe.getBoundingClientRect();
     const vertical = !!window.moteroVertical;
     const grid = document.createElement('div');
     grid.className = 'motero-page-overview';
-    grid.style.cssText = 'position:fixed;pointer-events:auto;z-index:9999;display:grid;box-sizing:border-box;gap:8px;padding:8px;overscroll-behavior:contain;background:#888;align-content:start;justify-content:start';
+    grid.style.cssText = 'position:fixed;pointer-events:auto;z-index:9999;display:grid;box-sizing:border-box;gap:8px;padding:8px;direction:ltr;overscroll-behavior:contain;background:#888;align-content:start;justify-content:start';
     Object.assign(grid.style, { left:rect.x+'px', top:rect.y+'px', width:rect.width+'px', height:rect.height+'px',
         overflowX: vertical ? 'hidden' : 'auto', overflowY: vertical ? 'auto' : 'hidden',
         gridAutoFlow: vertical ? 'row' : 'column' });
     document.body.append(grid);
-    let scale, observer;
+    let level, observer;
     const close = () => {
         observer?.disconnect();
         grid.remove();
@@ -65,15 +65,25 @@ export function pagedPinch(view, ratio) {
     const initial = view.androidReading ? layout.current : layout.current();
     const render = value => {
         if (value > .93) return close();
-        const next = Math.max(.32, Math.round(value * 10) / 10);
-        if (next === scale) return;
-        scale = next;
+        // Keep one document page per cell. Include gutters in the fit, and
+        // never shrink a short book when all its pages already fit.
+        const next = Math.min(4, Math.ceil(Math.sqrt(layout.count)),
+            value <= .28 ? 4 : value <= .39 ? 3 : 2);
+        if (next === level) return;
+        level = next;
         observer?.disconnect();
         grid.replaceChildren();
-        const width = Math.floor(rect.width * scale), height = Math.floor(rect.height * scale);
-        const lanes = Math.max(1, Math.floor(vertical ? (rect.width-8)/(width+8) : (rect.height-8)/(height+8)));
-        grid.style[vertical ? 'gridTemplateColumns' : 'gridTemplateRows'] =
-            'repeat(' + lanes + ',' + (vertical ? width : height) + 'px)';
+        const width = Math.floor((grid.clientWidth - 8 * (level + 1)) / level);
+        const height = Math.floor((grid.clientHeight - 8 * (level + 1)) / level);
+        const scale = Math.min(width / rect.width, height / rect.height);
+        if (!(scale > 0)) return close();
+        const span = level * level;
+        const start = Math.max(0, Math.min(layout.count - span, initial - Math.floor(span / 3)));
+        const offset = (level - start % level) % level;
+        grid.style.gridAutoColumns = width + 'px';
+        grid.style.gridAutoRows = height + 'px';
+        grid.style.placeItems = 'center';
+        grid.dataset.level = level;
         observer = new IntersectionObserver(entries => {
             for (const entry of entries) {
                 const el = entry.target;
@@ -87,19 +97,30 @@ export function pagedPinch(view, ratio) {
             sheet.dataset.page = i;
             sheet.setAttribute('aria-label', String(i+1));
             sheet.style.cssText = 'position:relative;overflow:hidden;padding:0;border:1px solid #666;background:white;box-shadow:0 2px 4px #0005';
-            sheet.style.width = width+'px';
-            sheet.style.height = height+'px';
-            if (i === initial) sheet.style.outline = '2px solid #1675cf';
+            const along = Math.floor((i + offset) / level) + 1;
+            const across = (i + offset) % level + 1;
+            sheet.style.gridColumn = vertical ? across : along;
+            sheet.style.gridRow = vertical ? along : across;
+            sheet.style.border = 'none';
+            sheet.style.width = Math.ceil(rect.width * scale) + 'px';
+            sheet.style.height = Math.ceil(rect.height * scale) + 'px';
+            if (i === initial) {
+                sheet.setAttribute('aria-current', 'page');
+                sheet.style.outline = '3px solid black';
+                sheet.style.boxShadow = '0 0 0 5px white';
+            }
             sheet.onclick = () => { close(); view.navigateScreenPage(i); };
             grid.append(sheet);
             observer.observe(sheet);
         }
-        grid.children[initial]?.scrollIntoView({block:'center', inline:'center'});
+        const line = (start + offset) / level;
+        if (vertical) grid.scrollTop = line * (height + 8);
+        else grid.scrollLeft = line * (width + 8);
     };
     let base;
     const distance = ([a,b]) => Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
     grid.ontouchstart = e => {
-        if (e.touches.length === 2) base = distance(e.touches) / scale;
+        if (e.touches.length === 2) base = distance(e.touches) * level;
     };
     grid.addEventListener('touchmove', e => {
         if (e.touches.length !== 2 || !base) return;

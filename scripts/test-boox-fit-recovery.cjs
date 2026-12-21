@@ -65,7 +65,23 @@ const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript
   const targets=await page.evaluate(()=>{const w=window._view._view,v=w._pageFitting.viewer,d=v.getPageView(v.currentPageNumber-1).div,r=d.getBoundingClientRect(),b=w._pageFitting.applied.bounds;return{left:r.left+b[0]*d.clientWidth,right:r.left+b[2]*d.clientWidth};});
   assert.ok(targets.left>25&&targets.right<975,JSON.stringify(targets));
   await touch('touchStart',[{x:10,y:350},{x:990,y:350}]);
-  for(let i=1;i<=9;i++){await touch('touchMove',[{x:10+i*40,y:350},{x:990-i*40,y:350}]);await page.waitForTimeout(25);}
+  const steps=new Map();
+  for(let i=1;i<=9;i++){
+   await touch('touchMove',[{x:10+i*40,y:350},{x:990-i*40,y:350}]);
+   await page.waitForTimeout(40);
+   const step=await page.evaluate(()=>{
+    const f=window._view._view._pageFitting,g=f.overviewGrid,c=f.viewportFrame();
+    if (g.index==null) return null;
+    const visible=f.pageFrames().filter(r=>r.right>c.left && r.left<c.right && r.bottom>c.top && r.top<c.bottom);
+    const complete=visible.filter(r=>r.left>=c.left-1 && r.top>=c.top-1 && r.right<=c.right+1 && r.bottom<=c.bottom+1);
+    return {level:g.index,expected:g.levels[g.index].pages,visible:visible.length,complete:complete.length,
+        marked:complete.some(r=>r.index===g.origin && f.viewer.getPageView(r.index).div.classList.contains('motero-grid-origin'))};
+   });
+   if (step) steps.set(step.level,step);
+  }
+  console.log('PDF overview levels',Array.from(steps.values()));
+  assert.ok(steps.size>=2);
+  for(const s of steps.values()) assert.ok(s.expected===s.visible && s.visible===s.complete && s.marked,JSON.stringify(s));
   await touch('touchEnd',[]);
   await page.waitForTimeout(500);
   const afterPinch=await page.evaluate(()=>{const f=window._view._view._pageFitting,v=f.viewportFrame();return {presentation:f.presentation,complete:f.pageFrames().filter(p=>p.left>=v.left-2&&p.right<=v.right+2&&p.top>=v.top-2&&p.bottom<=v.bottom+2).length};});
@@ -75,6 +91,19 @@ const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript
    console.log('PASS a real zoom-out with two complete pages retains overview and tap restores the reading fit');
   }
   else { fitted(await state());console.log('PASS a real pinch with fewer than two complete pages restores fitting on release'); }
+  const anchor=await page.evaluate(()=>window._view._view._pageFitting.viewer.currentPageNumber-1);
+  await touch('touchStart',[{x:100,y:340},{x:900,y:340}]);
+  await touch('touchMove',[{x:240,y:340},{x:760,y:340}]);
+  await touch('touchEnd',[]);
+  await page.waitForFunction(()=>window._view._view._pageFitting.overviewGrid.index!=null);
+  await touch('touchStart',[{x:390,y:340},{x:610,y:340}]);
+  await touch('touchMove',[{x:100,y:340},{x:900,y:340}]);
+  await touch('touchEnd',[]);
+  await page.waitForFunction(i=>{
+   const f=window._view._view._pageFitting;
+   return f.active && f.presentation==='reading' && f.applied?.pageIndex===i && f.overviewGrid.index==null;
+  },anchor,{timeout:10000});
+  console.log('PASS pinching back in restores the original fitted page');
   await overview();await configure('none');await page.evaluate(()=>window._view._view._booxReader.enterPage(8));await page.waitForTimeout(150);
   let off=await state();assert.equal(off.active,false);assert.equal(off.clip,'');assert.equal(off.readingFit,null);
   console.log('PASS explicit Off forgets the old fit instead of restoring it from the overview');

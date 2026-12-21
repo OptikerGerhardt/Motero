@@ -23,6 +23,9 @@ test('a queued page outside the visible reading unit does not block a refresh', 
     ];
     const viewer = { pagesCount: 6, spreadMode: 0, _getVisiblePages: () => ({ views }) };
     assert.equal(isHardwareReadingUnitRendered(viewer), true);
+    views[1].percent = 16;
+    assert.equal(isHardwareReadingUnitRendered(viewer, true), false, 'continuous waits for the newly visible sheet');
+    assert.equal(isHardwareReadingUnitRendered(viewer), true, 'jumped ignores the adjacent sheet');
     viewer.spreadMode = 1;
     assert.equal(isHardwareReadingUnitRendered(viewer), false, 'wait for the visible partner page');
     views[1].view = rendered;

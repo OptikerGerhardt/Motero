@@ -32,6 +32,17 @@ export class PDFPageNavigation {
             + '.motero-continuous-layout-y .pdfViewer:not(.motero-cropped-layout){flex-flow:row wrap;justify-content:safe center;align-items:center;gap:16px}'
             + '.motero-continuous-layout-x .pdfViewer:not(.motero-cropped-layout){flex-flow:column wrap;box-sizing:border-box;height:100%;align-content:start;align-items:start;justify-content:safe center;gap:16px}'
             + ':is(.motero-continuous-layout-x,.motero-continuous-layout-y) .pdfViewer:not(.motero-cropped-layout)>:is(.page,.spread){flex:none}';
+        this.style.textContent += `
+            #viewer.motero-pdf-grid {
+                display:grid !important; grid-auto-flow:var(--motero-flow);
+                grid-template-columns:var(--motero-columns); grid-template-rows:var(--motero-rows);
+                grid-auto-columns:var(--motero-x); grid-auto-rows:var(--motero-y);
+                padding:0 !important; gap:0 !important; place-content:start !important; place-items:center !important;
+            }
+            #viewer.motero-pdf-grid > .page { margin:0 !important; border:0 !important }
+            #viewer.motero-pdf-grid > .page:first-child { grid-area:var(--motero-first) }
+            #viewer.motero-pdf-grid > .motero-grid-origin { outline:3px solid black; box-shadow:0 0 0 5px white }
+        `;
         this.win.document.head.append(this.style);
         this.onStart = event => {
             if (event.touches.length > 1) {

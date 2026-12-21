@@ -1653,7 +1653,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 
 	// Unlike annotation, selection and overlay popups, find popup open state is determined
 	// with .open property. All popup properties are preserved even when it's closed
-	async setFindState(state: FindState) {
+	async setFindState(state: FindState, selectAgain = false) {
 		let previousState = this._findState;
 		this._findState = state;
 		if (!state.active && previousState && previousState.active !== state.active) {
@@ -1707,7 +1707,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 					this._find.updateFindState();
 					this._renderAnnotations();
 				}
-				if (previousState && state.index !== null && previousState.index !== state.index) {
+				if (previousState && state.index !== null && (selectAgain || previousState.index !== state.index)) {
 					console.log('Navigate to result', state.index);
 					let result = await this._find.setPosition(state.index);
 					if (result) {
