@@ -97,12 +97,12 @@ class ReaderBookmarkAndTextSizeTest {
 
     @Test fun `font sizes round trip and invalid persisted values recover safely`() {
         val settings = ReaderSettings.default()
-        for (scale in listOf(0.6f, 1f, 1.7f, 1.8f)) {
+        for (scale in listOf(0.6f, 1f, 1.7f, 1.8f, 3f, 4f)) {
             settings.textScale = scale
             val restored = Gson().fromJson(Gson().toJson(settings), ReaderSettings::class.java)
             assertEquals(scale, restored.effectiveTextScale(), 0f)
         }
-        for (invalid in listOf(0f, 0.5f, 3f, -1f, Float.NaN, Float.POSITIVE_INFINITY, 20f)) {
+        for (invalid in listOf(0f, 0.5f, 4.1f, -1f, Float.NaN, Float.POSITIVE_INFINITY, 20f)) {
             settings.textScale = invalid
             assertEquals(1f, settings.effectiveTextScale(), 0f)
         }

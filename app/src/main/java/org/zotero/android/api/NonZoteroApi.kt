@@ -1,6 +1,5 @@
 package org.zotero.android.api
 
-import com.google.gson.JsonObject
 import com.google.gson.JsonArray
 import okhttp3.MultipartBody
 import okhttp3.ResponseBody
@@ -72,10 +71,6 @@ interface NonZoteroApi {
     suspend fun sendHead(
         @Url url: String,
     ): retrofit2.Response<Void>
-
-    @GET("https://www.zotero.org/download/android/update.json")
-    suspend fun getAppUpdateManifest(
-    ): retrofit2.Response<JsonObject>
 
     @FormUrlEncoded
     @POST("https://repo.zotero.org/repo/updated")

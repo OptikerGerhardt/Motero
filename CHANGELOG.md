@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.1.11-beta.351 — Motero Beta
+
+- Beim Herauszoomen in der Einzelseitenansicht rastet die Übersicht auf ganze Seiten ein. EPUB und Lesemodus zeigen bis zu 4×4 Seiten, PDF berücksichtigt das Papierformat. Die Ausgangsseite bleibt umrandet.
+- Änderungen an Highlights im Lesemodus verwenden die vorhandenen Positionen der Lesezeichen weiter. Bei geänderten Lesezeichen und neuem Umbruch werden die Ziele erneut bestimmt.
+- Der PDF-Lesemodus hält die Seitenränder auch nach Hunderten von Leseseiten symmetrisch (#127). Auf schmalen Bildschirmen bis 600 CSS-Pixel verwenden Lesemodus und EPUB standardmäßig die Ausrichtung am Zeilenanfang. Die eingestellte Ausrichtung hat Vorrang. Die Schriftgröße reicht bis 400 %.
+- Die Dokumentaufbereitung aus Zotero 2.0.0-305 verbessert Gliederungen, Absatzfortsetzungen und Verweisziele. Beim ersten Öffnen nach dem Prozessorwechsel wird der Lesetext einmal neu erzeugt.
+- Der Reader unterstützt fehlende Funktionen älterer Android-WebViews. Suchtreffer lassen sich erneut anspringen. Im Lesemodus führen Treffer auch bei als Bild dargestellten Abschnitten zur sichtbaren Stelle.
+- Die Lesehilfe berücksichtigt Seitenzwischenräume, Zuschnitt und verzögert geladenen Text (#124). Im fortlaufenden PDF-Modus wartet die optionale BOOX-Aktualisierung auch auf die neu sichtbare Nachbarseite (#114).
+- Das Updatebanner für die offizielle Zotero-App entfällt. Motero-Updates bleiben über GitHub und Obtainium verfügbar.
+
 ## 1.1.11-beta.350 — Motero Beta
 
 - Der Lesemodus füllt Seiten über die ursprünglichen PDF-Seitengrenzen hinweg. Überschriften bleiben möglichst mit den ersten vier Zeilen des Folgeabsatzes zusammen.
