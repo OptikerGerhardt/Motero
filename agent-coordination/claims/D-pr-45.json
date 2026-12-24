@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "802ceb455ce143d5bc92868a72fb698f",
+  "acquiredAt": "2026-12-24T16:37:25.836279+00:00",
+  "expiresAt": "2026-12-24T17:05:25.836279+00:00",
+  "action": "Owner-requested Desktop PDF pins and automatic update 0.8.0",
+  "target": "D#45",
+  "state": "active"
+}
