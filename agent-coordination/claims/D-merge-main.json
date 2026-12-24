@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 4,
-  "token": "c2f4e780711f46d89e933990621923ab",
-  "acquiredAt": "2026-12-16T16:36:05.973280+00:00",
-  "expiresAt": "2026-12-16T17:04:05.973280+00:00",
-  "action": "Owner-requested Desktop reader and automatic update 0.5.0",
-  "target": "D#40",
-  "state": "released"
+  "token": "3f5d5daf7ed546bcbc85f055a5ae4812",
+  "acquiredAt": "2026-12-24T15:35:22.616818+00:00",
+  "expiresAt": "2026-12-24T16:03:22.616818+00:00",
+  "action": "Owner-requested Desktop Zotero 11 and automatic update 0.6.0",
+  "target": "D#43",
+  "state": "active"
 }
