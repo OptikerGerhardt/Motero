@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "a27d3e99b4e94130b9b491df7424e835",
+  "acquiredAt": "2026-12-24T16:06:33.542979+00:00",
+  "expiresAt": "2026-12-24T16:34:33.542979+00:00",
+  "action": "Owner-requested Desktop reading and automatic update 0.7.0",
+  "target": "D#44",
+  "state": "active"
+}
