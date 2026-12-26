@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "worker": 4,
+  "token": "34d89a6d55d94b81950a94ddb42dd581",
+  "acquiredAt": "2026-12-26T01:16:28.874718+00:00",
+  "expiresAt": "2026-12-26T01:44:28.874718+00:00",
+  "action": "Owner-requested Desktop nested tag sidebar and automatic update 0.10.0",
+  "target": "D#47",
+  "state": "active"
+}
