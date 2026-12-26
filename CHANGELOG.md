@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.1.11-beta.352 — Motero Beta
+
+- Im PDF-Lesemodus bleiben die Seitenränder auch bei gebrochenen Bildschirm-Skalierungsfaktoren über lange Kapitel hinweg gleich breit (#127).
+- Die Übersicht von EPUB und Lesemodus übernimmt den Buchstil, verwendet schmalere Abstände und hält die aktive Seite in der Mitte. Bei geraden Rastern ist das die linke Seite der unteren mittleren Reihe. Auch die PDF-Übersicht hat kleinere Abstände.
+- In horizontaler fortlaufender PDF-Ansicht wechseln die Lautstärketasten bei vollständig eingepassten Seiten zur nächsten oder vorherigen Seite (#132). Freies Wischen bleibt möglich.
+- Beim Markieren zeigt der Lesemodus die Textauswahl direkt an und berechnet die PDF-Position erst beim Abschließen. Die normale PDF-Ansicht vermeidet erneutes Zeichnen bei unveränderter Wortauswahl.
+
 ## 1.1.11-beta.351 — Motero Beta
 
 - Beim Herauszoomen in der Einzelseitenansicht rastet die Übersicht auf ganze Seiten ein. EPUB und Lesemodus zeigen bis zu 4×4 Seiten, PDF berücksichtigt das Papierformat. Die Ausgangsseite bleibt umrandet.
