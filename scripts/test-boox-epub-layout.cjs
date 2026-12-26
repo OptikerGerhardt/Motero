@@ -528,11 +528,27 @@ const root=path.resolve(__dirname,'../build/android');
    await open(mode);
    await page.waitForFunction(() => window._view._view._screenLayout?.count > 5);
    if (mode === 'paginated') {
-    const scale = await page.evaluate(()=>window._view._view.scale);
+    const scale = await page.evaluate(()=>{
+      const view=window._view._view,sheet=new view._iframeWindow.CSSStyleSheet();
+      sheet.replaceSync('.sections { --publisher-style: preserved; }');
+      view._iframeDocument.adoptedStyleSheets.push(sheet);
+      return view.scale;
+    });
     await touch('touchStart',[{x:60,y:320},{x:330,y:320}]);
     await touch('touchMove',[{x:130,y:320},{x:260,y:320}]);
     await touch('touchEnd',[]);
     await page.waitForFunction(()=>document.querySelector('.motero-page-overview iframe')?.contentDocument?.querySelector('.sections')?.textContent.length > 10);
+    assert.equal(await page.evaluate(()=>{
+      const w=document.querySelector('.motero-page-overview iframe').contentWindow;
+      return w.getComputedStyle(w.document.querySelector('.sections')).getPropertyValue('--publisher-style').trim();
+    }),'preserved');
+    const margins=await page.evaluate(()=>{
+      const w=document.querySelector('.motero-page-overview iframe').contentWindow;
+      const rect=Array.from(w.document.querySelectorAll('p')).flatMap(p=>Array.from(p.getClientRects()))
+        .find(r=>r.left>=0 && r.width>w.innerWidth*.7 && r.right<=w.innerWidth);
+      return rect && [rect.left,w.innerWidth-rect.right];
+    });
+    assert.ok(margins && margins[0]>10 && Math.abs(margins[0]-margins[1])<2,JSON.stringify(margins));
     await page.locator('.motero-page-overview [data-page="1"]').tap();
     await page.waitForFunction(()=>window._view._view._screenLayout.current()===1);
     assert.equal(await page.evaluate(()=>window._view._view.scale),scale);

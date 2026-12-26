@@ -41,7 +41,7 @@ export class PDFPageNavigation {
             }
             #viewer.motero-pdf-grid > .page { margin:0 !important; border:0 !important }
             #viewer.motero-pdf-grid > .page:first-child { grid-area:var(--motero-first) }
-            #viewer.motero-pdf-grid > .motero-grid-origin { outline:3px solid black; box-shadow:0 0 0 5px white }
+            #viewer.motero-pdf-grid > .motero-grid-origin { outline:2px solid black; box-shadow:0 0 0 3px white }
         `;
         this.win.document.head.append(this.style);
         this.onStart = event => {

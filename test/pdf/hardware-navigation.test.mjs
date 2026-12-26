@@ -191,3 +191,21 @@ for (const mode of [0,1,2]) test(`continuous mode ${mode} crosses page boundarie
  container[axis]=mode===1?3200:4800;
  assert.equal(await move(view,true,.5),'none');assert.equal(turns,0);
 });
+
+test('horizontal continuous keys use fitted crop centers instead of fractional offsets', async () => {
+    const {view,viewer,container}=fixture({mode:1});
+    viewer.pagesCount=3;
+    container.scrollWidth=1450;
+    const boxes=[0,410,825].map((x,i)=>({x,y:0,width:400-i*5,height:600}));
+    view._pageFitting={active:true,layout:{boxes}};
+    view._pageNavigation={mode:'continuous',centerCurrentPage({force}) {
+        assert.equal(force,true);
+        const box=boxes[viewer.currentPageNumber-1];
+        container.scrollLeft=box.x+(box.width-container.clientWidth)/2;
+    }};
+    for (const [next,expected] of [[true,407.5],[true,820],[false,407.5],[false,0]]) {
+        assert.equal(await move(view,next,2/3),'page');
+        assert.equal(container.scrollLeft,expected);
+    }
+    assert.equal(await move(view,false,2/3),'none');
+});

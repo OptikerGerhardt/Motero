@@ -818,7 +818,11 @@ abstract class DOMView<State extends DOMViewState, Data> {
 				});
 			}
 		}
-		if (this._previewAnnotation) {
+        const live = this._directHighlight?.livePreview;
+        if (live) {
+            displayedAnnotations.push({ ...live, key: '_previewAnnotation' });
+        }
+		else if (this._previewAnnotation) {
 			let range = this._getAnnotationDisplayedRange(this._previewAnnotation);
 			if (range) {
 				displayedAnnotations.push({

@@ -253,12 +253,19 @@ export class DOMDirectHighlight {
 		const range = this.anchor.cloneRange();
 		if (range.compareBoundaryPoints(Range.START_TO_START, target) > 0) range.setStart(target.startContainer, target.startOffset);
 		else range.setEnd(target.endContainer, target.endOffset);
+        if (this.range && range.startContainer === this.range.startContainer && range.startOffset === this.range.startOffset
+                && range.endContainer === this.range.endContainer && range.endOffset === this.range.endOffset) return;
 		this.range = range; this.preview();
 	}
 	preview() {
 		const view = this.view;
 		const { type, color } = this.previewStyle;
-		view._previewAnnotation = view.getAnnotationFromRange(this.range, type, color);
+        // The text is already laid out. During a drag, display its DOM range
+        // directly and map to PDF coordinates only on commit.
+        if (view.androidReading) {
+            this.livePreview = { type, color, range:this.range };
+        }
+        else view._previewAnnotation = view.getAnnotationFromRange(this.range, type, color);
 		view._renderAnnotations(true);
 	}
     finish() {
@@ -266,13 +273,20 @@ export class DOMDirectHighlight {
         const view = this.view;
 		if (this.editing) {
 			if (this.range && this.editing.type === 'note') view._options.onUpdateAnnotations([view._updateAnnotationRange(this.editing, this.range)]);
-		} else if (view._previewAnnotation?.text?.trim()) {
-			const saved = view._options.onAddAnnotation(view._finalizeAnnotation(view._previewAnnotation));
-			if (saved) this.host.showPalette([saved]);
+		} else {
+            if (this.livePreview) {
+                const { range, type, color } = this.livePreview;
+                view._previewAnnotation = view.getAnnotationFromRange(range, type, color);
+                this.livePreview = null;
+            }
+            if (view._previewAnnotation?.text?.trim()) {
+                const saved = view._options.onAddAnnotation(view._finalizeAnnotation(view._previewAnnotation));
+                if (saved) this.host.showPalette([saved]);
+            }
 		}
 		this.clear(); this.suppressUntil = Date.now() + 800;
 	}
-	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.previewStyle = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
+	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.previewStyle = this.livePreview = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
 	closePalette() { const palette = this.host.palette; this.host.palette = null; palette?.remove(); }
 	reset() {
         // Disarm the selection action but drain its eventual pointerup and

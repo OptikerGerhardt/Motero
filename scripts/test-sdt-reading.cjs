@@ -16,6 +16,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
    await page.evaluate(o=>window.createView(btoa(JSON.stringify(o))),{type:'pdf',url:origin+'/touch.pdf',annotations:[],directHighlight:true,viewState:{pageIndex:0,scale:'page-width',scrollMode:0,spreadMode:0},...options});
    await page.waitForFunction(()=>window._view?._view?._resolveInitializedPromise===null);await page.evaluate(()=>window._view._view._ensureBasicPageData(0));
   }
+  async function openReader(){
   await open();
   await page.evaluate(async bytes=>{
     window.setSDTPack({bytes,packVersion:1,schemaMajorVersion:1});
@@ -24,6 +25,8 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
     if (!window._view._sdtView) throw Error('SDT not loaded');
     window.sdt=window._view._sdtView;
   },fs.readFileSync(path.resolve(__dirname,'../test/fixtures/boox-pages.sdt.b64'),'utf8').trim());
+  }
+  await openReader();
   const go = pageIndex => page.evaluate(pageIndex => window.navigate({
     location:btoa(JSON.stringify({pageIndex}))
   }),pageIndex);
@@ -133,9 +136,12 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
         const r=el.getBoundingClientRect();
         return r.left>=b.left && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom;
       });
-      return [Number(grid.dataset.level),whole.length,whole.findIndex(el=>el.getAttribute('aria-current')==='page')];
+      const level=Number(grid.dataset.level),active=grid.querySelector('[aria-current=page]'),r=active.getBoundingClientRect();
+      return [Number(grid.dataset.level),active.dataset.page,whole.includes(active),
+        Math.floor(level*(r.left+r.width/2-b.left)/b.width),Math.floor(level*(r.top+r.height/2-b.top)/b.height),
+        getComputedStyle(grid).gap];
     },ratio);
-    assert.deepEqual(grid,[level,level*level,level===2?1:2]);
+    assert.deepEqual(grid,[level,'2',true,Math.floor((level-1)/2),Math.floor(level/2),'4px']);
   }
   await page.locator('.motero-page-overview [data-page="1"]').click();
   await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===600);
@@ -199,10 +205,18 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
       const box=r.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2];});
   });
   const pen=(type,[x,y],buttons=1)=>cdp.send('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',buttons,pointerType:'pen',clickCount:type==='mouseMoved'?0:1,force:.5});
+  await page.evaluate(()=>{
+    const v=window.sdt, original=v.getAnnotationFromRange.bind(v);
+    window.dragMaps=0;
+    v.getAnnotationFromRange=(...args)=>{window.dragMaps++;return original(...args);};
+  });
   await pen('mousePressed',a);await pen('mouseMoved',b);
+  await page.waitForFunction(()=>window.sdt._directHighlight.livePreview?.range?.toString().length>0);
+  assert.equal(await page.evaluate(()=>window.dragMaps),0);
   await page.evaluate(()=>window.setPenEraser(false));
   await pen('mouseReleased',b,0);
   await page.waitForFunction(()=>window._view._view._annotations.some(a=>a.type==='highlight'&&a.position.pageIndex===0));
+  assert.equal(await page.evaluate(()=>window.dragMaps),1);
   await page.setViewportSize({width:393,height:820});
   await page.waitForFunction(()=>window.sdt._iframeWindow.innerWidth===393);
   const alignment = await page.evaluate(()=>{
@@ -272,6 +286,29 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await page.evaluate(()=>window.setDeviceProfile({readingAssist:false}));
   assert.equal(await page.evaluate(()=>!!window._view._view._booxReader.edgeElement),false);
   console.log('PASS reading edge in a page gap follows the next sheet and clears with the global switch');
+  // The actual Chromium rendering scale is required. Playwright's emulated
+  // deviceScaleFactor alone leaves layout in whole CSS pixels.
+  await browser.close();
+  browser=await chromium.launch({executablePath:process.env.BOOX_TEST_BROWSER,headless:true,
+    args:['--no-sandbox','--disable-dev-shm-usage','--force-device-scale-factor=2.625']});
+  page=await browser.newPage({viewport:{width:393,height:900},deviceScaleFactor:0});
+  page.on('pageerror',e=>errors.push(e.stack));
+  await openReader();
+  await page.evaluate(()=>window._view.setFlowMode('paginated'));
+  await page.waitForFunction(()=>window.sdt.androidReading.paged);
+  const late=await page.evaluate(()=>{
+    const r=window.sdt.androidReading,p=r.doc.createElement('p');
+    p.textContent='Multiple reflow screens. This paragraph should line up with adjacent columns. '.repeat(1600);
+    r.content.append(p);
+    r.updateExtent();
+    const index=r.screenOf(p)+100;
+    r.navigate(index);
+    const rect=p.getClientRects()[100];
+    return {index,current:r.current,left:rect.left,right:r.win.innerWidth-rect.right,stride:r.stride};
+  });
+  assert.equal(late.current,late.index);
+  assert.ok(Math.abs(late.left-late.right)<1.5,JSON.stringify(late));
+  console.log('PASS fractional display scale past 100 screens',late);
   assert.deepEqual(errors,[]);
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

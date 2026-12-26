@@ -78,7 +78,22 @@ export async function navigateWithHardwareButton(view, next, fraction = 2 / 3) {
 	}
     fraction = Number.isFinite(fraction) ? clamp(fraction, 0, 1) : 2 / 3;
     const c = viewer.container;
-    if (view._pageNavigation?.mode === 'continuous' && fraction > 0 && !view._pageFitting?.columnActive) {
+    const continuous = view._pageNavigation?.mode === 'continuous';
+    const horizontalReading = continuous && viewer.scrollMode === 1
+        && !view._pageFitting?.columnActive && !view._booxReader?.isOverview?.();
+    // A fixed viewport fraction ignores gutters, crops and different paper
+    // sizes. Use the actual destination when the reading unit fits on screen.
+    let snapPage = false;
+    if (horizontalReading) {
+        const index = viewer.currentPageNumber - 1;
+        const indices = readingUnit(index, viewer.pagesCount || viewer._pages?.length || index+1, viewer.spreadMode);
+        const boxes = view._pageFitting?.layout?.boxes;
+        const frame = boxes ? unitFrame(boxes, indices) : unitFrame(
+            indices.map(i => viewer.getPageView(i)?.div?.getBoundingClientRect()), indices.map((_,i)=>i));
+        snapPage = !!frame && frame.right - frame.left <= c.clientWidth + EDGE_TOLERANCE
+            && frame.bottom - frame.top <= c.clientHeight + EDGE_TOLERANCE;
+    }
+    if (continuous && !snapPage && fraction > 0 && !view._pageFitting?.columnActive) {
         const horizontal = viewer.scrollMode === 1;
         const axis = horizontal ? 'scrollLeft' : 'scrollTop';
         const size = horizontal ? c.clientWidth : c.clientHeight;
@@ -134,8 +149,8 @@ export async function navigateWithHardwareButton(view, next, fraction = 2 / 3) {
 	view._onManualNavigation?.();
 	await view._navigateToPage({ direction: next ? 1 : -1 });
 	if (view._destroyed || !readingUnit(viewer.currentPageNumber-1,viewer.pagesCount || viewer._pages?.length || targetIndex+1,viewer.spreadMode).includes(targetIndex)) return 'ignored';
-    if (view._pageNavigation?.mode === 'jumped') {
-        view._pageNavigation.centerCurrentPage({ direction: next ? 1 : -1 });
+    if (snapPage || view._pageNavigation?.mode === 'jumped') {
+        view._pageNavigation.centerCurrentPage({ direction: next ? 1 : -1, ...(snapPage ? {force:true} : {}) });
         return 'page';
     }
 	// Keep the existing zoom and horizontal pan. Only choose the vertical entry

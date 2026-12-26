@@ -1,14 +1,14 @@
 // Render only visible sheets. Separate, script-disabled documents preserve
 // viewport units and book CSS without adding duplicate IDs to the live reader.
-function preview(view, index, sheet, scale) {
+function preview(view, index, sheet, scale, rect, bookCSS) {
     const source = view._iframeDocument;
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-same-origin');
     frame.setAttribute('aria-hidden', 'true');
     frame.tabIndex = -1;
-    frame.style.cssText = 'pointer-events:none;position:absolute;inset:0;border:none;transform-origin:top left';
-    Object.assign(frame.style, { width: source.defaultView.innerWidth + 'px',
-        height: source.defaultView.innerHeight + 'px', transform: 'scale(' + scale + ')' });
+    frame.style.cssText = 'pointer-events:none;position:absolute;left:50%;top:50%;border:none;transform-origin:center';
+    Object.assign(frame.style, { width: rect.width + 'px',
+        height: rect.height + 'px', transform: 'translate(-50%,-50%) scale(' + scale + ')' });
     sheet.append(frame);
     const doc = frame.contentDocument;
     const root = doc.importNode(source.documentElement, false);
@@ -16,6 +16,9 @@ function preview(view, index, sheet, scale) {
     for (const style of source.head.querySelectorAll('style,link[rel=stylesheet]')) {
         head.append(doc.importNode(style, true));
     }
+    // EPUB sanitization stores publisher styles in constructed stylesheets.
+    // importNode cannot copy them across documents.
+    if (bookCSS) head.appendChild(doc.createElement('style')).textContent = bookCSS;
     const body = root.appendChild(doc.importNode(source.body, false));
     if (view.androidReading) {
         body.append(doc.importNode(view.androidReading.content, true));
@@ -29,9 +32,10 @@ function preview(view, index, sheet, scale) {
     doc.replaceChild(root, doc.documentElement);
     if (view.androidReading) {
         const extent = doc.createElement('div');
-        extent.style.cssText = 'position:absolute;left:0;top:0;height:1px;width:' + (index + 1) * 100 + 'vw';
+        const stride = view.androidReading.stride;
+        extent.style.cssText = 'position:absolute;left:0;top:0;height:1px;width:' + (index + 1) * stride + 'px';
         body.append(extent);
-        frame.contentWindow.scrollTo(index * source.defaultView.innerWidth, 0);
+        frame.contentWindow.scrollTo(index * stride, 0);
     }
 }
 
@@ -47,10 +51,15 @@ export function pagedPinch(view, ratio) {
     if (ratio > .91 || layout.count < 2) return true;
     const rect = view._iframe.getBoundingClientRect();
     const vertical = !!window.moteroVertical;
+    const source = view._iframeDocument;
+    const bookCSS = Array.from(source.adoptedStyleSheets || [],
+        sheet => Array.from(sheet.cssRules, rule => rule.cssText).join('\n')).join('\n');
+    const paper = source.defaultView.getComputedStyle(source.documentElement).backgroundColor;
+    const gap = 4;
     const grid = document.createElement('div');
     grid.className = 'motero-page-overview';
-    grid.style.cssText = 'position:fixed;pointer-events:auto;z-index:9999;display:grid;box-sizing:border-box;gap:8px;padding:8px;direction:ltr;overscroll-behavior:contain;background:#888;align-content:start;justify-content:start';
-    Object.assign(grid.style, { left:rect.x+'px', top:rect.y+'px', width:rect.width+'px', height:rect.height+'px',
+    grid.style.cssText = 'position:fixed;pointer-events:auto;z-index:9999;display:grid;box-sizing:border-box;direction:ltr;overscroll-behavior:contain;background:#888;align-content:start;justify-content:start';
+    Object.assign(grid.style, { gap:gap+'px', padding:gap+'px', left:rect.x+'px', top:rect.y+'px', width:rect.width+'px', height:rect.height+'px',
         overflowX: vertical ? 'hidden' : 'auto', overflowY: vertical ? 'auto' : 'hidden',
         gridAutoFlow: vertical ? 'row' : 'column' });
     document.body.append(grid);
@@ -73,13 +82,18 @@ export function pagedPinch(view, ratio) {
         level = next;
         observer?.disconnect();
         grid.replaceChildren();
-        const width = Math.floor((grid.clientWidth - 8 * (level + 1)) / level);
-        const height = Math.floor((grid.clientHeight - 8 * (level + 1)) / level);
+        const width = Math.floor((grid.clientWidth - gap * (level + 1)) / level);
+        const height = Math.floor((grid.clientHeight - gap * (level + 1)) / level);
         const scale = Math.min(width / rect.width, height / rect.height);
         if (!(scale > 0)) return close();
-        const span = level * level;
-        const start = Math.max(0, Math.min(layout.count - span, initial - Math.floor(span / 3)));
-        const offset = (level - start % level) % level;
+        // The middle cell, or the left of the two lower middle cells.
+        // Leave empty cells at the document edges instead of moving the anchor.
+        const x = Math.floor((level - 1) / 2), y = Math.floor(level / 2);
+        const anchor = vertical ? y * level + x : x * level + y;
+        const line = Math.max(0, Math.ceil((initial - anchor) / level));
+        const offset = line * level + anchor - initial;
+        grid.style[vertical ? 'gridTemplateRows' : 'gridTemplateColumns'] =
+            'repeat(' + (line + level) + ',' + (vertical ? height : width) + 'px)';
         grid.style.gridAutoColumns = width + 'px';
         grid.style.gridAutoRows = height + 'px';
         grid.style.placeItems = 'center';
@@ -89,7 +103,7 @@ export function pagedPinch(view, ratio) {
                 const el = entry.target;
                 if (!el.isConnected) continue;
                 if (!entry.isIntersecting) el.replaceChildren();
-                else if (!el.firstChild) preview(view, Number(el.dataset.page), el, scale);
+                else if (!el.firstChild) preview(view, Number(el.dataset.page), el, scale, rect, bookCSS);
             }
         }, {root:grid});
         for (let i=0; i<layout.count; i++) {
@@ -102,20 +116,20 @@ export function pagedPinch(view, ratio) {
             sheet.style.gridColumn = vertical ? across : along;
             sheet.style.gridRow = vertical ? along : across;
             sheet.style.border = 'none';
-            sheet.style.width = Math.ceil(rect.width * scale) + 'px';
-            sheet.style.height = Math.ceil(rect.height * scale) + 'px';
+            sheet.style.backgroundColor = paper;
+            sheet.style.width = width + 'px';
+            sheet.style.height = height + 'px';
             if (i === initial) {
                 sheet.setAttribute('aria-current', 'page');
-                sheet.style.outline = '3px solid black';
-                sheet.style.boxShadow = '0 0 0 5px white';
+                sheet.style.outline = '2px solid black';
+                sheet.style.boxShadow = '0 0 0 3px white';
             }
             sheet.onclick = () => { close(); view.navigateScreenPage(i); };
             grid.append(sheet);
             observer.observe(sheet);
         }
-        const line = (start + offset) / level;
-        if (vertical) grid.scrollTop = line * (height + 8);
-        else grid.scrollLeft = line * (width + 8);
+        if (vertical) grid.scrollTop = line * (height + gap);
+        else grid.scrollLeft = line * (width + gap);
     };
     let base;
     const distance = ([a,b]) => Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);

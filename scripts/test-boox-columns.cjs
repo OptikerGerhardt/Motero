@@ -84,8 +84,19 @@ const blankFixture=require('./make-blank-fixture.cjs');
    const before=await page.evaluate(mode=>{const c=window._view._view._pageFitting.viewer.container;return{offset:mode===1?c.scrollLeft:c.scrollTop,size:mode===1?c.clientWidth:c.clientHeight,max:mode===1?c.scrollWidth-c.clientWidth:c.scrollHeight-c.clientHeight};},mode);
    const result=await page.evaluate(()=>window.turnPageWithHardwareButton(true,.5));
    const offset=await page.evaluate(mode=>{const c=window._view._view._pageFitting.viewer.container;return mode===1?c.scrollLeft:c.scrollTop;},mode);
-   assert.equal(result,'scroll');assert.ok(Math.abs(offset-Math.min(before.max,before.offset+before.size*.5))<=1,JSON.stringify({mode,before,offset}));
-   console.log('PASS continuous '+mode+': real viewport scroll carries the requested fraction across page boundaries');
+   if(mode===1){
+    assert.equal(result,'page');
+    const delta=await page.evaluate(()=>{
+      const f=window._view._view._pageFitting,v=f.viewer,c=v.container,b=f.layout.boxes[v.currentPageNumber-1];
+      return b.x+b.width/2-c.scrollLeft-c.clientWidth/2;
+    });
+    assert.ok(Math.abs(delta)<2,JSON.stringify({before,offset,delta}));
+    assert.equal(await page.evaluate(()=>window.turnPageWithHardwareButton(false,.5)),'page');
+    console.log('PASS horizontal continuous keys center fitted sheets in both directions');
+   }else{
+    assert.equal(result,'scroll');assert.ok(Math.abs(offset-Math.min(before.max,before.offset+before.size*.5))<=1,JSON.stringify({mode,before,offset}));
+    console.log('PASS continuous '+mode+': real viewport scroll carries the requested fraction across page boundaries');
+   }
    // Verify axis locking with real orthogonal overflow, rather than a
    // fit-to-content page which could not move sideways anyway.
    await page.setViewportSize(mode===1?{width:900,height:393}:{width:393,height:900});

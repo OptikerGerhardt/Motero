@@ -141,8 +141,16 @@ export class PDFDirectHighlight {
 		}
 		let ranges = getWordSelectionRanges(view._pdfPages, this.anchor, position, { includeTrailingPunctuation: true });
 		if (ranges.length && !ranges[0].collapsed) {
-			view._selectionRanges = ranges;
-			view._render();
+            // The lens follows every sample, but the page only changes
+            // when the drag selects a different word or crosses a sheet.
+            const previous = view._selectionRanges;
+            const changed = ranges.length !== previous.length || ranges.some((range, i) =>
+                range.position.pageIndex !== previous[i].position.pageIndex
+                || range.anchorOffset !== previous[i].anchorOffset
+                || range.headOffset !== previous[i].headOffset
+                || range.text !== previous[i].text);
+            view._selectionRanges = ranges;
+            if (changed) view._render();
 			this.magnifier.show(event, position, ranges, this.previewStyle.color);
 		}
 	}

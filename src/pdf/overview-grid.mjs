@@ -8,7 +8,7 @@ export function overviewLevels(width, height, paperWidth, paperHeight, count) {
             if (cells < 2 || cells > 24) continue;
             const x = Math.floor(width / columns);
             const y = Math.floor(height / rows);
-            const scale = Math.min((x - 16) / paperWidth, (y - 16) / paperHeight);
+            const scale = Math.min((x - 8) / paperWidth, (y - 8) / paperHeight);
             if (scale >= .1 && Number.isFinite(scale)) {
                 choices.push({ columns, rows, x, y, scale, pages: Math.min(count, cells) });
             }
@@ -89,7 +89,9 @@ export class PDFOverviewGrid {
         const {columns, rows, x, y, scale, pages} = this.levels[index];
         const horizontal = v.scrollMode === 1;
         const lanes = horizontal ? rows : columns;
-        const start = Math.max(0, Math.min(v.pagesCount - pages, this.origin - Math.floor(pages / 3)));
+        const col = Math.floor((columns - 1) / 2), row = Math.floor(rows / 2);
+        const anchor = horizontal ? col * rows + row : row * columns + col;
+        const start = Math.max(0, Math.min(v.pagesCount - pages, this.origin - anchor));
         const offset = (lanes - start % lanes) % lanes;
         this.line = (start + offset) / lanes;
         if (!this.fit.zooming) {

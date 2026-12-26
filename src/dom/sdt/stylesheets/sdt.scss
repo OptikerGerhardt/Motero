@@ -324,7 +324,7 @@ blockquote {
         inset: 0 auto auto 0;
         display: flex;
         pointer-events: none;
-        i { flex: 0 0 100vw; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; }
+        i { flex: 0 0 var(--sheet-stride, 100vw); height: 1px; scroll-snap-align: start; scroll-snap-stop: always; }
     }
     .motero-sdt-bookmark {
         opacity: .7;

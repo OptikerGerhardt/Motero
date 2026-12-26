@@ -68,7 +68,7 @@ export class AndroidReading {
                 this.lastScreen = this.current;
                 this.refresh();
             }
-            if (this.paged && Math.abs(win.scrollX - this.current * win.innerWidth) > 0.6)
+            if (this.paged && Math.abs(win.scrollX - this.current * this.stride) > 0.6)
                 this.navigate(this.current);
         };
         win.addEventListener('scroll', this.snap);
@@ -84,7 +84,7 @@ export class AndroidReading {
             if (y > 0 && y + this.win.innerHeight >= this.root.scrollHeight - 1) return this.count - 1;
             return Math.floor(y / Math.max(1, this.win.innerHeight));
         }
-        return Math.round(this.win.scrollX / Math.max(1, this.win.innerWidth));
+        return Math.round(this.win.scrollX / this.stride);
     }
 
     screenOf(target) {
@@ -93,7 +93,7 @@ export class AndroidReading {
         if (!this.paged) return Math.min(this.count - 1, Math.max(0,
             Math.floor((this.win.scrollY + rect.top) / Math.max(1, this.win.innerHeight))));
         return Math.max(0, Math.min(this.count - 1,
-            Math.floor((this.win.scrollX + rect.left + 1) / this.win.innerWidth)));
+            Math.floor((this.win.scrollX + rect.left + 1) / this.stride)));
     }
 
     bookmarkTarget(mark) {
@@ -205,7 +205,7 @@ export class AndroidReading {
     navigate(index) {
         if (!Number.isInteger(index) || index < 0 || index >= this.count) return false;
         this.view._overview?.close();
-        this.win.scrollTo({left: this.paged ? index * this.win.innerWidth : 0,
+        this.win.scrollTo({left: this.paged ? index * this.stride : 0,
             top: this.paged ? 0 : index * this.win.innerHeight, behavior:'instant'});
         return true;
     }
@@ -289,6 +289,31 @@ export class AndroidReading {
         }
     }
 
+    // WebView rounds innerWidth to whole CSS pixels, but columns advance
+    // by fractional pixels. Measure a single sheet without reflowing the book.
+    measureStride() {
+        const width = this.content.getBoundingClientRect().width;
+        const gap = this.win.getComputedStyle(this.content).columnGap;
+        const columns = this.spread ? 2 : 1;
+        const key = [width, gap, columns, this.win.devicePixelRatio].join('/');
+        if (key === this.strideKey) return this.measuredStride;
+        const probe = this.doc.createElement('div');
+        probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;height:2px;column-fill:auto;zoom:1';
+        Object.assign(probe.style, {width:width+'px', columnGap:gap, columnCount:columns});
+        for (let i=0; i<=columns; i++) {
+            const block = this.doc.createElement('div');
+            block.style.height = '2px';
+            probe.append(block);
+        }
+        this.root.append(probe);
+        const stride = probe.lastChild.getBoundingClientRect().left - probe.firstChild.getBoundingClientRect().left;
+        probe.remove();
+        if (!(stride > 0)) return this.win.innerWidth || 1;
+        this.strideKey = key;
+        this.measuredStride = stride;
+        return stride;
+    }
+
     // One snap point per screen, even for an odd final column in a spread.
     updateExtent() {
         const width = this.win.innerWidth;
@@ -299,10 +324,12 @@ export class AndroidReading {
             const side = parseFloat(this.win.getComputedStyle(this.doc.body).paddingLeft);
             if (Number.isFinite(side)) this.root.style.setProperty('--paged-side', Math.round(side) + 'px');
         }
-        const count = this.paged && width ? Math.ceil(this.content.scrollWidth / width) : 0;
+        this.stride = this.paged && width ? this.measureStride() : Math.max(1,width);
+        const count = this.paged && width ? Math.max(1, Math.ceil((this.content.scrollWidth - .5) / this.stride)) : 0;
         this.markers = null;
         this.count = this.paged ? count : Math.max(1,
             Math.ceil(this.root.scrollHeight / Math.max(1, this.win.innerHeight)));
+        this.root.style.setProperty('--sheet-stride', this.stride + 'px');
         if (this.snaps?.childElementCount === count) return;
         this.snaps?.remove();
         this.snaps = this.doc.createElement('div');
