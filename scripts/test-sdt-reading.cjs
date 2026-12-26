@@ -128,6 +128,22 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await touch('touchEnd',[]);
   await page.waitForSelector('.motero-page-overview iframe');
   await page.waitForFunction(()=>document.querySelector(".motero-page-overview iframe")?.contentDocument?.querySelector("#sdt-content")?.textContent.length > 10);
+  const retained = await page.evaluate(async () => {
+    const grid = document.querySelector('.motero-page-overview');
+    const flag = grid.querySelector('[data-page="0"] span');
+    const sheet = grid.querySelector('[data-page="2"]');
+    const frame = sheet.querySelector('iframe');
+    const left = grid.scrollLeft;
+    const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    grid.scrollLeft += sheet.offsetWidth + 12;
+    await settle();
+    const outside = sheet.getBoundingClientRect().right < grid.getBoundingClientRect().left;
+    grid.scrollLeft = left;
+    await settle();
+    return [window.sdt.androidReading.flag.style.height,flag?.style.top,
+        !!frame && frame === sheet.querySelector('iframe'),outside];
+  });
+  assert.deepEqual(retained,['38px','0px',true,true]);
   for (const [ratio,level] of [[.7,2],[.35,3],[.24,4],[.44,2]]) {
     const grid=await page.evaluate(ratio=>{
       window.sdt._overview.zoom(ratio);
@@ -141,7 +157,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
         Math.floor(level*(r.left+r.width/2-b.left)/b.width),Math.floor(level*(r.top+r.height/2-b.top)/b.height),
         getComputedStyle(grid).gap];
     },ratio);
-    assert.deepEqual(grid,[level,'2',true,Math.floor((level-1)/2),Math.floor(level/2),'4px']);
+    assert.deepEqual(grid,[level,'2',true,Math.floor((level-1)/2),Math.floor(level/2),'5px 4px']);
   }
   await page.locator('.motero-page-overview [data-page="1"]').click();
   await page.waitForFunction(()=>window.sdt._iframeWindow.scrollX===600);
@@ -217,6 +233,7 @@ const root=path.resolve(__dirname,'../build/android'),fixture=path.resolve(__dir
   await pen('mouseReleased',b,0);
   await page.waitForFunction(()=>window._view._view._annotations.some(a=>a.type==='highlight'&&a.position.pageIndex===0));
   assert.equal(await page.evaluate(()=>window.dragMaps),1);
+  assert.ok(await page.evaluate(()=>!window.sdt._iframeWindow.CSS.highlights?.has('motero-selection')));
   await page.setViewportSize({width:393,height:820});
   await page.waitForFunction(()=>window.sdt._iframeWindow.innerWidth===393);
   const alignment = await page.evaluate(()=>{

@@ -1,6 +1,6 @@
 import { BookmarkColorPicker } from '../../pdf/bookmark-color-picker';
 import { isReaderBookmark, bookmarkColor, bookmarkFrameAnchor, readerBookmarkCorner, BOOKMARK_FLAG_WIDTH,
-    PDF_BOOKMARK_READING_HEIGHT } from '../../common/reader-bookmark.mjs';
+    EPUB_BOOKMARK_FLAG_HEIGHT } from '../../common/reader-bookmark.mjs';
 
 // The reflow has no PDF coordinate system. Always delegate mutations to the
 // source PDF, including toggle-off, user notes, tag preservation and undo.
@@ -18,7 +18,7 @@ export class AndroidReading {
         this.flag.setAttribute('aria-hidden', 'true');
         doc.documentElement.append(this.flag);
         this.flag.style.width = BOOKMARK_FLAG_WIDTH + 'px';
-        this.flag.style.height = PDF_BOOKMARK_READING_HEIGHT + 'px';
+        this.flag.style.height = EPUB_BOOKMARK_FLAG_HEIGHT + 'px';
         const page = () => view._getVisiblePageIndex();
         view.bookmarkColors = new BookmarkColorPicker({
             win, doc, view, de: pdf.de,
@@ -33,7 +33,7 @@ export class AndroidReading {
                 && Number.isInteger(page())
                 && readerBookmarkCorner(this.bounds(), view._options.indicatorInsets, e.clientX, e.clientY),
             indicators: {
-                anchor: () => ({ ...bookmarkFrameAnchor(this.bounds()), height: PDF_BOOKMARK_READING_HEIGHT }),
+                anchor: () => ({ ...bookmarkFrameAnchor(this.bounds()), height: EPUB_BOOKMARK_FLAG_HEIGHT }),
                 setPalettePage: index => { this.picking = index != null; this.refresh(); },
             },
         });

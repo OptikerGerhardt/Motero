@@ -6,9 +6,10 @@ export function overviewLevels(width, height, paperWidth, paperHeight, count) {
         for (let rows = 1; rows <= 6; rows++) {
             const cells = columns * rows;
             if (cells < 2 || cells > 24) continue;
-            const x = Math.floor(width / columns);
-            const y = Math.floor(height / rows);
-            const scale = Math.min((x - 8) / paperWidth, (y - 8) / paperHeight);
+            const scale = Math.min((Math.floor((width - 12) / columns) - 4) / paperWidth,
+                (Math.floor((height - 12) / rows) - 5) / paperHeight);
+            const x = Math.ceil(paperWidth * scale - 1e-7) + 4;
+            const y = Math.ceil(paperHeight * scale - 1e-7) + 5;
             if (scale >= .1 && Number.isFinite(scale)) {
                 choices.push({ columns, rows, x, y, scale, pages: Math.min(count, cells) });
             }
@@ -68,7 +69,13 @@ export class PDFOverviewGrid {
                 width = Math.max(width, p.viewport.width / v.currentScale);
                 height = Math.max(height, p.viewport.height / v.currentScale);
             }
-            this.levels = overviewLevels(c.clientWidth, c.clientHeight, width, height, v.pagesCount)
+            const safe = this.fit.view._options.indicatorInsets || {};
+            const bounds = c.getBoundingClientRect();
+            const top = Math.max(0, (safe.top || 0) - bounds.top);
+            const left = Math.max(0, (safe.left || 0) - bounds.left);
+            const right = Math.max(0, (safe.right || 0) - (this.fit.win.innerWidth - bounds.right));
+            this.area = {left, top, right, width:c.clientWidth-left-right, height:c.clientHeight-top};
+            this.levels = overviewLevels(this.area.width, this.area.height, width, height, v.pagesCount)
                 .filter(level => level.scale < v.currentScale);
             this.origin = this.fit.peekStartIndex;
         }
@@ -101,6 +108,11 @@ export class PDFOverviewGrid {
         }
         this.index = index;
         this.fit.overviewZoomIndex = this.origin;
+        // Shrink the scrollport as well as the tracks so adjacent rows cannot peek in.
+        const area = this.area;
+        const dx = (area.width - columns*x)/2, dy = (area.height - rows*y)/2;
+        if (this.margin == null) this.margin = v.container.style.margin;
+        v.container.style.margin = [area.top+dy, area.right+dx, dy, area.left+dx].map(n => n+'px').join(' ');
         host.classList.add('motero-pdf-grid');
         host.style.setProperty('--motero-columns', horizontal ? 'none' : 'repeat(' + columns + ',' + x + 'px)');
         host.style.setProperty('--motero-rows', horizontal ? 'repeat(' + rows + ',' + y + 'px)' : 'none');
@@ -124,6 +136,8 @@ export class PDFOverviewGrid {
         this.pinch = null;
         if (this.index == null) return;
         const host = this.viewer.viewer;
+        this.viewer.container.style.margin = this.margin;
+        this.margin = null;
         host.classList.remove('motero-pdf-grid');
         this.viewer.getPageView(this.origin)?.div.classList.remove('motero-grid-origin');
         for (const key of ['columns','rows','flow','x','y','first']) host.style.removeProperty('--motero-' + key);

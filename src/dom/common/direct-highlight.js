@@ -78,7 +78,7 @@ export class DOMDirectHighlight {
                 return;
             }
             const annotation = this.annotationAt(event);
-            this.gesture.delay = annotation?.id === this.editableNoteID ? 0 : HIGHLIGHT_HOLD_DELAY;
+            this.gesture.delay = annotation?.id === this.editableNoteID ? 0 : (view.androidReading ? 150 : HIGHLIGHT_HOLD_DELAY);
             if (annotation?.id !== this.editableNoteID) this.editableNoteID = null;
             this.gesture.down(event);
 		});
@@ -264,6 +264,16 @@ export class DOMDirectHighlight {
         // directly and map to PDF coordinates only on commit.
         if (view.androidReading) {
             this.livePreview = { type, color, range:this.range };
+            // Avoid rebuilding every annotation for each new word on modern WebViews.
+            if (type === 'highlight' && this.win.CSS?.highlights && this.win.Highlight && /^#[0-9a-f]{6}$/i.test(color)) {
+                if (!this.previewRule) {
+                    this.previewRule = this.doc.createElement('style');
+                    this.previewRule.textContent = '::highlight(motero-selection){background-color:' + color + '80}';
+                    this.doc.head.append(this.previewRule);
+                }
+                this.win.CSS.highlights.set('motero-selection', new this.win.Highlight(this.range));
+                return;
+            }
         }
         else view._previewAnnotation = view.getAnnotationFromRange(this.range, type, color);
 		view._renderAnnotations(true);
@@ -286,7 +296,13 @@ export class DOMDirectHighlight {
 		}
 		this.clear(); this.suppressUntil = Date.now() + 800;
 	}
-	clear() { if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.previewStyle = this.livePreview = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
+	clear() {
+        if (this.previewRule) {
+            this.win.CSS.highlights.delete('motero-selection');
+            this.previewRule.remove();
+            this.previewRule = null;
+        }
+        if (this.pendingFrame != null) this.win.cancelAnimationFrame(this.pendingFrame); this.pendingFrame = null; this.pendingPoint = null; this.anchor = this.range = this.editing = this.previewStyle = this.livePreview = null; this.view._previewAnnotation = null; this.view._renderAnnotations(); }
 	closePalette() { const palette = this.host.palette; this.host.palette = null; palette?.remove(); }
 	reset() {
         // Disarm the selection action but drain its eventual pointerup and

@@ -1,4 +1,6 @@
-// Render only visible sheets. Separate, script-disabled documents preserve
+import { BOOKMARK_FLAG_WIDTH, EPUB_BOOKMARK_FLAG_HEIGHT } from '../../common/reader-bookmark.mjs';
+
+// Keep only a small history of offscreen sheets. Separate, script-disabled documents preserve
 // viewport units and book CSS without adding duplicate IDs to the live reader.
 function preview(view, index, sheet, scale, rect, bookCSS) {
     const source = view._iframeDocument;
@@ -54,19 +56,30 @@ export function pagedPinch(view, ratio) {
     const source = view._iframeDocument;
     const bookCSS = Array.from(source.adoptedStyleSheets || [],
         sheet => Array.from(sheet.cssRules, rule => rule.cssText).join('\n')).join('\n');
-    const paper = source.defaultView.getComputedStyle(source.documentElement).backgroundColor;
+    const style = source.defaultView.getComputedStyle(source.documentElement);
+    const paper = style.getPropertyValue('--background-color').trim() || style.backgroundColor;
+    const insets = view._options.indicatorInsets || {};
+    const top = Math.max(0, (insets.top || 0) - rect.top);
+    const left = Math.max(0, (insets.left || 0) - rect.left);
+    const right = Math.max(0, (insets.right || 0) - (innerWidth - rect.right));
+    const history = new Set();
+    const backdrop = document.createElement('div');
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:9999;background:white';
+    backdrop.style.backgroundColor = paper;
+    document.body.append(backdrop);
     const gap = 4;
     const grid = document.createElement('div');
     grid.className = 'motero-page-overview';
-    grid.style.cssText = 'position:fixed;pointer-events:auto;z-index:9999;display:grid;box-sizing:border-box;direction:ltr;overscroll-behavior:contain;background:#888;align-content:start;justify-content:start';
-    Object.assign(grid.style, { gap:gap+'px', padding:gap+'px', left:rect.x+'px', top:rect.y+'px', width:rect.width+'px', height:rect.height+'px',
+    grid.style.cssText = 'position:fixed;pointer-events:auto;z-index:9999;display:grid;box-sizing:border-box;direction:ltr;overscroll-behavior:contain;background:transparent;align-content:start;justify-content:start';
+    Object.assign(grid.style, { gap:'5px 4px', padding:gap+'px', left:rect.x+'px', top:rect.y+'px', width:rect.width+'px', height:rect.height+'px',
         overflowX: vertical ? 'hidden' : 'auto', overflowY: vertical ? 'auto' : 'hidden',
         gridAutoFlow: vertical ? 'row' : 'column' });
-    document.body.append(grid);
+    backdrop.append(grid);
     let level, observer;
     const close = () => {
         observer?.disconnect();
-        grid.remove();
+        history.clear();
+        backdrop.remove();
         view._overview = null;
         view._iframeWindow.removeEventListener('resize', close);
     };
@@ -82,10 +95,20 @@ export function pagedPinch(view, ratio) {
         level = next;
         observer?.disconnect();
         grid.replaceChildren();
-        const width = Math.floor((grid.clientWidth - gap * (level + 1)) / level);
-        const height = Math.floor((grid.clientHeight - gap * (level + 1)) / level);
-        const scale = Math.min(width / rect.width, height / rect.height);
+        history.clear();
+        const availableWidth = rect.width - left - right;
+        const availableHeight = rect.height - top;
+        const scale = Math.min((availableWidth - 16 - gap * (level - 1)) / (level * rect.width),
+            (availableHeight - 16 - 5 * (level - 1)) / (level * rect.height));
         if (!(scale > 0)) return close();
+        const width = Math.ceil(rect.width * scale), height = Math.ceil(rect.height * scale);
+        const boxWidth = level * (width + gap) + gap;
+        const boxHeight = level * (height + 5) + 3;
+        Object.assign(grid.style, {width:boxWidth+'px', height:boxHeight+'px',
+            left:rect.x + left + (availableWidth-boxWidth)/2+'px',
+            top:rect.y + top + (availableHeight-boxHeight)/2+'px'});
+        const markers = view.androidReading ? layout.stats().epubProgressMarkers : view._screenMarkers;
+        const flags = new Map((markers || []).filter(m => m.kind === 'bookmark').map(m => [m.pageIndex, m.color]));
         // The middle cell, or the left of the two lower middle cells.
         // Leave empty cells at the document edges instead of moving the anchor.
         const x = Math.floor((level - 1) / 2), y = Math.floor(level / 2);
@@ -102,15 +125,23 @@ export function pagedPinch(view, ratio) {
             for (const entry of entries) {
                 const el = entry.target;
                 if (!el.isConnected) continue;
-                if (!entry.isIntersecting) el.replaceChildren();
-                else if (!el.firstChild) preview(view, Number(el.dataset.page), el, scale, rect, bookCSS);
+                history.delete(el);
+                if (entry.isIntersecting) {
+                    if (!el.querySelector('iframe')) preview(view, Number(el.dataset.page), el, scale, rect, bookCSS);
+                }
+                else if (el.querySelector('iframe')) history.add(el);
+            }
+            while (history.size > 4) {
+                const oldest = history.values().next().value;
+                oldest.querySelector('iframe')?.remove();
+                history.delete(oldest);
             }
         }, {root:grid});
         for (let i=0; i<layout.count; i++) {
             const sheet = document.createElement('button');
             sheet.dataset.page = i;
             sheet.setAttribute('aria-label', String(i+1));
-            sheet.style.cssText = 'position:relative;overflow:hidden;padding:0;border:1px solid #666;background:white;box-shadow:0 2px 4px #0005';
+            sheet.style.cssText = 'position:relative;overflow:hidden;padding:0;border:1px solid #666;background:white;box-shadow:0 1px 3px #0004,0 0 1px #0006';
             const along = Math.floor((i + offset) / level) + 1;
             const across = (i + offset) % level + 1;
             sheet.style.gridColumn = vertical ? across : along;
@@ -119,6 +150,13 @@ export function pagedPinch(view, ratio) {
             sheet.style.backgroundColor = paper;
             sheet.style.width = width + 'px';
             sheet.style.height = height + 'px';
+            if (flags.has(i)) {
+                const flag = document.createElement('span');
+                flag.style.cssText = 'position:absolute;top:0;z-index:1;pointer-events:none;opacity:.7;clip-path:polygon(0 0,100% 0,100% 100%,50% 72.5%,0 100%)';
+                Object.assign(flag.style, {backgroundColor:flags.get(i), right:32*scale+'px',
+                    width:BOOKMARK_FLAG_WIDTH*scale+'px', height:EPUB_BOOKMARK_FLAG_HEIGHT*scale+'px'});
+                sheet.append(flag);
+            }
             if (i === initial) {
                 sheet.setAttribute('aria-current', 'page');
                 sheet.style.outline = '2px solid black';
@@ -128,7 +166,7 @@ export function pagedPinch(view, ratio) {
             grid.append(sheet);
             observer.observe(sheet);
         }
-        if (vertical) grid.scrollTop = line * (height + gap);
+        if (vertical) grid.scrollTop = line * (height + 5);
         else grid.scrollLeft = line * (width + gap);
     };
     let base;

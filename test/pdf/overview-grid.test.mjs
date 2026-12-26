@@ -8,8 +8,10 @@ test('PDF overview levels always fit complete sheets and add visible pages', () 
             for (const count of [1,2,3,7,90]) {
                 let previous = 1, scale = Infinity;
                 for (const level of overviewLevels(w,h,pw,ph,count)) {
-                    assert.ok(level.columns * (pw * level.scale + 8) <= w + .001);
-                    assert.ok(level.rows * (ph * level.scale + 8) <= h + .001);
+                    assert.ok(12 + level.columns * level.x <= w + .001);
+                    assert.ok(12 + level.rows * level.y <= h + .001);
+                    assert.equal(level.x, Math.ceil(pw * level.scale - 1e-7) + 4);
+                    assert.equal(level.y, Math.ceil(ph * level.scale - 1e-7) + 5);
                     assert.ok(level.pages > previous && level.pages <= count);
                     assert.ok(level.scale < scale);
                     previous = level.pages;
