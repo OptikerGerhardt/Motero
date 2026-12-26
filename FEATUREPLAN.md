@@ -2,7 +2,13 @@
 
 Stand: **26. Dezember 2026**. [Changelog](CHANGELOG.md) · [Build-Nachweise](BUILD_STATUS.md) · [Plan-Historie](docs/FEATUREPLAN_HISTORY.md)
 
+## Prüfung auf Geräten
+
+- Build 353 auf BOOX und einem schmalen Smartphone prüfen. Schwerpunkte sind Vorschaucache, Statusleiste, Markierlatenz und Wischen in der Farbleiste.
+
 ## Weitere optionale Erweiterungen
+
+- [#140](https://github.com/OptikerGerhardt/Motero/issues/140) für die nächste Version vormerken. Die Tag-Leiste soll sich zu einer durchsuchbaren alphabetischen Liste hochziehen lassen.
 
 Diese Ideen bleiben für spätere Updates vorgemerkt.
 

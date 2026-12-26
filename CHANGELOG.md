@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.3.0 — Build 353
+
+- Die Seitenübersicht lässt Platz für die Statusleiste und verwendet schmale Abstände. EPUB und PDF-Lesemodus zeigen den gewählten Hintergrund, Seitenschatten und farbige Lesezeichen. Bis zu vier kürzlich verlassene Vorschauen bleiben beim Zurückscrollen verfügbar (#134–#137).
+- Im PDF-Lesemodus hat das Fähnchen dieselbe Form und Länge wie im EPUB. Markieren beginnt früher und aktuelle WebViews zeichnen die Auswahl direkt beim Ziehen.
+- PDF-Miniaturen folgen dem Seitenformat, damit bei Sepia keine fremden Farbstreifen entstehen (#138).
+- Die Farbfilter neben „Tags“ rücken bei wenig Platz zusammen. Bei Überbreite springt die Leiste nach dem Wischen an ein Ende (#139).
+
 ## 1.1.11-beta.352 — Motero Beta
 
 - Im PDF-Lesemodus bleiben die Seitenränder auch bei gebrochenen Bildschirm-Skalierungsfaktoren über lange Kapitel hinweg gleich breit (#127).

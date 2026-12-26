@@ -1,5 +1,6 @@
 package org.zotero.android.screens.reader.sidebar.thumbnails
 
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,7 +131,7 @@ internal fun ReaderThumbnailsSidebar(
                             Image(
                                 modifier = Modifier
                                     .fillMaxWidth(fraction = 0.7f)
-                                    .height(annotationMaxSideSize.pxToDp()),
+                                    .aspectRatio(cachedBitmap.width.toFloat() / cachedBitmap.height),
                                 bitmap = cachedBitmap.asImageBitmap(),
                                 contentDescription = null,
                             )
