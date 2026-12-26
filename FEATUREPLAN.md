@@ -4,7 +4,7 @@ Stand: **26. Dezember 2026**. [Changelog](CHANGELOG.md) · [Build-Nachweise](BUI
 
 ## Prüfung auf Geräten
 
-- Build 353 auf BOOX und einem schmalen Smartphone prüfen. Schwerpunkte sind Vorschaucache, Statusleiste, Markierlatenz und Wischen in der Farbleiste.
+- Build 354 auf BOOX und einem schmalen Smartphone prüfen. Schwerpunkte sind Vorschaucache, Statusleiste, Markierlatenz und Wischen in der Farbleiste.
 
 ## Weitere optionale Erweiterungen
 

@@ -1,6 +1,6 @@
 # Änderungen
 
-## 1.3.0 — Build 353
+## 1.2.0 — Build 354
 
 - Die Seitenübersicht lässt Platz für die Statusleiste und verwendet schmale Abstände. EPUB und PDF-Lesemodus zeigen den gewählten Hintergrund, Seitenschatten und farbige Lesezeichen. Bis zu vier kürzlich verlassene Vorschauen bleiben beim Zurückscrollen verfügbar (#134–#137).
 - Im PDF-Lesemodus hat das Fähnchen dieselbe Form und Länge wie im EPUB. Markieren beginnt früher und aktuelle WebViews zeichnen die Auswahl direkt beim Ziehen.
