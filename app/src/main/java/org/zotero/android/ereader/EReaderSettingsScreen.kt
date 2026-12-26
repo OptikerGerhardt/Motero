@@ -63,10 +63,32 @@ fun EReaderSettingsScreen(stylusOnly: Boolean = false, nativeSelection: Boolean 
                     ReaderControlSwitch(R.string.reader326_ink_mode, profile.eReader) { DeviceProfileStore.update(profile.copy(eReader = it)) }
                     ControlDescription(R.string.reader326_ink_description)
                     NewSettingsDivider()
+                    ReaderControlSwitch(R.string.reader_reopen_last_document, profile.reopenLastDocument) {
+                        DeviceProfileStore.update(profile.copy(reopenLastDocument = it))
+                    }
+                    NewSettingsDivider()
+                    NewSettingsSectionTitle(R.string.reader_pdf_navigation)
+                    ControlChoices(listOf(stringResource(R.string.reader_pdf_navigation_previews),
+                        stringResource(R.string.reader_pdf_navigation_track)), if (profile.pdfProgressTrack) 1 else 0) {
+                        DeviceProfileStore.update(profile.copy(pdfProgressTrack = it == 1))
+                    }
+                    NewSettingsDivider()
                     NewSettingsSectionTitle(Strings.settings_page_turning_title)
                     org.zotero.android.screens.settings.pageturning.ReaderPageTurningControls()
+                    if (BooxFullRefresh.available) {
+                        ReaderControlSwitch(R.string.reader_boox_page_key_refresh, profile.fullRefreshAfterPageKey) {
+                            DeviceProfileStore.update(profile.copy(fullRefreshAfterPageKey = it))
+                        }
+                        NewSettingsItem(stringResource(R.string.reader_boox_test_refresh), onItemTapped = {
+                            BooxFullRefresh.request(view)
+                        })
+                    }
                     ReaderControlSwitch(R.string.reader333_reading_assist, profile.readingAssist) { DeviceProfileStore.update(profile.copy(readingAssist = it)) }
                     ControlDescription(R.string.reader333_reading_assist_description)
+                    NewSettingsDivider()
+                    ReaderControlSwitch(R.string.reader_floating_quick_tags, profile.floatingQuickTags) {
+                        DeviceProfileStore.update(profile.copy(floatingQuickTags = it))
+                    }
                     NewSettingsDivider()
                     NewSettingsSectionTitle(R.string.reader326_selection_title)
                     var androidSelection by remember(nativeSelection) { mutableStateOf(nativeSelection) }

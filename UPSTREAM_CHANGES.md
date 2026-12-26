@@ -1,5 +1,15 @@
 # Incorporated upstream contributions
 
+## Zotero for Android 2.0.0-305 in Motero Beta 351
+
+The Android document worker is pinned to Zotero's ce942b01 with its matching Android host files. PDF processing revision 15 changes text and outline mapping. The SDT cache key now includes the processor, pack and schema revisions. Existing PDFs and stored annotations retain their source coordinates.
+
+The Reader adapts Zotero Reader 0b700291 and 1d025b92 for small screens and 400% text size, 763a671d for source-crop navigation, 8772b0ac for dropped annotation content and 0f517789 / 1ca595d0 for WebView compatibility. The original implementation and credits are in [Zotero Reader](https://github.com/zotero/reader/commits/1ca595d0/). Motero retains its direct PDF search, pen gesture ownership, undo history, PDF export menu and annotation toolbar. The separate note editor migration cc615a16 requires a new embedded-image and citation bridge and is outside this stability update.
+
+The mobile PDF.js bundle uses Zotero PDF.js 48b0ae78 (5.7.331), which opens documents without waiting for WebGPU initialization. The desktop citation stubs are outside the Android build.
+
+## Earlier review
+
 Reviewed on November 8, 2026 against Git history and GitHub pull-request metadata. Original authorship and co-author notices are preserved. The statement that Motero's own changes were programmed with ChatGPT/Codex does not attribute these upstream contributions to ChatGPT.
 
 | Contribution | Inclusion in Motero | Upstream status at review |
@@ -43,3 +53,14 @@ Reviewed November 11, 2026. Native preview batching and the narrower WebView upd
 - Scrubber throttling and completion of pending WebView callbacks on renderer loss. [Zotero Android c27fe0ad](https://github.com/zotero/zotero-android/commit/c27fe0ad5eebb2fa7d0513b628df297b99a8aae8)
 - Theme-change repaint and preview invalidation adapted to Motero’s existing cache generation. [Zotero Android fd3c884e](https://github.com/zotero/zotero-android/commit/fd3c884e7b413ba890982f5783eb2deb9d69f148) · [Zotero Reader 5581a8da](https://github.com/zotero/reader/commit/5581a8daa72013ae7424d41688dfbab5100b47ec)
 - Parent-path fix for tablet collections and selective download efficiency improvements. [Zotero Android PR #322](https://github.com/zotero/zotero-android/pull/322) · [PR #355](https://github.com/zotero/zotero-android/pull/355)
+
+## Beta 347 · Android Reader follow-up
+
+- Direct PDF search result selection follows [Zotero Android 7fa15c60](https://github.com/zotero/zotero-android/commit/7fa15c60). Motero selects the indexed match in its active search session and uses its existing cropped-page navigation.
+- Snapshot and PDF Reading Mode keep the visible block anchored on resize and zoom, adapted from [Zotero Reader 60495556](https://github.com/zotero/reader/commit/60495556).
+- The onboarding illustration fits the remaining height, based on [Zotero Android 2a9f30f0](https://github.com/zotero/zotero-android/commit/2a9f30f0).
+- The PDF Reader exposes original-file sharing through Motero’s existing FileProvider path, based on [Zotero Android 5b1127f2](https://github.com/zotero/zotero-android/commit/5b1127f2).
+
+## Attachment export
+
+- The attachment menu exports an annotated PDF through the writer in the pinned PDF worker. The isolated WebView reads the selected PDF and saved annotations. It returns one chunk at a time to a separate file for the existing Android chooser. The Reader settings share action was removed. [Zotero Android 5b1127f2](https://github.com/zotero/zotero-android/commit/5b1127f2)

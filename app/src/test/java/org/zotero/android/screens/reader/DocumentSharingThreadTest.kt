@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -37,6 +38,7 @@ import org.zotero.android.screens.itemdetails.ItemDetailsViewState
 import org.zotero.android.screens.itemdetails.data.ItemDetailError
 import org.zotero.android.sync.Library
 import org.zotero.android.sync.LibraryIdentifier
+import org.zotero.android.uicomponents.bottomsheet.LongPressOptionItem
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -92,12 +94,41 @@ class DocumentSharingThreadTest {
         assertNull(vm.viewState.error)
     }
 
+    @Test fun `PDF menu places annotated export next to sharing and download failure dismisses progress`() = sharingTest {
+        vm.onAttachmentLongClick(attachment)
+        val options = requireNotNull(vm.viewState.longPressOptionsHolder).longPressOptionItems
+        assertTrue(options[0] is LongPressOptionItem.ShareDocument)
+        assertTrue(options[1] is LongPressOptionItem.ExportAnnotatedPdf)
+        request(annotated = true)
+        assertTrue(vm.viewState.isExportingAnnotatedPdf)
+        emit(AttachmentDownloader.Update.Kind.failed(AttachmentDownloader.Error.incompatibleAttachment))
+        assertFalse(vm.viewState.isExportingAnnotatedPdf)
+        assertEquals(ItemDetailError.cantExportAnnotatedPdf, vm.viewState.error)
+        assertTrue(shares().isEmpty())
+    }
+
+    @Test fun `cancelled annotated export ignores a later ready event`() = sharingTest {
+        request(annotated = true)
+        vm.cancelAnnotatedPdfExport()
+        emit(AttachmentDownloader.Update.Kind.ready)
+        assertFalse(vm.viewState.isExportingAnnotatedPdf)
+        assertNull(vm.viewState.error)
+        assertTrue(shares().isEmpty())
+    }
+
+    @Test fun `EPUB menu offers sharing without the PDF export action`() = sharingTest("book.epub", "application/epub+zip") {
+        vm.onAttachmentLongClick(attachment)
+        val options = requireNotNull(vm.viewState.longPressOptionsHolder).longPressOptionItems
+        assertTrue(options.any { it is LongPressOptionItem.ShareDocument })
+        assertTrue(options.none { it is LongPressOptionItem.ExportAnnotatedPdf })
+    }
+
     private fun sharingTest(filename: String = "study.pdf", mime: String = "application/pdf", block: suspend Fixture.() -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         val errors = ConcurrentLinkedQueue<Throwable>()
         Thread.setDefaultUncaughtExceptionHandler { _, error -> errors.add(error) }
-        val fixture = Fixture(File(folder.newFolder(), filename).apply { writeText("original attachment") }, mime)
+        val fixture = Fixture(File(folder.newFolder(), filename).apply { writeText("original attachment") }, mime, testScheduler)
         try {
             fixture.start()
             runCurrent()
@@ -111,7 +142,7 @@ class DocumentSharingThreadTest {
         }
     }
 
-    private class Fixture(val file: File, val mime: String) {
+    private class Fixture(val file: File, val mime: String, private val scheduler: TestCoroutineScheduler) {
         val libraryId = LibraryIdentifier.custom(RCustomLibraryType.myLibrary)
         val attachment = Attachment(
             type = Attachment.Kind.file(filename = file.name, contentType = mime,
@@ -125,7 +156,7 @@ class DocumentSharingThreadTest {
         private val downloader = mockk<AttachmentDownloader> { every { downloadIfNeeded(any(), any()) } just Runs }
         val vm = ItemDetailsViewModel(
             dispatcher = Dispatchers.IO, defaults = mockk(relaxed = true), dbWrapperMain = mockk(),
-            fileStore = store, schemaController = mockk(), selectMedia = mockk(), fileDownloader = downloader,
+            fileStore = store, schemaController = mockk(), selectMedia = mockk(), fileDownloader = downloader, pdfAnnotationExporter = mockk(),
             attachmentDownloaderEventStream = stream, getUriDetailsUseCase = mockk(), fileCleanupController = mockk(),
             conflictResolutionUseCase = mockk(), dateParser = mockk(), context = mockk(), navigationParamsMarshaller = mockk(),
             itemDetailDataCreator = mockk(), editItemFieldsDbRequestFactory = mockk(), createAttachmentsDbRequestFactory = mockk(),
@@ -145,8 +176,12 @@ class DocumentSharingThreadTest {
             ItemDetailsViewModel::class.java.getDeclaredMethod("setupFileObservers").apply { isAccessible = true }.invoke(vm)
         }
 
-        fun request() = ItemDetailsViewModel::class.java.getDeclaredMethod("shareAttachment", Attachment::class.java)
-            .apply { isAccessible = true }.invoke(vm, attachment)
+        fun request(annotated: Boolean = false) {
+            val option = if (annotated) LongPressOptionItem.ExportAnnotatedPdf(attachment)
+                else LongPressOptionItem.ShareDocument(attachment)
+            vm.onLongPressOptionsItemSelected(option)
+            scheduler.runCurrent()
+        }
 
         suspend fun emit(kind: AttachmentDownloader.Update.Kind, library: LibraryIdentifier = libraryId) {
             withContext(Dispatchers.IO) {

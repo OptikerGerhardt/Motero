@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import org.zotero.android.architecture.ui.CustomLayoutSize
 import org.zotero.android.screens.reader.web.ReaderCustomWebView
+import org.zotero.android.screens.reader.data.ReaderAnnotationTool
 
 @Composable
 fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
@@ -31,14 +32,30 @@ fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
         viewModel.viewStates.map { it.rendererGeneration to it.rendererFailed }.distinctUntilChanged()
     }
     val state by recovery.observeAsState(0 to false)
+    val selection = remember(viewModel) {
+        viewModel.viewStates.map { it.selectedAnnotationKey != null || it.selectedText != null || it.manualCropOpen }.distinctUntilChanged()
+    }
+    val hasInteractiveContent by selection.observeAsState(false)
+    val toolbarMode = remember(viewModel) {
+        viewModel.viewStates.map { Triple(it.showCreationToolbar, it.isReaderLoading, it.activeTool) }.distinctUntilChanged()
+    }
+    val (toolbarOpen, readerLoading, activeTool) = toolbarMode.observeAsState(Triple(false, true, null)).value
+    androidx.compose.runtime.LaunchedEffect(toolbarOpen, readerLoading, state.first) {
+        if (!readerLoading) viewModel.syncAnnotationToolbarMode(toolbarOpen)
+    }
     org.zotero.android.ereader.DeviceProfileStore.initialize(androidx.compose.ui.platform.LocalContext.current)
     val deviceProfile by org.zotero.android.ereader.DeviceProfileStore.state.collectAsState()
     androidx.compose.runtime.DisposableEffect(viewModel) {
-        val handler: (Boolean) -> Unit = { active -> viewModel.setHardwareEraser(active) }
+        val handler: (Boolean, Boolean) -> Unit = { active, held -> viewModel.setHardwareEraser(active, held) }
+        val motionHandler: (Boolean, Boolean) -> Unit = { active, held ->
+            viewModel.setHardwareEraser(active, held, fromMotion = true)
+        }
         org.zotero.android.ereader.DeviceInput.onEraser = handler
+        org.zotero.android.ereader.DeviceInput.onMotionEraser = motionHandler
         onDispose {
             org.zotero.android.ereader.DeviceInput.reset()
             if (org.zotero.android.ereader.DeviceInput.onEraser === handler) org.zotero.android.ereader.DeviceInput.onEraser = null
+            if (org.zotero.android.ereader.DeviceInput.onMotionEraser === motionHandler) org.zotero.android.ereader.DeviceInput.onMotionEraser = null
         }
     }
     androidx.compose.runtime.LaunchedEffect(deviceProfile) { viewModel.applyDeviceProfile(deviceProfile) }
@@ -80,7 +97,14 @@ fun ReaderWebView(viewModel: ReaderViewModel, modifier: Modifier = Modifier) {
             webView
         },
         onRelease = { it.stopLoading(); it.destroy() },
-        update = { it.setReaderBackground(background) }
+        update = {
+            it.setReaderBackground(background)
+            it.readerPointerMode = !readerLoading && activeTool == null
+            it.penAsTouch = it.readerPointerMode && !toolbarOpen
+            it.passivePen = it.readerPointerMode && toolbarOpen && !hasInteractiveContent
+            it.normalizeDrawingButton = deviceProfile.eraserButtonMode == "hold" &&
+                (activeTool == ReaderAnnotationTool.ink || activeTool == ReaderAnnotationTool.eraser)
+        }
     )
     }
 }

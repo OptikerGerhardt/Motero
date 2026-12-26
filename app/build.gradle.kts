@@ -8,8 +8,8 @@ plugins {
     id("com.google.devtools.ksp")
     id("realm-android")
     id("kotlin-parcelize")
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
+    id("com.google.gms.google-services") apply false
+    id("com.google.firebase.crashlytics") apply false
 
     //----Dependency plugins start----
     id("kotlinDependencies")
@@ -25,6 +25,14 @@ plugins {
 }
 
 val moteroPublicRelease = providers.gradleProperty("moteroPublicRelease").orNull == "true"
+val moteroBetaBuild = providers.gradleProperty("moteroBetaBuild").orNull?.toInt()
+require(!moteroPublicRelease || moteroBetaBuild == null) { "Choose either stable or beta release." }
+require(moteroBetaBuild == null || moteroBetaBuild > 0) { "Beta build number must be positive." }
+val externalSigning = moteroPublicRelease || moteroBetaBuild != null
+if (moteroBetaBuild == null) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
 
 android {
     compileSdk = BuildConfig.compileSdkVersion
@@ -32,7 +40,7 @@ android {
 
     defaultConfig {
         applicationId = BuildConfig.appId
-        minSdk = if (moteroPublicRelease) 28 else BuildConfig.minSdkVersion
+        minSdk = if (externalSigning) 28 else BuildConfig.minSdkVersion
         targetSdk = BuildConfig.targetSdk
         versionCode = BuildConfig.versionCode
         versionName = BuildConfig.version.name
@@ -99,17 +107,24 @@ android {
             isMinifyEnabled = false
             // The public APK is signed separately with the protected Motero key.
             // Never fall back to the public upstream test key when that key is absent.
-            signingConfig = if (moteroPublicRelease) null else signingConfigs.getAt("release")
-            buildConfigField("boolean", "EVENT_AND_CRASH_LOGGING_ENABLED", if (moteroPublicRelease) "false" else "true")
-            manifestPlaceholders["enableCrashReporting"] = !moteroPublicRelease
-            if (moteroPublicRelease) extra.set("enableCrashlytics", false)
+            signingConfig = if (externalSigning) null else signingConfigs.getAt("release")
+            buildConfigField("boolean", "EVENT_AND_CRASH_LOGGING_ENABLED", if (externalSigning) "false" else "true")
+            manifestPlaceholders["enableCrashReporting"] = !externalSigning
+            if (externalSigning) extra.set("enableCrashlytics", false)
         }
     }
     setDefaultProductFlavors()
     productFlavors {
         dev {
-            resValue("string", "app_name", """"Motero""")
-            applicationIdSuffix = ".debug"
+            if (moteroBetaBuild == null) {
+                resValue("string", "app_name", """"Motero""")
+                applicationIdSuffix = ".debug"
+            } else {
+                resValue("string", "app_name", "Motero Beta")
+                applicationIdSuffix = ".beta"
+                versionCode = moteroBetaBuild
+                versionName = with(BuildConfig.version) { "$major.$minor.$patch-beta.$moteroBetaBuild" }
+            }
         }
         internal {
             resValue("string", "app_name", """"Zotero""")
@@ -137,15 +152,16 @@ android {
 
     androidComponents {
         beforeVariants {
-            if (moteroPublicRelease && it.name == "devRelease") {
+            if (externalSigning && it.name == "devRelease") {
                 it.enable = true
                 (it as com.android.build.api.variant.HasHostTestsBuilder)
                     .hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
             }
+            else if (moteroBetaBuild != null) it.enable = false
             else it.ignoreUnusedVariants()
         }
         onVariants { variant ->
-            if (moteroPublicRelease && variant.name == "devRelease") {
+            if (externalSigning && variant.name == "devRelease") {
                 variant.instrumentation.transformClassesWith(
                     MoteroReceiverPermissionTransform::class.java,
                     com.android.build.api.instrumentation.InstrumentationScope.ALL
@@ -156,6 +172,11 @@ android {
 }
 
 dependencies {
+    implementation("com.onyx.android.sdk:onyxsdk-device:1.3.5.3")
+
+    // Real-device Compose measurement / tap checks, isolated to instrumentation.
+    androidTestImplementation(Libs.Compose.uiTestJunit4)
+    debugImplementation(Libs.Compose.uiTestManifest)
 
     //Material design
     implementation(Libs.materialDesign)

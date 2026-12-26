@@ -19,10 +19,12 @@ internal fun ItemDetailsErrorDialogs(
     deleteOrRestoreItem: (isDelete: Boolean) -> Unit,
 ) {
     when (itemDetailError) {
-        ItemDetailError.cantShareDocument -> {
+        ItemDetailError.cantShareDocument, ItemDetailError.cantExportAnnotatedPdf -> {
+            val description = if (itemDetailError == ItemDetailError.cantExportAnnotatedPdf)
+                Strings.reader_export_annotated_pdf_failed else Strings.boox_share_document_failed
             CustomAlertDialogM3(
                 title = stringResource(Strings.error),
-                description = stringResource(Strings.boox_share_document_failed),
+                description = stringResource(description),
                 confirmButton = CustomAlertDialogM3ActionConfig(text = stringResource(Strings.ok)),
                 onDismiss = onDismissErrorDialog
             )

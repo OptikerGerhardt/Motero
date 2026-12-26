@@ -31,6 +31,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -97,10 +99,18 @@ internal fun ReaderScreen(
     var stylusSettings by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val deviceProfile by org.zotero.android.ereader.DeviceProfileStore.state.collectAsState()
     val noReaderDialog = !stylusSettings && viewState.readerSettingsArgs == null && viewState.readerColorPickerArgs == null && viewState.readerFilterArgs == null && viewState.readerAnnotationArgs == null && viewState.readerAnnotationMoreArgs == null
-    ReaderGestureProtection(deviceProfile.protectReaderEdges && noReaderDialog && !viewState.showSideBar && !viewState.showPdfSearch && !viewState.manualCropOpen && viewState.selectedAnnotationKey == null)
+    val protectDocumentEdges = deviceProfile.protectReaderEdges && noReaderDialog && !viewState.showSideBar &&
+        !viewState.showPdfSearch && !viewState.manualCropOpen
+    androidx.compose.runtime.DisposableEffect(viewModel, protectDocumentEdges) {
+        viewModel.setReaderEdgeProtection(protectDocumentEdges)
+        onDispose { viewModel.setReaderEdgeProtection(false) }
+    }
     ReaderHardwareBackProtection(deviceProfile.protectReaderEdges && noReaderDialog && !viewState.manualCropOpen, viewModel::onProtectedReaderBack)
     BackHandler(enabled = deviceProfile.protectReaderEdges && noReaderDialog && !viewState.manualCropOpen) {
         viewModel.onProtectedReaderBack()
+    }
+    BackHandler(enabled = viewState.bookmarkColorsOpen && noReaderDialog && !viewState.manualCropOpen) {
+        viewModel.dismissBookmarkColors()
     }
 
 
@@ -112,6 +122,7 @@ internal fun ReaderScreen(
 
     ObserveLifecycleEvent { event ->
         when (event) {
+            Lifecycle.Event.ON_RESUME -> viewModel.syncFloatingQuickTags()
             Lifecycle.Event.ON_STOP -> {
                 currentView.keepScreenOn = false
                 viewModel.onStop()
@@ -121,6 +132,10 @@ internal fun ReaderScreen(
         }
     }
     AppThemeM3(darkTheme = viewState.isDark) {
+        val quickTagSelectedColor = MaterialTheme.colorScheme.secondaryContainer.toArgb()
+        LaunchedEffect(deviceProfile.floatingQuickTags, quickTagSelectedColor, viewState.isReaderLoading) {
+            viewModel.syncFloatingQuickTags(quickTagSelectedColor)
+        }
         if (stylusSettings) androidx.compose.ui.window.Dialog(
             onDismissRequest = { stylusSettings = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -209,54 +224,32 @@ internal fun ReaderScreen(
 
         CustomScaffoldM3(
             shouldIncludeTopBarAndNavBarPaddings = false,
-            topBar = {
-                org.zotero.android.ereader.DeviceAnimatedContent(
-                    targetState = viewState.isTopBarVisible && !viewState.manualCropOpen,
-                    label = ""
-                ) { isTopBarVisible ->
-                    if (isTopBarVisible) {
-                        if (viewState.showPdfSearch && !layoutType.isTablet()) {
-                            ReaderSearchTopBar(
-                                viewState = readerSearchViewState,
-                                viewModel = readerSearchViewModel,
-                                togglePdfSearch = viewModel::togglePdfSearch
-                            )
-                        } else {
-                            ReaderTopBar(
-                                floating = !viewState.showSideBar,
-                                tabletLayout = layoutType.isTablet(),
-                                onBack = onBack,
-                                onShowHideSideBar = viewModel::toggleSideBar,
-                                toPdfSettings = viewModel::navigateToReaderSettings,
-                                toggleReadingMode = viewModel::toggleReadingMode,
-                                showPdfSearch = viewState.showPdfSearch,
-                                toggleToolbarButton = viewModel::toggleToolbarButton,
-                                onStylusSettings = { stylusSettings = true },
-                                isToolbarButtonSelected = viewState.showCreationToolbar,
-                                showSideBar = viewState.showSideBar,
-                                onShowHidePdfSearch = viewModel::togglePdfSearch,
+            topBar = {},
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                when (viewState.fileType) {
+                    ReaderFileType.PDF, ReaderFileType.HTML -> {
+                        if (layoutType.isTablet() && !(viewState.fileType == ReaderFileType.PDF && deviceProfile.pdfProgressTrack)) {
+                            ReaderSideBySideMode(
                                 viewModel = viewModel,
                                 viewState = viewState,
-                                readerSearchViewState = readerSearchViewState,
-                                readerSearchViewModel = readerSearchViewModel,
+                                scrubberViewModel = scrubberViewModel,
+                                annotationsLazyListState = annotationsLazyListState,
+                                annotationMaxSideSize = annotationMaxSideSize
+                            )
+                        } else {
+                            ReaderOverlayMode(
+                                viewState = viewState,
+                                viewModel = viewModel,
+                                scrubberViewModel = scrubberViewModel,
+                                annotationsLazyListState = annotationsLazyListState,
+                                layoutType = layoutType,
+                                annotationMaxSideSize = annotationMaxSideSize
                             )
                         }
                     }
-                }
 
-            },
-        ) {
-            when (viewState.fileType) {
-                ReaderFileType.PDF, ReaderFileType.HTML -> {
-                    if (layoutType.isTablet()) {
-                        ReaderSideBySideMode(
-                            viewModel = viewModel,
-                            viewState = viewState,
-                            scrubberViewModel = scrubberViewModel,
-                            annotationsLazyListState = annotationsLazyListState,
-                            annotationMaxSideSize = annotationMaxSideSize
-                        )
-                    } else {
+                    ReaderFileType.EPUB -> {
                         ReaderOverlayMode(
                             viewState = viewState,
                             viewModel = viewModel,
@@ -266,19 +259,43 @@ internal fun ReaderScreen(
                             annotationMaxSideSize = annotationMaxSideSize
                         )
                     }
-                }
 
-                ReaderFileType.EPUB -> {
-                    ReaderOverlayMode(
-                        viewState = viewState,
-                        viewModel = viewModel,
-                        scrubberViewModel = scrubberViewModel,
-                        annotationsLazyListState = annotationsLazyListState,
-                        layoutType = layoutType,
-                        annotationMaxSideSize = annotationMaxSideSize
-                    )
                 }
-
+                Box(Modifier.zIndex(1f)) {
+                    org.zotero.android.ereader.DeviceAnimatedContent(
+                        targetState = viewState.isTopBarVisible && !viewState.manualCropOpen,
+                        label = ""
+                    ) { isTopBarVisible ->
+                        if (isTopBarVisible) {
+                            if (viewState.showPdfSearch && !layoutType.isTablet()) {
+                                ReaderSearchTopBar(
+                                    viewState = readerSearchViewState,
+                                    viewModel = readerSearchViewModel,
+                                    togglePdfSearch = viewModel::togglePdfSearch
+                                )
+                            } else {
+                                ReaderTopBar(
+                                    floating = !viewState.showSideBar,
+                                    tabletLayout = layoutType.isTablet(),
+                                    onBack = onBack,
+                                    onShowHideSideBar = viewModel::toggleSideBar,
+                                    toPdfSettings = viewModel::navigateToReaderSettings,
+                                    toggleReadingMode = viewModel::toggleReadingMode,
+                                    showPdfSearch = viewState.showPdfSearch,
+                                    toggleToolbarButton = viewModel::toggleToolbarButton,
+                                    onStylusSettings = { stylusSettings = true },
+                                    isToolbarButtonSelected = viewState.showCreationToolbar,
+                                    showSideBar = viewState.showSideBar,
+                                    onShowHidePdfSearch = viewModel::togglePdfSearch,
+                                    viewModel = viewModel,
+                                    viewState = viewState,
+                                    readerSearchViewState = readerSearchViewState,
+                                    readerSearchViewModel = readerSearchViewModel,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         if (!layoutType.isTablet()) {

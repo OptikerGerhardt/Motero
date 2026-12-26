@@ -8,12 +8,13 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[1]
-checks = {'reader-comfort': 'test-reader-comfort.cjs', 'gestures': 'test-boox-browser.cjs', 'features': 'test-boox-features.cjs',
+checks = {'sdt-reading': 'test-sdt-reading.cjs', 'reader-comfort': 'test-reader-comfort.cjs', 'gestures': 'test-boox-browser.cjs', 'features': 'test-boox-features.cjs',
     'fitting': 'test-boox-fitting.cjs', 'stability': 'test-boox-stability.cjs',
     'controls': 'test-boox-reader-controls.cjs', 'annotation-tools': 'test-boox-annotation-tools.cjs',
     'fit-recovery': 'test-boox-fit-recovery.cjs', 'reader-update': 'test-boox-reader-update.cjs',
     'manual-crop': 'test-boox-manual-crop.cjs', 'edge-taps': 'test-boox-edge-taps.cjs', 'refinements': 'test-boox-refinements.cjs', 'ui-consistency': 'test-boox-ui-consistency.cjs',
-    'page-navigation': 'test-boox-page-navigation.cjs', 'crop-performance': 'test-boox-crop-performance.cjs', 'stylus': 'test-boox-stylus.cjs', 'pdfjs-engine': 'test-boox-pdfjs-engine.cjs', 'epub-interaction': 'test-boox-epub-interaction.cjs', 'touch-editing': 'test-boox-touch-editing.cjs', 'epub-layout': 'test-boox-epub-layout.cjs', 'resource-budget': 'test-boox-resource-budget.cjs', 'spreads': 'test-boox-spreads.cjs', 'columns': 'test-boox-columns.cjs', 'crop-headers': 'test-boox-crop-headers.cjs'}
+    'page-navigation': 'test-boox-page-navigation.cjs', 'crop-performance': 'test-boox-crop-performance.cjs', 'stylus': 'test-boox-stylus.cjs', 'pdfjs-engine': 'test-boox-pdfjs-engine.cjs', 'epub-interaction': 'test-boox-epub-interaction.cjs', 'touch-editing': 'test-boox-touch-editing.cjs', 'epub-layout': 'test-boox-epub-layout.cjs', 'resource-budget': 'test-boox-resource-budget.cjs', 'spreads': 'test-boox-spreads.cjs', 'columns': 'test-boox-columns.cjs', 'crop-headers': 'test-boox-crop-headers.cjs',
+    'bookmark-colors': 'test-boox-bookmark-colors.cjs', 'highlight-preview': 'test-boox-highlight-preview.cjs'}
 parser = argparse.ArgumentParser()
 parser.add_argument('checks', nargs='*', help='Optional check names: ' + ', '.join(checks))
 parser.add_argument('--browser', default=os.environ.get('BOOX_TEST_BROWSER') or shutil.which('chromium') or shutil.which('google-chrome'))

@@ -15,6 +15,7 @@ import org.zotero.android.sync.LibraryIdentifier
 class ReadAnnotationsDbRequest(
     private val attachmentKey: String,
     private val libraryId: LibraryIdentifier,
+    private val loadImmediately: Boolean = false,
 ) : DbResponseRequest<RealmResults<RItem>> {
     override val needsWrite: Boolean
         get() = false
@@ -24,12 +25,12 @@ class ReadAnnotationsDbRequest(
             AnnotationType.entries
                 .filter { AnnotationsConfig.supportedV2.contains(it) }
                 .map { it.name }
-        return database.where<RItem>()
+        val query = database.where<RItem>()
             .parent(this.attachmentKey, this.libraryId)
             .items(type = ItemTypes.annotation, notSyncState = ObjectSyncState.dirty)
             .deleted(false)
             .`in`("annotationType", supportedTypes.toTypedArray())
             .sort("annotationSortIndex", Sort.ASCENDING)
-            .findAllAsync()
+        return if (loadImmediately) query.findAll() else query.findAllAsync()
     }
 }

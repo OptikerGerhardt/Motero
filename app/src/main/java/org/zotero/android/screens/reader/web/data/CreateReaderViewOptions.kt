@@ -21,6 +21,9 @@ data class CreateReaderViewOptions(
     var viewportInsets: Map<String, Float> = emptyMap(),
     var indicatorInsets: Map<String, Float> = emptyMap(),
     var pageBackground: String = "default",
+    var readerHighlightColor: String = "#ffd400",
+    var bookmarkColor: String = "#000000",
+    val quickTags: List<Map<String, String>> = emptyList(),
     var readingProgress: Map<String, Any>? = null,
 )
 
@@ -63,6 +66,6 @@ data class CreateReaderPageFitting(val mode: String, val reference: String, val 
 data class CreateReaderReflowableAppearance(
     val lineHeight: Double, val wordSpacing: Double, val letterSpacing: Double,
     val pageWidth: Int, val useOriginalFont: Boolean = false, val textScale: Double? = null,
-    val margins: Double? = null, val fontFamily: String? = null, val verticalMargins: Double? = null,
+    val margins: Double? = null, val fontFamily: String? = null, val topMargin: Double? = null, val bottomMargin: Double? = null,
     val textAlignment: String? = null, val fontBoldness: Double? = null,
 )

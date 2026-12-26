@@ -27,16 +27,20 @@ class ReaderComfortSettingsTest {
     }
     @Test fun `vertical EPUB margins migrate clamp and persist independently of side margins`() {
         val old = Gson().fromJson("""{"epubMargins":11}""", ReaderSettings::class.java)
-        assertEquals(3f, old.effectiveVerticalMargins(), 0f)
+        assertEquals(3f, old.effectiveTopMargin(), 0f)
         old.epubVerticalMargins = 0f
-        assertEquals(0f, old.effectiveVerticalMargins(), 0f)
+        assertEquals(0f, old.effectiveTopMargin(), 0f)
         old.epubVerticalMargins = Float.NaN
-        assertEquals(3f, old.effectiveVerticalMargins(), 0f)
+        assertEquals(3f, old.effectiveTopMargin(), 0f)
         old.epubVerticalMargins = 40f
-        assertEquals(15f, old.effectiveVerticalMargins(), 0f)
+        assertEquals(15f, old.effectiveTopMargin(), 0f)
         old.epubVerticalMargins = 7f
         val restored = Gson().fromJson(Gson().toJson(old), ReaderSettings::class.java)
-        assertEquals(7f, restored.effectiveVerticalMargins(), 0f)
+        assertEquals(7f, restored.effectiveTopMargin(), 0f)
+        assertEquals(7f, restored.effectiveBottomMargin(), 0f)
+        restored.epubTopMargin = 2f
+        assertEquals(2f, restored.effectiveTopMargin(), 0f)
+        assertEquals(7f, restored.effectiveBottomMargin(), 0f)
         assertEquals(11f, restored.effectiveMargins(), 0f)
     }
     @Test fun `comfort settings round trip alongside existing crop and selection settings`() {
@@ -52,12 +56,12 @@ class ReaderComfortSettingsTest {
     @Test fun `negative vertical margins and page backgrounds persist without altering existing fitting`() {
         val settings=ReaderSettings.default().copy(epubVerticalMargins=-12f,pageBackground="sepia",fitToWidth=true)
         val restored=Gson().fromJson(Gson().toJson(settings),ReaderSettings::class.java)
-        assertEquals(-12f,restored.effectiveVerticalMargins(),0f)
+        assertEquals(-12f,restored.effectiveTopMargin(),0f)
         assertEquals("sepia",restored.effectivePageBackground())
         assertEquals("width",restored.pageFitMode())
         restored.pageBackground="untrusted";restored.epubVerticalMargins=-100f
         assertEquals("default",restored.effectivePageBackground())
-        assertEquals(-20f,restored.effectiveVerticalMargins(),0f)
+        assertEquals(-20f,restored.effectiveTopMargin(),0f)
     }
 
     @Test fun `automatic remembers the light and dark paper families independently across restart`() {
