@@ -4,10 +4,10 @@ object BuildConfig {
     const val compileSdkVersion = 37
     const val targetSdk = 36
 
-    const val versionCode = 353 // Must be updated on every build
+    const val versionCode = 354 // Must be updated on every build
     val version = Version(
         major = 1,
-        minor = 3,
+        minor = 2,
         patch = 0,
         versionCode = versionCode,
     )

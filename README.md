@@ -6,9 +6,9 @@ Motero is an unofficial fork of **[Zotero for Android](https://github.com/zotero
 
 This fork is maintained independently and is not affiliated with or endorsed by Zotero or the Corporation for Digital Scholarship.
 
-## Motero 1.3
+## Motero 1.2
 
-Build 353 brings paginated PDF reading mode, page navigation with chapter and bookmark markers, and an overview with cached previews for EPUB and PDF reading mode. See the [changelog](CHANGELOG.md) for the changes since build 335.
+Build 354 brings paginated PDF reading mode, page navigation with chapter and bookmark markers, and an overview with cached previews for EPUB and PDF reading mode. See the [changelog](CHANGELOG.md) for the changes since build 335.
 
 ## Motero 1.1
 
