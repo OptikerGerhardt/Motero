@@ -1,5 +1,148 @@
 # Änderungen
 
+## 1.3.0 — Build 353
+
+- Die Seitenübersicht lässt Platz für die Statusleiste und verwendet schmale Abstände. EPUB und PDF-Lesemodus zeigen den gewählten Hintergrund, Seitenschatten und farbige Lesezeichen. Bis zu vier kürzlich verlassene Vorschauen bleiben beim Zurückscrollen verfügbar (#134–#137).
+- Im PDF-Lesemodus hat das Fähnchen dieselbe Form und Länge wie im EPUB. Markieren beginnt früher und aktuelle WebViews zeichnen die Auswahl direkt beim Ziehen.
+- PDF-Miniaturen folgen dem Seitenformat, damit bei Sepia keine fremden Farbstreifen entstehen (#138).
+- Die Farbfilter neben „Tags“ rücken bei wenig Platz zusammen. Bei Überbreite springt die Leiste nach dem Wischen an ein Ende (#139).
+
+## 1.1.11-beta.352 — Motero Beta
+
+- Im PDF-Lesemodus bleiben die Seitenränder auch bei gebrochenen Bildschirm-Skalierungsfaktoren über lange Kapitel hinweg gleich breit (#127).
+- Die Übersicht von EPUB und Lesemodus übernimmt den Buchstil, verwendet schmalere Abstände und hält die aktive Seite in der Mitte. Bei geraden Rastern ist das die linke Seite der unteren mittleren Reihe. Auch die PDF-Übersicht hat kleinere Abstände.
+- In horizontaler fortlaufender PDF-Ansicht wechseln die Lautstärketasten bei vollständig eingepassten Seiten zur nächsten oder vorherigen Seite (#132). Freies Wischen bleibt möglich.
+- Beim Markieren zeigt der Lesemodus die Textauswahl direkt an und berechnet die PDF-Position erst beim Abschließen. Die normale PDF-Ansicht vermeidet erneutes Zeichnen bei unveränderter Wortauswahl.
+
+## 1.1.11-beta.351 — Motero Beta
+
+- Beim Herauszoomen in der Einzelseitenansicht rastet die Übersicht auf ganze Seiten ein. EPUB und Lesemodus zeigen bis zu 4×4 Seiten, PDF berücksichtigt das Papierformat. Die Ausgangsseite bleibt umrandet.
+- Änderungen an Highlights im Lesemodus verwenden die vorhandenen Positionen der Lesezeichen weiter. Bei geänderten Lesezeichen und neuem Umbruch werden die Ziele erneut bestimmt.
+- Der PDF-Lesemodus hält die Seitenränder auch nach Hunderten von Leseseiten symmetrisch (#127). Auf schmalen Bildschirmen bis 600 CSS-Pixel verwenden Lesemodus und EPUB standardmäßig die Ausrichtung am Zeilenanfang. Die eingestellte Ausrichtung hat Vorrang. Die Schriftgröße reicht bis 400 %.
+- Die Dokumentaufbereitung aus Zotero 2.0.0-305 verbessert Gliederungen, Absatzfortsetzungen und Verweisziele. Beim ersten Öffnen nach dem Prozessorwechsel wird der Lesetext einmal neu erzeugt.
+- Der Reader unterstützt fehlende Funktionen älterer Android-WebViews. Suchtreffer lassen sich erneut anspringen. Im Lesemodus führen Treffer auch bei als Bild dargestellten Abschnitten zur sichtbaren Stelle.
+- Die Lesehilfe berücksichtigt Seitenzwischenräume, Zuschnitt und verzögert geladenen Text (#124). Im fortlaufenden PDF-Modus wartet die optionale BOOX-Aktualisierung auch auf die neu sichtbare Nachbarseite (#114).
+- Das Updatebanner für die offizielle Zotero-App entfällt. Motero-Updates bleiben über GitHub und Obtainium verfügbar.
+
+## 1.1.11-beta.350 — Motero Beta
+
+- Der Lesemodus füllt Seiten über die ursprünglichen PDF-Seitengrenzen hinweg. Überschriften bleiben möglichst mit den ersten vier Zeilen des Folgeabsatzes zusammen.
+- Beim Blättern im PDF-Lesemodus zeigt die Punktleiste die neu umbrochenen Bildschirmseiten. Kapitel und Lesezeichen führen zur passenden Leseseite. Randtipps und Wischgesten wechseln ganze Seiten.
+- Im Lesemodus und in EPUBs öffnet das Zusammenziehen zweier Finger beim Blättern eine Seitenübersicht. Antippen öffnet die gewünschte Seite. Die Blätterrichtung ist unabhängig von der PDF einstellbar.
+- Beim fortlaufenden Lesen im PDF-Lesemodus zeigen die Lautstärketasten bei aktivierter Lesehilfe die Lesekante und das erste neue Wort an.
+- Lesezeichenfähnchen sind teiltransparent.
+
+## 1.1.11-beta.349 — Motero Beta
+
+- Der PDF-Lesemodus verwendet die Punktleiste der PDF mit Originalseiten, Gliederung und gemeinsamen Lesezeichen. Die Einstellungen bieten EPUB-Typografie, Ränder, Scrollen und Blättern ohne Zuschnitt.
+- Die Stifttaste markiert direkt im Lesetext. Für Freihandstriche, Radieren, Textfelder und Bereiche erscheint die Originalseite. Nach Abwahl des Werkzeugs kehrt der Lesetext zurück.
+- Beim fortlaufenden Scrollen orientieren sich Linie und Hilfskreis an der Seite unter der bisherigen Lesekante (#124).
+- Der optionale BOOX-Vollrefresh wartet auf eine geänderte und stabil gezeichnete Ansicht (#114).
+
+## 1.1.11-beta.348 — Motero Beta
+
+- Der PDF-Lesemodus lädt seine Analyse aus dem jeweiligen App-Verzeichnis. Die Prozentanzeige lässt sich zum Abbrechen antippen. Bei einem Startfehler ist ein neuer Versuch möglich.
+- Auf der PDF-Punktleiste haben Kapitel und Lesezeichen größere Trefferflächen. Die Pfeilmenüs enthalten auch farbige Lesezeichen. Ziehen wählt weiter einzelne Seiten.
+- Die Farbauswahl schließt die Markierungsauswahl. Der aktive Pointer fängt passive Stiftkontakte ab. Die Stifttaste verwendet beim Werkzeugwechsel die eingestellten Stift- und Radiererwerte.
+- BOOX kann nach dem Blättern per Taste und nach Wisch- oder Scrollgesten einen Vollrefresh anfordern. Motero fasst kurz aufeinanderfolgende Anfragen zusammen.
+
+- Das Langdruckmenü eines PDF-Anhangs bietet neben „Dokument teilen“ auch „PDF mit Anmerkungen exportieren“. Motero erzeugt dafür eine separate PDF-Datei und öffnet den Android-Teilen-Dialog. Das Teilen-Symbol in den Reader-Einstellungen entfällt.
+
+## 1.1.11-beta.347 — Motero Beta
+
+- EPUBs behalten ihre seitlichen Ränder auch auf späten Seiten langer Kapitel und nach dem Drehen des Geräts. In der Doppelseitenansicht bleibt der Rand frei vom Text der Folgeseite (#119).
+- Gespeicherte und neu gesetzte PDF-Lesezeichen erscheinen in ihrer Farbe am Punkt der richtigen Seite in der Dot-Leiste (#120).
+- PDF-Suchtreffer springen direkt zur gewählten Stelle, auch im zugeschnittenen Einzelseitenmodus. Derselbe Treffer lässt sich erneut aufrufen.
+- Web-Snapshots und der PDF-Lesemodus halten die Lesestelle beim Ändern der Ansichtsgröße oder beim Zoomen.
+- Das Original-PDF lässt sich aus den Reader-Einstellungen teilen. Die Anmeldeschaltflächen bleiben bei niedriger Bildschirmhöhe erreichbar.
+
+## 1.1.11-beta.346 — Motero Beta
+
+- Aktive Quick Tags in der schwebenden Annotationsleiste haben dieselbe Hintergrundfarbe wie im Annotationsfenster. Mehrere Tags lassen sich nacheinander umschalten. Eine Farbwahl oder ein Tipp daneben schließt die Leiste.
+
+- Ein Stifttipp neben einem ausgewählten Highlight löst die Auswahl auch nach einer Bereichsänderung. Die EPUB-Fortschrittsanzeige am unteren Rand ignoriert im Pointer-Modus Stifttipps.
+
+- Der BOOX-Vollrefresh nach Seitentastendruck verwendet das aktive Android-Fenster. Der Reader wartet bei PDFs auf die sichtbaren Seiten der aktuellen Leseeinheit. In den eReader-Einstellungen lässt sich der Vollrefresh direkt testen (#114).
+
+- PDF-Lesezeichen hängen an der Papieroberkante, solange sie sichtbar ist. Ist sie beim Lesen verdeckt, hängt das Ersatzfähnchen bündig am oberen Bildschirmrand und bleibt beim Öffnen der Farbpalette gleich breit (#53).
+- Jeder Punkt der PDF-Dot-Bar steht für eine konkrete Seite. Kapitel und Lesezeichen sitzen auf ihren Seitenpunkten. Bei langen PDFs öffnen die Pfeile die Navigation zu Seiten und Kapiteln außerhalb des Ausschnitts. Bei kurzen PDFs wird die Leiste schmaler.
+
+## 1.1.11-beta.345 — Motero Beta
+
+- PDF-Lesezeichen verwenden die Darstellung aus Main mit Bildschirmanker beim Lesen und Seitenanker in der Zoomübersicht. Die Beta-Farbwahl bleibt verfügbar (#53).
+- Nach dem Markieren mit der Stifttaste schließt ein Außentipp die schwebende Annotationsleiste in PDF und EPUB. Eine begonnene Markierung folgt dem Stift nach Loslassen der Taste bis zum Abheben.
+- EPUB-Fähnchen sind etwas länger. Die Farbpalette in PDF und EPUB beginnt mit etwas mehr Abstand zur Oberkante.
+- Die Sprungpfeile erscheinen nur bei sichtbarer Reader-Toolbar.
+- Die Ziffernpaare im Homescreen-Shortcut haben mehr Abstand. Dokument-Widgets zeigen die größere Jahreszahl oder das Symbol im oberen Drittel und brechen Kurztitel, vollständigen Titel oder Autorenangabe darunter um.
+
+## 1.1.11-beta.344 — Motero Beta
+
+- PDF-Gliederung und Lesezeichen in der Dot-Bar verwenden die Reader-Navigation. Der Gliederungssprung bereitet die Zielseite auch im zugeschnittenen Einzelseitenmodus vor (#100, #117).
+- Die PDF-Fahne behält bei seitlichem Zuschnitt ihren Abstand zur sichtbaren Papierkante (#53).
+- Im Pointer-Modus wählt ein Stift-Langdruck mit gehaltener Taste vorhandene Highlights aus. Die Auswahlgriffe lassen sich anschließend mit der Stiftspitze ziehen (#82).
+- Das Tablet-Annotationsfenster schließt beim Löschen seiner Annotation. Die EPUB-Auswahlgriffe berücksichtigen Satzzeichen an Inline-Grenzen. Fehlerhafte PDF-Tag-Daten lassen die bisherigen Tags bestehen (#71, #61, #22).
+
+- Protect Reader berücksichtigt die sichtbaren Auswahlgriffe am Bildschirmrand und hält die Auswahl bei einem abgefangenen Android-Zurücksignal während der Bearbeitung.
+- Die PDF-Übersicht hält die Ausgangsseite beim Herauszoomen in der Mitte, soweit der Scrollbereich das zulässt.
+- Die schwebende Annotationsleiste kann die farbigen Quick Tags der Bibliothek anzeigen.
+- BOOX bietet einen optionalen Vollrefresh nach Navigation per Taste. Die Freigabe auf echter Hardware steht aus.
+
+- Die Lupe zeigt vorhandene farbige Markierungen in PDF beim Erstellen und Verändern einer Auswahl sowie in EPUB beim Ziehen der Auswahlgriffe.
+
+- Beim fortlaufenden PDF-Lesen füllt Motero automatisch verfügbare Zeilen oder Spalten. Vertikal und Horizontal wählen die Scrollrichtung. Bisherige „Wrapped“-Einstellungen werden als Vertikal übernommen.
+
+- Die PDF-Fortschrittsleiste zeigt die Gliederung und farbige Lesezeichen. Beim Öffnen liegt die aktuelle Position möglichst bei einem Drittel. Anfang und Ende des Dokuments bleiben direkt erreichbar.
+- PDF-Lesezeichen-Fähnchen sind länger. Wenn ein seitlicher Zuschnitt das Fähnchen verdeckt, rückt es entlang der sichtbaren PDF-Oberkante nach innen.
+
+## 1.1.11-beta.343 — Motero Beta
+
+- PDF-Lesezeichen hängen oben rechts an ihrer Seite. Wenn der Zuschnitt oder Scrollen das Fähnchen verdeckt, zeigt die Leseansicht ein Ersatzfähnchen für den sichtbaren Leseabschnitt. Die EPUB-Farbpalette gibt beim Öffnen alle Farbfelder frei (#53, #98).
+- Vertikal fortlaufende PDFs behalten beim Nachladen von Zuschnitten ihre gemeinsame Mittelachse. Der automatische Zuschnitt unterscheidet Randmarker von eingebetteten Akademie-Zitaten auf dünn gesetzten Seiten (#70, #101).
+- Unter „eReader Controls“ lässt sich für PDFs die Fortschrittsleiste anstelle der Seitenvorschau wählen. Die Seitenzählung bleibt sichtbar, und die Kapitelübersicht liegt darüber (#100).
+- Die EPUB-Fortschrittsanzeige hält das Sprungziel nach dem Ziehen und friert den Inhalt beim Ausblenden ein. Die obere Navigation erhält Vorrang vor den Dokumentgesten. Das Annotationsfenster übernimmt die gespeicherte Farbe nach einer Änderung über die schwebende Leiste (#94–#97).
+- Das Dokument-Widget kann das eingebettete EPUB-Cover zeigen. EPUB-Cover und PDF-Seiten füllen das Widget mit mittigem Zuschnitt. Startbildschirm-Verknüpfungen zeigen größere, ausgefüllte rote Jahresziffern (#84, #85, #99).
+
+## 1.1.11-beta.342 — Motero Beta
+
+- Bei grauem Stiftsymbol navigiert der Stift. Bei blauem Symbol ohne ausgewähltes Werkzeug bleibt der Dokumentkontakt passiv. Die gedrückte Taste markiert in beiden Modi in der Standardfarbe. Ein kurzer Tastentipp öffnet die vorhandene Markierung oder die Fähnchenpalette. Expliziter Stift und Radierer tauschen bei gehaltener Taste ab dem ersten Kontakt (#11, #47, #82).
+- Lesezeichen hängen am oberen Ansichtsrand mit 32 dp Abstand zur rechten Kante. In der PDF-Übersicht folgen sie der Größe und Kante ihrer Seite. Die kompaktere Palette färbt das Fähnchen beim Tippen vor dem Einrollen um (#53).
+- Die EPUB-Fortschrittsleiste verwendet Bildschirmseiten des aktuellen Layouts. Beim Öffnen liegt die aktuelle Position möglichst bei einem Drittel. Langdruck und Ziehen wählen eine Seite mit dezenter Haptik. Kapitel und Lesezeichen behalten ihre Textziele und öffnen die Menüs im Reader-Stil (#41, #86, #88).
+- EPUB speichert unabhängige obere und untere Ränder. Ein Rücksprung nach internen Links stellt die vorherige Textstelle wieder her (#87, #89).
+- Das Anhangsmenü zeigt ein konturiertes Haus. Dokument-Widgets können PDF-Seite eins oder zwei darstellen. Die Jahresziffern auf Verknüpfungen sind größer (#83, #84, #85).
+
+## 1.1.11-beta.341 — Motero Beta
+
+- Das PDF-Fähnchen der gerade gelesenen Seite hängt am oberen Ansichtsrand. In der Zoomübersicht folgt jedes Fähnchen der zugehörigen PDF-Seitenkante. Im EPUB bleibt das Fähnchen unabhängig vom Textabstand am oberen Leserahmen. Der Langdruck öffnet die Farbpalette im Fähnchen.
+- Die zuletzt gespeicherte Fähnchenfarbe gilt für neue Lesezeichen. Die Farbauswahl der Annotationsleiste steuert im neutralen Modus die Textmarkierungen.
+- Die EPUB-Leiste springt zum Kapiteltext oder zum gespeicherten Lesezeichenanfang. Bei deckungsgleichen Einträgen öffnet sie eine Auswahl.
+- Die Stifttaste unterdrückt im neutralen Modus die WebView-Textauswahl und steuert die Direktmarkierung. Der automatisch gewählte PDF-Stift wechselt beim Drücken vorübergehend zum Radierer. BOOX-Geräteprüfung steht aus.
+- Neue Dokument-Widgets belegen 1×1 Felder. Sie zeigen gefüllte Symbole oder das Jahr als vier Ziffern im 2×2-Raster. Im Anhangsmenü kennzeichnet ein Haus die Startbildschirm-Verknüpfung. Diese zeigt das Jahresraster und den Autorennamen, sofern vorhanden.
+- Beim EPUB-Langdruck bleibt die Farbpalette im Fähnchen. Das Fähnchen liegt in PDF und EPUB deckend über Markierungen.
+- Ein Außentipp schließt die Annotationsleiste und hebt die Auswahl auf. PDF-Auswahlgriffe behalten Satzzeichen an Wortgrenzen bei. PDF-Vorschau, Lupe und gespeicherte Markierung verwenden dieselbe Farbe.
+- Der automatische PDF-Zuschnitt erkennt auch gestückelte Editionsmarker in wechselnden Randspalten. Einbeziehen und Ausschließen ändern die Randanzeige, während Fußnoten erhalten bleiben.
+
+## 1.1.11-beta.339 — Motero Beta
+
+- Schrift und Seite bleiben beim Stiftkontakt ohne aktives Werkzeug an Ort und Stelle. Beim Ziehen mit gedrückter Stifttaste markiert Motero in der gewählten Standardfarbe. Androids natives Signal ergänzt die Erkennung der Radierertaste (#10, #47, #52).
+- Breitere PDF- und EPUB-Lesezeichen folgen der sichtbaren Dokumentkante. Das Fähnchen rollt bei gleicher Breite aus. Mit `Bookmark` getaggte Notizen zeigen in der Seitenleiste ihre eigene Fähnchenfarbe (#53).
+- Für lange EPUBs zeigt die Fortschrittsleiste einen Kapitelausschnitt mit Sprüngen an beiden Rändern und einer flüssigeren Trefferauswahl (#54).
+- Das Anhangsmenü zeigt ein Symbol für die Startbildschirm-Verknüpfung. Im Launcher lassen sich Motero-Dokument-Widgets mit eigenem Symbol und Beschriftung für heruntergeladene PDFs und EPUBs konfigurieren (#55, #56).
+
+## 1.1.11-beta.338 — Motero Beta
+
+- Erster separater Beta-Build mit den Reader-Änderungen aus Build 337, einschließlich der Farbauswahl direkt im PDF-Lesezeichen-Fähnchen. Motero Beta verwendet das eigene Paket `org.zotero.android.beta` und eigene lokale Daten.
+
+## 1.1.11 — Build 337
+
+- Ein langer Druck oben rechts verlängert das PDF-Lesezeichen-Fähnchen und zeigt darin die neun Zotero-Farben. Die Auswahl ändert das Lesezeichen auf der aktuellen Seite. Im E-Reader-Modus öffnet und schließt das Fähnchen sofort (#7).
+
+## 1.1.10 — Build 336
+
+- EPUBs bleiben im Querformat zwischen Navigationsleiste und Displayausschnitt mittig. Die PDF-Vorschauleiste verteilt Vorschaubilder bündig über die verfügbare Breite (#46, #18).
+- Die Stifttaste wechselt vorübergehend zwischen Stift und Radierer. Bei geöffneter Werkzeugleiste ohne aktives Werkzeug zeigt der Stift auf den Text und markiert beim Ziehen mit gedrückter Taste direkt. Die erste Stifteingabe im PDF kann den gespeicherten Zeichenstift aktivieren (#47, #11).
+- Lesezeichen erkennen das Tag `Bookmark` und ältere Notizen. Neue Lesezeichen verwenden die gespeicherte Standardfarbe. Vorhandene Lesezeichen behalten ihre eigene Farbe (#4).
+- Der EPUB-Fortschrittsstreifen zeigt Kapitel und Lesezeichen. PDF- und EPUB-Dokumente lassen sich an den Startbildschirm heften. Auf Wunsch öffnet Motero beim Start das letzte verfügbare Dokument (#41, #13, #14).
+
 ## 1.1.9 — Build 335
 
 - PDF- und EPUB-Annotationen speichern Quick Tags und gewöhnliche Tags bei Bearbeitungen in derselben Datenbanktransaktion.

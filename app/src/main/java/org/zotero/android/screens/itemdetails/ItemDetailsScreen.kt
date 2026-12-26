@@ -1,15 +1,25 @@
 package org.zotero.android.screens.itemdetails
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import org.zotero.android.helpers.shareDocument
 import org.zotero.android.uicomponents.Strings
 import org.zotero.android.androidx.content.longToast
@@ -168,6 +178,22 @@ internal fun ItemDetailsScreen(
                 onCollapse = viewModel::dismissBottomSheet,
                 onOptionClick = viewModel::onLongPressOptionsItemSelected
             )
+            if (viewState.isExportingAnnotatedPdf) {
+                AlertDialog(
+                    onDismissRequest = viewModel::cancelAnnotatedPdfExport,
+                    text = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                            Text(stringResource(Strings.items_generating_annotated_pdf))
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::cancelAnnotatedPdfExport) {
+                            Text(stringResource(Strings.cancel))
+                        }
+                    },
+                )
+            }
         }
     }
 }

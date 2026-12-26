@@ -79,7 +79,9 @@ internal class ReaderSettingsViewModel @Inject constructor(
         updateState {
             copy(
                 selectedAppearanceOption = appearanceOption(readerSettings.effectiveAppearance()),
-                selectedScrollModeOption = convert(readerSettings.scrollMode),
+                selectedScrollModeOption = convert(if (loadedArgs.readingModeEnabled || loadedArgs.fileType == ReaderFileType.EPUB) {
+                    if (readerSettings.reflowVertical) PageScrollMode.VERTICAL else PageScrollMode.HORIZONTAL
+                } else readerSettings.scrollMode),
                 pageNavigation = readerSettings.effectivePageNavigation(),
                 selectedSpreadsOption = convert(readerSettings.spreadsMode),
                 selectedPageLayoutFlowMode = convert(readerSettings.pageLayoutFlowMode),
@@ -88,7 +90,8 @@ internal class ReaderSettingsViewModel @Inject constructor(
                 wordSpacing = readerSettings.wordSpacing,
                 letterSpacing = readerSettings.letterSpacing,
                 pageWidth = readerSettings.effectiveMargins(),
-                verticalMargins = readerSettings.effectiveVerticalMargins().coerceAtLeast(loadedArgs.minimumVerticalMargin),
+                topMargin = readerSettings.effectiveTopMargin().coerceAtLeast(loadedArgs.minimumVerticalMargin),
+                bottomMargin = readerSettings.effectiveBottomMargin().coerceAtLeast(loadedArgs.minimumVerticalMargin),
                 minimumVerticalMargin = loadedArgs.minimumVerticalMargin,
                 fontFamily = readerSettings.effectiveFontFamily(),
                 textAlignment = readerSettings.effectiveTextAlignment(),
@@ -127,14 +130,11 @@ internal class ReaderSettingsViewModel @Inject constructor(
 
     private fun convert(scrollMode: PageScrollMode): ReaderSettingsOptions {
         return when (scrollMode) {
-            PageScrollMode.VERTICAL -> {
+            PageScrollMode.VERTICAL, PageScrollMode.WRAPPED -> {
                 ReaderSettingsOptions.ScrollModeVertical
             }
             PageScrollMode.HORIZONTAL -> {
                 ReaderSettingsOptions.ScrollModeHorizontal
-            }
-            PageScrollMode.WRAPPED -> {
-                ReaderSettingsOptions.ScrollModeWrapped
             }
         }
     }
@@ -203,7 +203,7 @@ internal class ReaderSettingsViewModel @Inject constructor(
                     copy(selectedAppearanceOption = option)
                 }
             }
-            ReaderSettingsOptions.ScrollModeVertical, ReaderSettingsOptions.ScrollModeHorizontal, ReaderSettingsOptions.ScrollModeWrapped -> {
+            ReaderSettingsOptions.ScrollModeVertical, ReaderSettingsOptions.ScrollModeHorizontal -> {
                 updateState {
                     copy(selectedScrollModeOption = option)
                 }
@@ -297,7 +297,7 @@ internal class ReaderSettingsViewModel @Inject constructor(
         scheduleDebouncedApply()
     }
     fun onTextScaleChanged(value: Float) {
-        val scale = (value * 10).roundToInt().coerceIn(6, 18) / 10f
+        val scale = (value * 10).roundToInt().coerceIn(6, 40) / 10f
         readerSettings.textScale = scale
         updateState { copy(textScale = scale) }
         scheduleDebouncedApply()
@@ -328,10 +328,17 @@ internal class ReaderSettingsViewModel @Inject constructor(
         scheduleDebouncedApply()
     }
 
-    fun onVerticalMarginsChanged(value: Float) {
+    fun onTopMarginChanged(value: Float) {
         val rounded = value.coerceIn(viewState.minimumVerticalMargin, 15f).roundToInt().toFloat()
-        readerSettings.epubVerticalMargins = rounded
-        updateState { copy(verticalMargins = rounded) }
+        readerSettings.epubTopMargin = rounded
+        updateState { copy(topMargin = rounded) }
+        scheduleDebouncedApply()
+    }
+
+    fun onBottomMarginChanged(value: Float) {
+        val rounded = value.coerceIn(viewState.minimumVerticalMargin, 15f).roundToInt().toFloat()
+        readerSettings.epubBottomMargin = rounded
+        updateState { copy(bottomMargin = rounded) }
         scheduleDebouncedApply()
     }
 
@@ -367,13 +374,12 @@ internal class ReaderSettingsViewModel @Inject constructor(
             ReaderSettingsOptions.AppearanceAutomatic -> readerSettings.selectAppearance("automatic")
 
             ReaderSettingsOptions.ScrollModeVertical -> {
-                readerSettings.scrollMode = PageScrollMode.VERTICAL
+                if (viewState.readingModeEnabled || viewState.fileType == ReaderFileType.EPUB) readerSettings.reflowVertical = true
+                else readerSettings.scrollMode = PageScrollMode.VERTICAL
             }
             ReaderSettingsOptions.ScrollModeHorizontal -> {
-                readerSettings.scrollMode = PageScrollMode.HORIZONTAL
-            }
-            ReaderSettingsOptions.ScrollModeWrapped -> {
-                readerSettings.scrollMode = PageScrollMode.WRAPPED
+                if (viewState.readingModeEnabled || viewState.fileType == ReaderFileType.EPUB) readerSettings.reflowVertical = false
+                else readerSettings.scrollMode = PageScrollMode.HORIZONTAL
             }
             ReaderSettingsOptions.NavigationJumped -> readerSettings.pageNavigation = "jumped"
             ReaderSettingsOptions.NavigationContinuous -> readerSettings.pageNavigation = "continuous"
@@ -463,7 +469,8 @@ internal data class ReaderSettingsViewState(
     val wordSpacing: Float = 0f,
     val letterSpacing: Float = 0f,
     val pageWidth: Float = 8f,
-    val verticalMargins: Float = 3f,
+    val topMargin: Float = 3f,
+    val bottomMargin: Float = 3f,
     val minimumVerticalMargin: Float = -7f,
     val fontFamily: String = "serif",
     val textAlignment: String = "original",
@@ -480,7 +487,6 @@ internal data class ReaderSettingsViewState(
     val scrollModeOptions = listOf(
         ReaderSettingsOptions.ScrollModeVertical,
         ReaderSettingsOptions.ScrollModeHorizontal,
-        ReaderSettingsOptions.ScrollModeWrapped,
     )
     val appearanceOptions = listOf(
         ReaderSettingsOptions.AppearanceLight,

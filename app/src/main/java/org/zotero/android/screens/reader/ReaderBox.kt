@@ -1,5 +1,6 @@
 package org.zotero.android.screens.reader
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,22 +128,32 @@ internal fun ReaderBox(
                 } else WindowInsets(0, 0, 0, 0)
                 safeInsets
             }
-            val safeTop = with(density) { WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout).getTop(this) / this.density }
-            val safeRight = with(density) { WindowInsets.displayCutout.getRight(this, LocalLayoutDirection.current) / this.density }
-            androidx.compose.runtime.LaunchedEffect(safeTop, safeRight, viewState.isReaderLoading) {
-                viewModel.setReaderIndicatorInsets(safeTop, safeRight)
+            val safeTop = with(density) { WindowInsets.statusBars.union(WindowInsets.displayCutout).getTop(this) / this.density }
+            val navigationInsets = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+            val safeRight = with(density) { navigationInsets.getRight(this, LocalLayoutDirection.current) / this.density }
+            val safeBottom = with(density) { navigationInsets.getBottom(this) / this.density }
+            androidx.compose.runtime.LaunchedEffect(safeTop, safeRight, safeBottom, viewState.isReaderLoading) {
+                viewModel.setReaderIndicatorInsets(safeTop, safeRight, safeBottom)
             }
             val cropInsets = WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout)
                 .union(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
             val epubTop = with(density) { WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout).getTop(this).toDp().value }
             val epubBottom = with(density) { maxOf(WindowInsets.navigationBarsIgnoringVisibility.getBottom(this), WindowInsets.displayCutout.getBottom(this)).toDp().value + 40f }
-            androidx.compose.runtime.LaunchedEffect(epubTop, epubBottom, viewportHeight, viewState.fileType) {
-                if (viewState.fileType == ReaderFileType.EPUB) viewModel.setReaderViewportInsets(epubTop, epubBottom, viewportHeight)
+            val horizontalInsets = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+            val direction = LocalLayoutDirection.current
+            val epubSide = with(density) {
+                maxOf(horizontalInsets.getLeft(this, direction), horizontalInsets.getRight(this, direction)).toDp().value
+            }
+            androidx.compose.runtime.LaunchedEffect(epubTop, epubBottom, epubSide, viewportHeight, viewState.fileType, viewState.readingModeEnabled) {
+                if (viewState.fileType == ReaderFileType.EPUB || viewState.readingModeEnabled) {
+                    viewModel.setReaderViewportInsets(epubTop, epubBottom, epubSide, viewportHeight)
+                }
             }
             val readingModifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-                .then(if (viewState.fileType == ReaderFileType.EPUB) Modifier
-                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
-                    else if (viewState.fileType == ReaderFileType.HTML) Modifier.windowInsetsPadding(readingInsets) else Modifier)
+                .then(when (viewState.fileType) {
+                    ReaderFileType.HTML -> Modifier.windowInsetsPadding(readingInsets)
+                    else -> Modifier
+                })
 
             ReaderWebView(viewModel = viewModel, modifier = readingModifier)
             if (viewState.fileType == ReaderFileType.EPUB) {
@@ -162,7 +175,7 @@ internal fun ReaderBox(
                     WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout).getTop(this).toDp()
                 }).background(MaterialTheme.colorScheme.surface))
             }
-            if ((viewState.fileType == ReaderFileType.HTML || viewState.readingModeEnabled) && viewState.showCreationToolbar && viewState.isTopBarVisible && !viewState.manualCropOpen) {
+            if (viewState.fileType == ReaderFileType.HTML && viewState.showCreationToolbar && viewState.isTopBarVisible && !viewState.manualCropOpen) {
                 ReaderAnnotationCreationToolbar(
                     viewState = viewState,
                     viewModel = viewModel,
@@ -174,13 +187,29 @@ internal fun ReaderBox(
             }
             if (viewState.fileType == ReaderFileType.EPUB) {
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = viewState.isTopBarVisible && viewState.showCreationToolbar && !viewState.showSideBar,
+                    visible = viewState.isTopBarVisible && !viewState.showSideBar,
                     enter = slideInVertically(tween(220)) { it } + fadeIn(tween(160)),
                     exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    org.zotero.android.screens.reader.toolbar.ReaderEpubAnnotationDock(viewModel, viewState)
+                    org.zotero.android.screens.reader.toolbar.ReaderEpubAnnotationDock(
+                        viewModel, viewState, visible = transition.targetState == EnterExitState.Visible,
+                        contentCanRefresh = transition.currentState != EnterExitState.Visible || !transition.isRunning,
+                    )
                 }
+            }
+            if (viewState.fileType == ReaderFileType.EPUB && !viewState.showSideBar &&
+                !viewState.isReaderLoading && !viewState.rendererFailed
+            ) {
+                val expandedTools = viewState.isTopBarVisible && viewState.showCreationToolbar && viewState.pdfToolOptionsVisible
+                val clearance = ScrubberBottomClearance + if (expandedTools) 48.dp else 0.dp
+                ReaderPageHistoryBackArrow(
+                    visible = viewState.isTopBarVisible && viewState.canNavigateBack,
+                    onClick = viewModel::navigatePageHistoryBack,
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                        .padding(start = 16.dp, bottom = clearance),
+                )
             }
             if (viewState.manualCropOpen) Box(Modifier.fillMaxSize().windowInsetsPadding(cropInsets)) { ReaderCropControls(viewModel, viewState,
                 topInset = cropInsets.getTop(density).toDouble() / density.density,
@@ -188,14 +217,17 @@ internal fun ReaderBox(
                 leftInset = cropInsets.getLeft(density, LocalLayoutDirection.current).toDouble() / density.density,
                 rightInset = cropInsets.getRight(density, LocalLayoutDirection.current).toDouble() / density.density) }
             if (viewState.fileType == ReaderFileType.PDF && !viewState.manualCropOpen) {
+                val profile by org.zotero.android.ereader.DeviceProfileStore.state.collectAsState()
+                val dockVisible = viewState.isScrubberVisible() &&
+                    (viewState.readingModeEnabled || profile.pdfProgressTrack || !isOverlayMode || !viewState.showSideBar)
                 val isScrubberVisible = viewState.isScrubberVisible() && !viewState.showCreationToolbar
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = viewState.isScrubberVisible() && !(isOverlayMode && viewState.showSideBar),
+                    visible = dockVisible,
                     enter = slideInVertically(tween(220)) { it } + fadeIn(tween(160)),
                     exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    org.zotero.android.screens.reader.toolbar.ReaderPdfBottomDock(viewModel, viewState, scrubberViewModel)
+                    org.zotero.android.screens.reader.toolbar.ReaderPdfBottomDock(viewModel, viewState, scrubberViewModel, dockVisible)
                 }
                 if (isScrubberVisible) {
                     ReaderPageHistoryBackArrow(

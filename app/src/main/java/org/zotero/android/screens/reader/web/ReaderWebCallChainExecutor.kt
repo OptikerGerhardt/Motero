@@ -47,8 +47,8 @@ class ReaderWebCallChainExecutor @Inject constructor(
         readerWebViewHandler.evaluateJavascript("window.setReaderProgress?.(${gson.toJson(value)});") {}
     }
     private var readerIndicatorInsets: Map<String, Float> = emptyMap()
-    fun setReaderIndicatorInsets(top: Float, right: Float) {
-        readerIndicatorInsets = mapOf("top" to top, "right" to right)
+    fun setReaderIndicatorInsets(top: Float, right: Float, bottom: Float) {
+        readerIndicatorInsets = mapOf("top" to top, "right" to right, "bottom" to bottom)
         readerWebViewHandler.evaluateJavascript("window.setReaderIndicatorInsets?.(${gson.toJson(readerIndicatorInsets)});") {}
     }
     private var lastInterface: Pair<String, String>? = null
@@ -57,8 +57,8 @@ class ReaderWebCallChainExecutor @Inject constructor(
         readerWebViewHandler.evaluateJavascript("window.trimReaderMemory?.();") {}
     }
     private var viewportInsets: Map<String, Float> = emptyMap()
-    fun setReaderViewportInsets(top: Float, bottom: Float) {
-        val value = mapOf("top" to top, "bottom" to bottom)
+    fun setReaderViewportInsets(top: Float, bottom: Float, side: Float) {
+        val value = mapOf("top" to top, "bottom" to bottom, "side" to side)
         if (viewportInsets == value) return
         viewportInsets = value
         readerWebViewHandler.evaluateJavascript("window.setReaderViewportInsets?.(${gson.toJson(value)});") {}
@@ -106,6 +106,20 @@ class ReaderWebCallChainExecutor @Inject constructor(
                     val event = data["event"].asString
                     Timber.i("ReaderWebCallChainExecutor: $event")
                     when (event) {
+                        "onPenControlsVisible" -> {
+                            val visible = data["params"]?.asJsonObject?.get("visible")?.asBoolean ?: return@launch
+                            readerWebViewHandler.setPenControlsVisible(visible)
+                        }
+                        "onPageKeyRefreshReady" -> {
+                            val request = data["params"]?.asJsonObject?.get("request")?.asLong ?: return@launch
+                            if (request > 0) readerWebViewHandler.requestPageKeyRefresh(request)
+                        }
+
+                        "onReaderEdgeState" -> {
+                            val params = data["params"]?.takeIf { it.isJsonObject }?.asJsonObject ?: return@launch
+                            readerWebViewHandler.updateReaderEdgeState(params)
+                        }
+
                         "onInitialized" -> {
                             observable.emitAsync(
                                 Result.Success(
@@ -263,6 +277,13 @@ class ReaderWebCallChainExecutor @Inject constructor(
                         "onCropEditorChanged" -> {
                             observable.emitAsync(Result.Success(ReaderWebData.setCropEditorOpen(data["params"].asJsonObject["open"].asBoolean)))
                         }
+                        "onBookmarkColorChosen" -> {
+                            val params = data["params"].asJsonObject
+                            observable.emitAsync(Result.Success(ReaderWebData.bookmarkColorChosen(params)))
+                        }
+                        "onBookmarkColorsOpen" -> {
+                            observable.emitAsync(Result.Success(ReaderWebData.setBookmarkColorsOpen(data["params"].asJsonObject["open"].asBoolean)))
+                        }
 
                         "onChangeViewState" -> {
                             val params = data["params"].asJsonObject
@@ -388,7 +409,9 @@ class ReaderWebCallChainExecutor @Inject constructor(
 
     suspend fun turnPage(next: Boolean, fraction: Double) {
         return suspendCancellableCoroutine { cont ->
-            readerWebViewHandler.evaluateJavascript("window.turnPageWithHardwareButton($next, $fraction);") {
+            val fullRefresh = org.zotero.android.ereader.BooxFullRefresh.available &&
+                org.zotero.android.ereader.DeviceProfileStore.state.value.fullRefreshAfterPageKey
+            readerWebViewHandler.evaluateJavascript("window.turnPageWithHardwareButton($next, $fraction, $fullRefresh);") {
                 cont.resume(Unit)
             }
         }
@@ -428,7 +451,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
 
     suspend fun selectSearchResult(index: Int) {
         return suspendCancellableCoroutine { cont ->
-            readerWebViewHandler.evaluateJavascript("javascript:window._view.find({ index: ${index} });") {
+            readerWebViewHandler.evaluateJavascript("window.selectSearchResult($index);") {
                 cont.resume(Unit)
             }
         }
@@ -533,6 +556,16 @@ class ReaderWebCallChainExecutor @Inject constructor(
         readerWebViewHandler.evaluateJavascript("window.dismissReaderSelection?.();") {}
     }
 
+    fun setReaderHighlightColor(color: String) {
+        if (!color.matches(Regex("^#[0-9a-fA-F]{6}$"))) return
+        readerWebViewHandler.evaluateJavascript("window.setReaderHighlightColor('$color');") {}
+    }
+
+    fun setReaderBookmarkColor(color: String) {
+        if (!color.matches(Regex("^#[0-9a-fA-F]{6}$"))) return
+        readerWebViewHandler.evaluateJavascript("window.setReaderBookmarkColor('$color');") {}
+    }
+
     suspend fun updateView(modifications: JsonArray, insertions: JsonArray, deletions: JsonArray) {
         val encodedDeletions = encodeAsJSONForJavascript(gson = this.gson, data = deletions)
         val encodedInsertions = encodeAsJSONForJavascript(gson = this.gson, data = insertions)
@@ -545,7 +578,8 @@ class ReaderWebCallChainExecutor @Inject constructor(
         }
     }
 
-    suspend fun loadDocument(data: ReaderDocumentData, isDark: Boolean, chromeVisible: Boolean) {
+    suspend fun loadDocument(data: ReaderDocumentData, isDark: Boolean, chromeVisible: Boolean,
+        quickTags: List<Map<String, String>> = emptyList()) {
         Timber.i("ReaderWebCallChainExecutor: try creating view for ${data.type}; page = ${data.page}")
         Timber.i("${data.file.absolutePath}")
         documentCrops = data.manualCrops
@@ -553,6 +587,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
             type = data.type,
             url = "https://appassets.androidplatform.net/local/${data.file.name}",
             annotations = data.annotationsJson,
+            quickTags = quickTags,
             pageFitting = if (data.type == "pdf") defaults.getReaderSettings().let {
                 org.zotero.android.screens.reader.web.data.CreateReaderPageFitting(
                     it.pageFitMode(), it.fitReference(), it.contentMargin.fraction, it.fittingRevision, it.includeMarginalia, data.manualCrops
@@ -564,9 +599,12 @@ class ReaderWebCallChainExecutor @Inject constructor(
             indicatorInsets = readerIndicatorInsets,
             readingProgress = readingProgress,
             pageBackground = defaults.getReaderSettings().effectivePageBackground(isDark),
+            bookmarkColor = defaults.getReaderSettings().effectiveBookmarkColor(),
+            readerHighlightColor = defaults.getReaderSettings().neutralHighlightColor ?: defaults.getHighlightColorHex(),
             pageNavigation = defaults.getReaderSettings().effectivePageNavigation(),
             deviceProfile = org.zotero.android.ereader.DeviceProfileStore.state.value.copy(
-                eraserSize = defaults.getActiveEraserSize(), eraserMode = defaults.getActiveEraserMode()),
+                eraserSize = defaults.getActiveEraserSize(), eraserMode = defaults.getActiveEraserMode(),
+                inkColor = defaults.getInkColorHex(), inkSize = defaults.getActiveLineWidth()),
         )
 
         val flowModeString = when (defaults.getReaderSettings().pageLayoutFlowMode) {
@@ -606,7 +644,8 @@ class ReaderWebCallChainExecutor @Inject constructor(
                     settings.letterSpacing.toDouble(), settings.pageWidth,
                     textScale = data.savedEpubViewState?.scale ?: settings.effectiveTextScale().toDouble(),
                     margins = settings.effectiveMargins().toDouble(), fontFamily = settings.effectiveFontFamily(),
-                    verticalMargins = settings.effectiveVerticalMargins().toDouble(),
+                    topMargin = settings.effectiveTopMargin().toDouble(),
+                    bottomMargin = settings.effectiveBottomMargin().toDouble(),
                     textAlignment = settings.effectiveTextAlignment(), fontBoldness = settings.effectiveFontBoldness().toDouble(),
                 )
             }
@@ -658,7 +697,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
         createReaderViewOptions.colorScheme = appearanceString
 
         val toJson = encodeAsJSONForJavascript(this.gson, createReaderViewOptions)
-        val javascript = "javascript:createView('${toJson}');"
+        val javascript = "javascript:window.moteroVertical=${defaults.getReaderSettings().reflowVertical};createView('${toJson}');"
         return suspendCancellableCoroutine { cont ->
             readerWebViewHandler.evaluateJavascript(javascript) {
                 cont.resume(Unit)
@@ -705,7 +744,7 @@ class ReaderWebCallChainExecutor @Inject constructor(
         }
 
         return suspendCancellableCoroutine { cont ->
-            readerWebViewHandler.evaluateJavascript("window._view.setFlowMode('$flowModeString');") {
+            readerWebViewHandler.evaluateJavascript("window.moteroVertical=${defaults.getReaderSettings().reflowVertical};window._view.setFlowMode('$flowModeString');") {
                 cont.resume(Unit)
             }
         }
@@ -734,6 +773,16 @@ class ReaderWebCallChainExecutor @Inject constructor(
         }
     }
 
+    fun setFloatingQuickTags(tags: List<Map<String, String>>, selectedBackground: String?) {
+        readerWebViewHandler.evaluateJavascript(
+            "window.setFloatingQuickTags?.(${gson.toJson(tags)}, ${gson.toJson(selectedBackground)});"
+        ) {}
+    }
+
+    fun setReaderEdgeProtection(enabled: Boolean) = readerWebViewHandler.setReaderEdgeProtection(enabled)
+
+    fun isReaderRangeEditProtected(): Boolean = readerWebViewHandler.isReaderRangeEditProtected()
+
     fun setReaderChromeVisible(visible: Boolean) {
         readerWebViewHandler.evaluateJavascript("window.setReaderChromeVisible?.($visible);") {}
     }
@@ -742,10 +791,23 @@ class ReaderWebCallChainExecutor @Inject constructor(
         readerWebViewHandler.evaluateJavascript("javascript:window.beginManualCrop({nativeControls:true});") { cont.resume(Unit) }
     }
 
+    fun dismissBookmarkColors() {
+        readerWebViewHandler.evaluateJavascript("window.dismissBookmarkColors?.();") {}
+    }
+
     fun cropEditorAction(action: String, scope: String? = null, top: Double? = null, bottom: Double? = null, left: Double? = null, right: Double? = null) {
         val json = gson.toJson(mapOf("action" to action, "scope" to scope, "top" to top, "bottom" to bottom, "left" to left, "right" to right))
         readerWebViewHandler.evaluateJavascript("window.cropEditorAction?.($json);") {}
     }
+    fun navigateEpubScreenPage(page: Int) {
+        readerWebViewHandler.evaluateJavascript("javascript:navigateEpubScreenPage($page);") {}
+    }
+
+    fun navigateEpubMarker(marker: org.zotero.android.screens.reader.data.EpubProgressMarker) {
+        val target = gson.toJson(mapOf("kind" to marker.kind, "id" to marker.id, "locator" to marker.locator))
+        readerWebViewHandler.evaluateJavascript("window.navigateEpubProgressMarker?.($target);") {}
+    }
+
     suspend fun focusAnnotation(key: String) = suspendCancellableCoroutine { cont ->
         readerWebViewHandler.evaluateJavascript("window.focusReaderAnnotation?.(${gson.toJson(key)});") { cont.resume(Unit) }
     }
@@ -825,11 +887,12 @@ class ReaderWebCallChainExecutor @Inject constructor(
         pageWidth: Int,
         margins: Double = defaults.getReaderSettings().effectiveMargins().toDouble(),
         fontFamily: String = defaults.getReaderSettings().effectiveFontFamily(),
-        verticalMargins: Double = defaults.getReaderSettings().effectiveVerticalMargins().toDouble(),
+        topMargin: Double = defaults.getReaderSettings().effectiveTopMargin().toDouble(),
+        bottomMargin: Double = defaults.getReaderSettings().effectiveBottomMargin().toDouble(),
     ) {
         return suspendCancellableCoroutine { cont ->
             val javascript =
-                "javascript:setAppearance({ lineHeight: $lineHeight, wordSpacing: $wordSpacing, letterSpacing: $letterSpacing, pageWidth: $pageWidth, margins: $margins, verticalMargins: $verticalMargins, textAlignment: ${org.json.JSONObject.quote(defaults.getReaderSettings().effectiveTextAlignment())}, fontBoldness: ${defaults.getReaderSettings().effectiveFontBoldness()}, fontFamily: ${org.json.JSONObject.quote(fontFamily)}, useOriginalFont: ${fontFamily == "original"}, textScale: ${defaults.getReaderSettings().effectiveTextScale()} });"
+                "javascript:setAppearance({ lineHeight: $lineHeight, wordSpacing: $wordSpacing, letterSpacing: $letterSpacing, pageWidth: $pageWidth, margins: $margins, topMargin: $topMargin, bottomMargin: $bottomMargin, textAlignment: ${org.json.JSONObject.quote(defaults.getReaderSettings().effectiveTextAlignment())}, fontBoldness: ${defaults.getReaderSettings().effectiveFontBoldness()}, fontFamily: ${org.json.JSONObject.quote(fontFamily)}, useOriginalFont: ${fontFamily == "original"}, textScale: ${defaults.getReaderSettings().effectiveTextScale()} });"
             readerWebViewHandler.evaluateJavascript(javascript) {
                 cont.resume(Unit)
             }
@@ -838,7 +901,17 @@ class ReaderWebCallChainExecutor @Inject constructor(
 
     suspend fun setReadingModeEnabled(enabled: Boolean) {
         return suspendCancellableCoroutine { cont ->
-            val javascript = "javascript:setReadingModeEnabled({ enabled: $enabled });"
+            val settings = defaults.getReaderSettings()
+            val layout = gson.toJson(mapOf(
+                "enabled" to enabled,
+                "flow" to if (settings.pageLayoutFlowMode == PageLayoutFlowMode.PAGINATED) "paginated" else "scrolled",
+                "spread" to when (settings.spreadsMode) {
+                    PageSpreadsMode.NONE -> 0
+                    PageSpreadsMode.ODD -> 1
+                    PageSpreadsMode.EVEN -> 2
+                },
+            ))
+            val javascript = "javascript:setReadingModeEnabled($layout);"
             readerWebViewHandler.evaluateJavascript(javascript) {
                 cont.resume(Unit)
             }

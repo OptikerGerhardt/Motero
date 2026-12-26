@@ -105,12 +105,20 @@ class AnnotationConverterV2 {
                 author = author,
                 isAuthor = isAuthor,
                 isZoteroAnnotation = true,
-                tags = data["tags"]?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { entry ->
-                    val tag = entry.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-                    val name = tag["name"]?.takeUnless { it.isJsonNull }?.asString ?: return@mapNotNull null
-                    Tag(name = name, color = tag["color"]?.takeUnless { it.isJsonNull }?.asString.orEmpty())
-                }.orEmpty()
+                tags = requestedTags(data).orEmpty()
             )
+        }
+
+        internal fun requestedTags(data: JsonObject): List<Tag>? {
+            val tags = data["tags"]?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+            return tags.map { entry ->
+                val tag = entry.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+                val name = tag["name"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                    ?.asString?.takeUnless { it.isBlank() } ?: return null
+                val color = tag["color"]?.takeUnless { it.isJsonNull }
+                if (color != null && (!color.isJsonPrimitive || !color.asJsonPrimitive.isString)) return null
+                Tag(name = name, color = color?.asString.orEmpty())
+            }
         }
 
         private fun rectsForNote(annotation: JsonArray): List<RectF> {

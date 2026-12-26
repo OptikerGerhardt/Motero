@@ -86,6 +86,7 @@ import org.zotero.android.screens.reader.data.ReaderAnnotation
 import org.zotero.android.screens.reader.data.ReaderAnnotationTool
 import org.zotero.android.screens.reader.data.ReaderAnnotationsFilter
 import org.zotero.android.screens.reader.data.isReaderBookmark
+import org.zotero.android.screens.reader.data.pdfBookmarkMarker
 import org.zotero.android.screens.reader.data.ReaderArgs
 import org.zotero.android.screens.reader.data.ReaderDocumentData
 import org.zotero.android.screens.reader.data.ReaderFileType
@@ -427,7 +428,9 @@ class ReaderViewModel @Inject constructor(
 
         updatePdfPageAppearanceMode(defaults.getReaderSettings())
         updateState {
-            copy(isDark = pdfReaderCurrentThemeEventStream.currentValue()!!.isDark, progressMode = defaults.getReaderSettings().effectiveProgressMode())
+            copy(isDark = pdfReaderCurrentThemeEventStream.currentValue()!!.isDark,
+                progressMode = defaults.getReaderSettings().effectiveProgressMode(),
+                neutralHighlightColor = defaults.getReaderSettings().neutralHighlightColor ?: defaults.getHighlightColorHex())
         }
         progressHandler.muteProgressToolbarForScreen()
 
@@ -436,7 +439,10 @@ class ReaderViewModel @Inject constructor(
     private var automaticRecoveryUsed = false
     fun onReaderRendererGone() {
         postScrubTrimJob?.cancel()
-        updateState { copy(manualCropOpen = false, isReaderLoading = true, selectedAnnotationKey = null,
+        didSetSDTPack = false
+        readingJob?.cancel()
+        pendingBookmarkChoices.clear()
+        updateState { copy(readingModeEnabled = false, activeTool = null, manualCropOpen = false, bookmarkColorsOpen = false, epubProgressMarkers = emptyList(), isReaderLoading = true, selectedAnnotationKey = null,
             readerAnnotationArgs = null, readerAnnotationMoreArgs = null, showCreationToolbar = false, selectedText = null, rendererFailed = automaticRecoveryUsed,
             canUndoAnnotation = false, canRedoAnnotation = false, rendererGeneration = if (automaticRecoveryUsed) rendererGeneration else rendererGeneration + 1) }
         automaticRecoveryUsed = true
@@ -451,6 +457,8 @@ class ReaderViewModel @Inject constructor(
     }
     fun initEveryTime(webView: ReaderCustomWebView) {
         restartDisableForceScreenOnTimer()
+        readingJob?.cancel()
+        didSetSDTPack = false
         this.readerWebView = webView
         webView.selectionActionModeDelegate = object : ReaderSelectionActionModeDelegate {
             override fun hasValidSelection(): Boolean = viewState.selectedText != null
@@ -678,12 +686,12 @@ class ReaderViewModel @Inject constructor(
 
     fun parseOutline2(data: JsonObject): ReaderOutline? {
         val title = data["title"]?.asString ?: return null
-        val location = data["location"]?.asJsonObject ?: return null
+        val location = data["location"]?.takeIf { it.isJsonObject }?.asJsonObject?.asMap().orEmpty()
         val rawChildren = data["items"]?.asJsonArray ?: return null
         val children = rawChildren.mapNotNull { parseOutline2(it.asJsonObject) }
         return ReaderOutline(
             title = title.trim().trim { it == '\n' },
-            location = location.asMap(),
+            location = location,
             children = children,
             isActive = true,
         )
@@ -807,12 +815,14 @@ class ReaderViewModel @Inject constructor(
                 dbWrapper = dbWrapperMain,
                 request = request
             ).ifFailure {
+                annotations.forEach { pendingBookmarkChoices.remove(it.key) }
                 Timber.e(it, "ReaderViewModel: could not store annotations")
                 updateState {
                     copy(error = Error.cantAddAnnotations)
                 }
                 return@launch
             }
+            annotations.forEach { applySavedBookmarkColor(it.key) }
         }
     }
 
@@ -857,6 +867,41 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    private data class BookmarkColorChoice(val color: String, val order: Long)
+    private val pendingBookmarkChoices = mutableMapOf<String, BookmarkColorChoice>()
+    private var bookmarkChoiceOrder = 0L
+    private var lastSavedBookmarkChoice = 0L
+
+    private fun acceptBookmarkColorChoice(params: JsonObject) {
+        val key = params.get("id")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.takeIf { it.matches(Regex("[A-Z0-9]{8}")) } ?: return
+        val color = params.get("color")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.takeIf { it in AnnotationsConfig.allColors } ?: return
+        pendingBookmarkChoices[key] = BookmarkColorChoice(color, ++bookmarkChoiceOrder)
+        applySavedBookmarkColor(key)
+    }
+
+    private fun applySavedBookmarkColor(key: String) {
+        val choice = pendingBookmarkChoices[key] ?: return
+        val matches = runCatching {
+            var saved = false
+            dbWrapperMain.realmDbStorage.perform { coordinator ->
+                try {
+                    val item = coordinator.perform(ReadItemDbRequest(library.identifier, key))
+                    val annotation = if (item.parent?.key == this.key) generateAnnotationJsonForReader(item)?.first else null
+                    saved = annotation?.isReaderBookmark() == true && annotation.color.equals(choice.color, true)
+                } finally {
+                    coordinator.invalidate()
+                }
+            }
+            saved
+        }.getOrDefault(false)
+        if (!matches) return
+        pendingBookmarkChoices.remove(key)
+        if (choice.order <= lastSavedBookmarkChoice) return
+        lastSavedBookmarkChoice = choice.order
+        defaults.setReaderSettings(defaults.getReaderSettings().copy(bookmarkColor = choice.color))
+        readerWebCallChainExecutor.setReaderBookmarkColor(choice.color)
+    }
+
     private fun saveAnnotations(params: JsonObject) {
         val rawAnnotations = params["annotations"]?.asJsonArray
         if (rawAnnotations == null) {
@@ -895,6 +940,7 @@ class ReaderViewModel @Inject constructor(
             }
             if (viewState.fileType == ReaderFileType.PDF) {
                 createPdfDatabaseAnnotations(annotations = newAnnotations as List<PDFDocumentAnnotation>)
+                newAnnotations.forEach { applySavedBookmarkColor(it.key) }
             } else {
                 createHtmlEpubDatabaseAnnotations(annotations = newAnnotations as List<NewReaderAnnotation>)
             }
@@ -902,18 +948,25 @@ class ReaderViewModel @Inject constructor(
         val isHistoryChange = params["history"]?.takeIf { !it.isJsonNull }?.asBoolean ?: false
         val keysWithTags = rawAnnotations.mapNotNull { entry ->
             val data = entry.asJsonObject
-            data["id"]?.asString?.takeIf { data["tags"]?.isJsonArray == true }
+            data["id"]?.asString?.takeIf { AnnotationConverterV2.requestedTags(data) != null }
         }.toSet()
-        for (editedAnnotation in editedAnnotations) {
+        for (incoming in editedAnnotations) {
+            val existing = this.annotations[incoming.key]
+            val editedAnnotation = if (incoming is PDFDocumentAnnotation && existing is PDFDocumentAnnotation
+                && incoming.key !in keysWithTags
+            ) incoming.copy(tags = existing.tags) else incoming
             try {
                 if (editedAnnotation is PDFDocumentAnnotation) {
                     updatePdfDatabaseAnnotation(editedAnnotation, editedAnnotation.key in keysWithTags)
                 } else {
                     updateHtmlEpubDatabaseAnnotation(editedAnnotation as NewReaderAnnotation)
                 }
-                this.annotations[editedAnnotation.key] = editedAnnotation
+                val previous = this.annotations.put(editedAnnotation.key, editedAnnotation)
+                if (previous?.color != editedAnnotation.color) publishAnnotationColor(editedAnnotation)
+                applySavedBookmarkColor(editedAnnotation.key)
                 if (isHistoryChange) showCommentChangedByHistory(editedAnnotation)
             } catch (error: Exception) {
+                pendingBookmarkChoices.remove(editedAnnotation.key)
                 ignoreDbCallbackOnReaderModificationItemKeys.remove(editedAnnotation.key)
                 Timber.e(error, "Could not save annotation changes")
                 updateState { copy(error = Error.cantUpdateAnnotation) }
@@ -923,6 +976,7 @@ class ReaderViewModel @Inject constructor(
                             val item = coordinator.perform(ReadItemDbRequest(library.identifier, editedAnnotation.key))
                             val (saved, json) = generateAnnotationJsonForReader(item) ?: return@perform
                             this.annotations[saved.key] = saved
+                            publishAnnotationColor(saved)
                             viewModelScope.launch {
                                 readerWebCallChainExecutor.updateView(JsonArray().apply { add(json) }, JsonArray(), JsonArray())
                             }
@@ -1428,7 +1482,8 @@ class ReaderViewModel @Inject constructor(
             val (annotation, json) = generateAnnotationJsonForReader(item) ?: continue
 
             Timber.w("ReaderViewModel: update annotation $key")
-            annotations[key] = annotation
+            val previous = annotations.put(key, annotation)
+            if (previous?.color != annotation.color) publishAnnotationColor(annotation)
             val isOwnEditEcho = ignoreDbCallbackOnReaderModificationItemKeys.remove(key)
             val isSyncResponseVersionBump = item.changeType == UpdatableChangeType.syncResponse.name
             val contentKey = json.contentKey()
@@ -1622,6 +1677,7 @@ class ReaderViewModel @Inject constructor(
                 )
                 readerWebCallChainExecutor.loadDocument(
                     data = documentData,
+                    quickTags = floatingQuickTags(),
                     isDark = pdfReaderCurrentThemeEventStream.currentValue()!!.isDark,
                     chromeVisible = viewState.isTopBarVisible,
                 )
@@ -1760,6 +1816,9 @@ class ReaderViewModel @Inject constructor(
                 load()
             }
 
+            is ReaderWebData.onSetPageLabels -> {
+                updateState { copy(pdfPageCount = successValue.pageLabelsJsonArray.size()) }
+            }
             is ReaderWebData.parseOutline -> {
                 parseOutline(successValue.params)
                 loadOutlines()
@@ -1803,6 +1862,8 @@ class ReaderViewModel @Inject constructor(
             is ReaderWebData.setCropEditorOpen -> {
                 updateState { copy(manualCropOpen = successValue.open) }
             }
+            is ReaderWebData.bookmarkColorChosen -> acceptBookmarkColorChoice(successValue.params)
+            is ReaderWebData.setBookmarkColorsOpen -> updateState { copy(bookmarkColorsOpen = successValue.open) }
             is ReaderWebData.setManualCrop -> {
                 if (viewState.fileType == ReaderFileType.PDF) {
                     val crop = successValue.params["crop"]?.takeIf { it.isJsonObject }?.asJsonObject
@@ -1848,12 +1909,20 @@ class ReaderViewModel @Inject constructor(
                 updateState {
                     copy(isReaderLoading = false)
                 }
+                if (viewState.fileType == ReaderFileType.PDF || viewState.fileType == ReaderFileType.EPUB) {
+                    org.zotero.android.screens.reader.data.ReaderLaunchTarget.from(userId, library.identifier, key)
+                        ?.let(defaults::rememberReaderTarget)
+                }
                 readerWebCallChainExecutor.updateInterface(pdfReaderCurrentThemeEventStream.currentValue()!!.isDark)
             }
 
             is ReaderWebData.setReadingModeEnabled -> {
                 updateState {
-                    copy(readingModeEnabled = successValue.enabled)
+                    copy(readingModeEnabled = successValue.enabled, pdfToolOptionsVisible = false)
+                }
+                if (viewState.activeTool != null) {
+                    updateState { copy(activeTool = null) }
+                    viewModelScope.launch { readerWebCallChainExecutor.clearTool() }
                 }
                 if (successValue.enabled && !viewState.isTopBarVisible) {
                     updateState {
@@ -1952,7 +2021,7 @@ class ReaderViewModel @Inject constructor(
     private fun setViewStats(params: JsonObject) {
         params["stats"]?.takeIf { it.isJsonObject }?.asJsonObject?.get("textScale")
             ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asFloat
-            ?.takeIf { it.isFinite() && it in 0.6f..1.8f }?.let { scale ->
+            ?.takeIf { it.isFinite() && it in 0.6f..4f }?.let { scale ->
                 val settings = defaults.getReaderSettings()
                 if (kotlin.math.abs(settings.effectiveTextScale() - scale) > 0.001f) {
                     settings.textScale = scale
@@ -1996,9 +2065,28 @@ class ReaderViewModel @Inject constructor(
         val position = pageProgress?.substringBefore(" (")
         val percent = if(pageIndex != null && pagesCount != null && pagesCount > 0) "${(pageIndex.toDouble()/pagesCount*100).roundToInt()}%" else null
         val progressMode = defaults.getReaderSettings().effectiveProgressMode()
-        if (viewState.pageProgress != pageProgress || viewState.progressMode != progressMode) {
+        val epubMarkers = stats?.get("epubProgressMarkers")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { entry ->
+            val marker = entry.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val kind = marker.stringOrNull("kind")?.takeIf { it == "chapter" || it == "bookmark" } ?: return@mapNotNull null
+            val locator = marker.stringOrNull("locator")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val id = marker.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val fraction = marker.get("fraction")?.takeIf { it.isJsonPrimitive }?.asFloat
+                ?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: return@mapNotNull null
+            org.zotero.android.screens.reader.data.EpubProgressMarker(kind, locator, marker.stringOrNull("title").orEmpty(), fraction, marker.stringOrNull("color"),
+                id, marker.stringOrNull("parentId"), marker.stringOrNull("rootId"), marker.get("depth")?.asInt?.coerceAtLeast(0) ?: 0,
+                marker.get("pageIndex")?.takeIf { it.isJsonPrimitive }?.asInt?.takeIf { it >= 0 })
+        }
+        val screenPageIndex = stats?.get("epubScreenPageIndex")?.asInt
+        val screenPageCount = stats?.get("epubScreenPageCount")?.asInt
+        val epubPageChanged = (viewState.fileType == ReaderFileType.EPUB || viewState.readingModeEnabled) &&
+            (pageIndex != viewState.epubPageIndex || pagesCount != viewState.epubPageCount ||
+                screenPageIndex != viewState.epubScreenPageIndex || screenPageCount != viewState.epubScreenPageCount)
+        if (viewState.pageProgress != pageProgress || viewState.progressMode != progressMode ||
+            epubPageChanged || epubMarkers != null) {
             updateState { copy(pageProgress = pageProgress, progressPosition = position, progressPercent = percent,
-                progressMode = progressMode) }
+                progressMode = progressMode, epubPageIndex = pageIndex, epubPageCount = pagesCount,
+                epubProgressMarkers = epubMarkers ?: epubProgressMarkers,
+                epubScreenPageIndex = screenPageIndex, epubScreenPageCount = screenPageCount) }
         }
     }
 
@@ -2128,7 +2216,8 @@ class ReaderViewModel @Inject constructor(
     fun displayedSortedKeys(): List<String> {
         return viewState.sortedKeys.filter { key ->
             if (viewState.bookmarksOnly && annotation(key)?.isReaderBookmark() != true) return@filter false
-            if (!viewState.readingModeEnabled) return@filter true
+            if (!viewState.readingModeEnabled || viewState.activeTool in listOf(ReaderAnnotationTool.ink,
+                ReaderAnnotationTool.eraser, ReaderAnnotationTool.text, ReaderAnnotationTool.image)) return@filter true
             when (annotation(key)?.type) {
                 AnnotationType.highlight, AnnotationType.underline, AnnotationType.note -> true
                 else -> false
@@ -2376,7 +2465,11 @@ class ReaderViewModel @Inject constructor(
 
     fun onOutlineItemTapped(outline: ReaderWrapperOutline) {
         viewModelScope.launch {
-            if (!outline.isActive) {
+            if (!outline.isActive || outline.location.isEmpty()) {
+                return@launch
+            }
+            if (viewState.fileType == ReaderFileType.PDF) {
+                navigatePdfOutline(outline.location)
                 return@launch
             }
             focus(location = outline.location)
@@ -2548,12 +2641,20 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun setPdfToolColor(hex: String) {
-        val tool = viewState.activeTool ?: viewState.pdfOptionsTool ?: return
-        viewModelScope.launch { setToolOptions(hex, null, tool) }
+        val tool = viewState.activeTool
+        if (tool == null) {
+            if (hex !in AnnotationsConfig.allColors) return
+            val settings = defaults.getReaderSettings()
+            defaults.setReaderSettings(settings.copy(neutralHighlightColor = hex))
+            updateState { copy(neutralHighlightColor = hex) }
+            readerWebCallChainExecutor.setReaderHighlightColor(hex)
+        } else {
+            viewModelScope.launch { setToolOptions(hex, null, tool) }
+        }
     }
 
     fun setPdfToolSize(size: Float) {
-        val tool = viewState.activeTool ?: viewState.pdfOptionsTool ?: return
+        val tool = viewState.activeTool ?: return
         if (!size.isFinite()) return
         val bounded = size.coerceIn(if (tool == ReaderAnnotationTool.text) 6f else .5f,
             if (tool == ReaderAnnotationTool.text) 72f else 25f)
@@ -2564,6 +2665,7 @@ class ReaderViewModel @Inject constructor(
         if (mode !in setOf("area", "stroke")) return
         defaults.setActiveEraserMode(mode)
         updateState { copy(eraserMode = mode) }
+        applyDeviceProfile(org.zotero.android.ereader.DeviceProfileStore.state.value)
         if (viewState.activeTool == ReaderAnnotationTool.eraser) viewModelScope.launch {
             updateAnnotationToolDrawColorAndSize(ReaderAnnotationTool.eraser)
         }
@@ -2661,11 +2763,17 @@ class ReaderViewModel @Inject constructor(
         readerWebCallChainExecutor.trimReaderMemory()
     }
 
-    fun setHardwareEraser(active: Boolean) {
-        readerWebView?.evaluateJavascript("window.setPenEraser?.($active);", null)
+    fun syncAnnotationToolbarMode(open: Boolean) {
+        readerWebView?.evaluateJavascript("window.setAnnotationToolbarOpen?.($open);", null)
+    }
+
+    fun setHardwareEraser(active: Boolean, held: Boolean, fromMotion: Boolean = false) {
+        val source = if (fromMotion) "native" else "key"
+        readerWebView?.evaluateJavascript("window.setPenEraser?.($active, '$source', $held);", null)
     }
     fun applyDeviceProfile(profile: org.zotero.android.ereader.DeviceProfile) {
-        val effective = profile.copy(eraserSize = activeEraserSize, eraserMode = defaults.getActiveEraserMode())
+        val effective = profile.copy(eraserSize = activeEraserSize, eraserMode = defaults.getActiveEraserMode(),
+            inkColor = defaults.getInkColorHex(), inkSize = defaults.getActiveLineWidth())
         val payload = com.google.gson.Gson().toJsonTree(effective).asJsonObject
         val memory = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         payload.addProperty("lowMemory", memory?.isLowRamDevice == true)
@@ -2733,12 +2841,26 @@ class ReaderViewModel @Inject constructor(
         }
         _select(key = null, didSelectInDocument = true)
         updateState {
-            copy(activeTool = annotationTool, pdfOptionsTool = annotationTool)
+            copy(activeTool = annotationTool)
         }
         triggerEffect(ReaderViewEffect.ScreenRefresh)
     }
 
 
+
+    private fun publishAnnotationColor(annotation: ReaderAnnotation) {
+        fun ReaderAnnotationArgs.matches() = documentKey == this@ReaderViewModel.key && library.identifier == this@ReaderViewModel.library.identifier &&
+            selectedAnnotation?.key == annotation.key
+
+        runCatching { ScreenArguments.readerAnnotationArgs }.getOrNull()?.takeIf { it.matches() }?.let {
+            ScreenArguments.readerAnnotationArgs = it.copy(selectedAnnotation = annotation)
+        }
+        viewState.readerAnnotationArgs?.takeIf { it.matches() }?.let {
+            updateState { copy(readerAnnotationArgs = it.copy(selectedAnnotation = annotation)) }
+        }
+        EventBus.getDefault().post(org.zotero.android.screens.reader.annotation.data.ReaderAnnotationColorCommitted(
+            library.identifier, key, annotation.key, annotation.color))
+    }
 
     private fun openAnnotationDialog(suppressPopup: Boolean = false) {
         val showAnnotationPopup = !suppressPopup && !viewState.showSideBar && viewState.selectedAnnotationKey != null
@@ -2898,8 +3020,13 @@ class ReaderViewModel @Inject constructor(
     }
 
     private var didSetSDTPack = false
+    private var readingJob: Job? = null
 
     fun toggleReadingMode() {
+        if (readingJob?.isActive == true) {
+            readingJob?.cancel()
+            return
+        }
         val enable = !viewState.readingModeEnabled
         if (!enable) {
             viewModelScope.launch {
@@ -2907,30 +3034,31 @@ class ReaderViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch {
+        readingJob = viewModelScope.launch {
             try {
                 if (!didSetSDTPack) {
                     updateState {
-                        copy(readingModeLoading = true)
+                        copy(readingModeLoading = true, readingProgress = 0)
                     }
                     val pack = documentWorkerController.getOrGenerateSDTPack(
                         file = this@ReaderViewModel.originalFile,
                         onProgress = { progress ->
-                            Timber.i("ReaderViewModel: SDT generation progress: $progress")
+                            launch {
+                                updateState { copy(readingProgress = progress.coerceIn(0, 100)) }
+                            }
                         },
                     )
-                    readerWebCallChainExecutor.setSDTPack(
-                        bytesBase64 = android.util.Base64.encodeToString(
-                            pack.bytes,
-                            android.util.Base64.NO_WRAP
-                        ),
-                        packVersion = pack.packVersion,
-                        schemaMajorVersion = pack.schemaMajorVersion,
-                    )
-                    didSetSDTPack = true
-                    updateState {
-                        copy(readingModeLoading = false)
+                    kotlinx.coroutines.withTimeout(30_000) {
+                        readerWebCallChainExecutor.setSDTPack(
+                            bytesBase64 = android.util.Base64.encodeToString(
+                                pack.bytes,
+                                android.util.Base64.NO_WRAP
+                            ),
+                            packVersion = pack.packVersion,
+                            schemaMajorVersion = pack.schemaMajorVersion,
+                        )
                     }
+                    didSetSDTPack = true
                 }
                 val readerSettings = defaults.getReaderSettings()
                 readerWebCallChainExecutor.setAppearance(
@@ -2943,10 +3071,14 @@ class ReaderViewModel @Inject constructor(
                 )
                 readerWebCallChainExecutor.setReadingModeEnabled(true)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                android.widget.Toast.makeText(context, org.zotero.android.R.string.reader_mode_failed, android.widget.Toast.LENGTH_LONG).show()
                 Timber.e(e, "ReaderViewModel: failed to enable reading mode")
                 updateState {
-                    copy(readingModeLoading = false, error = Error.readingModeUnavailable)
+                    copy(error = Error.readingModeUnavailable)
                 }
+            } finally {
+                updateState { copy(readingModeLoading = false) }
             }
         }
     }
@@ -3015,6 +3147,97 @@ class ReaderViewModel @Inject constructor(
         return updateAppearanceAccordingToSettings(isSettingsUpdate = true, applyFit = applyFit)
     }
 
+    internal fun pdfTrackMarkers(pageCount: Int): List<org.zotero.android.screens.reader.data.EpubProgressMarker> {
+        if (pageCount <= 0) return emptyList()
+        val divisor = (pageCount - 1).coerceAtLeast(1)
+        return buildList {
+            fun addOutline(nodes: List<ReaderWrapperOutline>, depth: Int, root: String? = null) {
+                for (node in nodes) {
+                    val position = node.location["position"]
+                    val page = when (position) {
+                        is JsonObject -> position["pageIndex"]
+                        is Map<*, *> -> position["pageIndex"]
+                        else -> node.location["pageIndex"]
+                    }?.toString()?.trim('"')?.toIntOrNull()
+                    if (page != null && page in 0 until pageCount) {
+                        add(org.zotero.android.screens.reader.data.EpubProgressMarker(
+                            "chapter", node.id, node.title, page.toFloat() / divisor, null,
+                            rootId = root ?: node.id, depth = depth, pageIndex = page))
+                    }
+                    addOutline(node.children, depth + 1, root ?: node.id)
+                }
+            }
+            addOutline(outlines, 0)
+            for (annotation in annotations.values) {
+                annotation?.pdfBookmarkMarker(pageCount)?.let { add(it) }
+            }
+        }.sortedBy { it.fraction }
+    }
+
+    internal fun navigatePdfTrackMarker(marker: org.zotero.android.screens.reader.data.EpubProgressMarker) {
+        if (marker.kind == "bookmark") {
+            focusAnnotation(marker.id)
+            return
+        }
+        fun find(nodes: List<ReaderWrapperOutline>): ReaderWrapperOutline? {
+            for (node in nodes) {
+                if (node.id == marker.id) return node
+                find(node.children)?.let { return it }
+            }
+            return null
+        }
+        val destination = find(outlines)?.location ?: return
+        navigatePdfOutline(destination)
+    }
+
+    private fun navigatePdfOutline(destination: Map<String, Any>) {
+        annotationFocusJob?.cancel()
+        val resize = if (viewState.showSideBar && isTablet)
+            kotlinx.coroutines.CompletableDeferred<Unit>() else null
+        annotationViewportWaiter = resize
+        if (viewState.showSideBar) {
+            updateState { copy(showSideBar = false) }
+            previousSidebarVisibilityState = false
+        }
+        annotationFocusJob = viewModelScope.launch {
+            try {
+                if (resize != null) kotlinx.coroutines.withTimeoutOrNull(600) { resize.await() }
+                readerWebCallChainExecutor.show(destination + ("pdfOutlineDestination" to true))
+            } finally {
+                if (annotationViewportWaiter === resize) annotationViewportWaiter = null
+            }
+        }
+    }
+
+    fun navigatePdfTrackPage(page: Int) {
+        if (viewState.fileType != ReaderFileType.PDF || viewState.isReaderLoading || page < 0) return
+        viewModelScope.launch {
+            readerWebCallChainExecutor.show(mapOf("pageIndex" to page))
+        }
+    }
+
+    fun navigateEpubProgress(fraction: Float, marker: org.zotero.android.screens.reader.data.EpubProgressMarker? = null) {
+        if (viewState.isReaderLoading || (viewState.fileType != ReaderFileType.EPUB &&
+                (!viewState.readingModeEnabled || marker == null))) return
+        if (marker != null) {
+            val current = viewState.epubProgressMarkers.firstOrNull {
+                it.id == marker.id && it.kind == marker.kind && it.locator == marker.locator
+            } ?: return
+            readerWebCallChainExecutor.navigateEpubMarker(current)
+            return
+        }
+        val count = viewState.epubPageCount?.takeIf { it > 0 } ?: return
+        viewModelScope.launch {
+            readerWebCallChainExecutor.show(mapOf("pageIndex" to (fraction.coerceIn(0f, 1f) * (count - 1)).roundToInt()))
+        }
+    }
+
+    fun navigateEpubScreenPage(page: Int) {
+        if ((viewState.fileType != ReaderFileType.EPUB && !viewState.readingModeEnabled) || viewState.isReaderLoading ||
+            page < 0 || page >= (viewState.epubScreenPageCount ?: 0)) return
+        readerWebCallChainExecutor.navigateEpubScreenPage(page)
+    }
+
     fun setReaderProgress(bottomInset: Float) {
         val state = viewState
         readerWebCallChainExecutor.setReaderProgress(mapOf(
@@ -3030,13 +3253,13 @@ class ReaderViewModel @Inject constructor(
     }
 
     private var minimumVerticalMargin = -7f
-    fun setReaderIndicatorInsets(top: Float, right: Float) {
-        readerWebCallChainExecutor.setReaderIndicatorInsets(top, right)
+    fun setReaderIndicatorInsets(top: Float, right: Float, bottom: Float) {
+        readerWebCallChainExecutor.setReaderIndicatorInsets(top, right, bottom)
     }
 
-    fun setReaderViewportInsets(top: Float, bottom: Float, viewportHeight: Float) {
+    fun setReaderViewportInsets(top: Float, bottom: Float, side: Float, viewportHeight: Float) {
         minimumVerticalMargin = ReaderSettings.minimumVerticalMargin(maxOf(top, bottom), viewportHeight)
-        readerWebCallChainExecutor.setReaderViewportInsets(top, bottom)
+        readerWebCallChainExecutor.setReaderViewportInsets(top, bottom, side)
     }
 
     private fun updateAppearanceAccordingToSettings(isSettingsUpdate: Boolean, applyFit: Boolean = false): kotlinx.coroutines.Job {
@@ -3044,13 +3267,17 @@ class ReaderViewModel @Inject constructor(
             val readerSettings = defaults.getReaderSettings()
             if (isSettingsUpdate) {
                 readerWebCallChainExecutor.updateInterface(pdfReaderCurrentThemeEventStream.currentValue()!!.isDark)
+                val highlight = readerSettings.neutralHighlightColor ?: defaults.getHighlightColorHex()
+                updateState { copy(neutralHighlightColor = highlight) }
+                readerWebCallChainExecutor.setReaderHighlightColor(highlight)
+                readerWebCallChainExecutor.setReaderBookmarkColor(readerSettings.effectiveBookmarkColor())
                 if (viewState.fileType == ReaderFileType.PDF || viewState.fileType == ReaderFileType.EPUB) {
                     readerWebCallChainExecutor.setSpreadMode(readerSettings.spreadsMode)
                 }
-                if (viewState.fileType == ReaderFileType.EPUB) {
+                if (viewState.fileType == ReaderFileType.EPUB || viewState.readingModeEnabled) {
                     readerWebCallChainExecutor.setFlowMode(readerSettings.pageLayoutFlowMode)
                 }
-                if (viewState.fileType == ReaderFileType.PDF) {
+                if (viewState.fileType == ReaderFileType.PDF && !viewState.readingModeEnabled) {
                     readerWebCallChainExecutor.setScrollMode(readerSettings.scrollMode)
                     readerWebCallChainExecutor.setPageNavigation(readerSettings.effectivePageNavigation())
                     readerWebCallChainExecutor.setDirectHighlight(!readerSettings.nativeTextSelection)
@@ -3103,8 +3330,32 @@ class ReaderViewModel @Inject constructor(
         readerWebCallChainExecutor.deselectText()
     }
 
+    private fun floatingQuickTags(): List<Map<String, String>> {
+        if (!org.zotero.android.ereader.DeviceProfileStore.state.value.floatingQuickTags) return emptyList()
+        return runCatching {
+            dbWrapperMain.realmDbStorage.perform(
+                org.zotero.android.database.requests.ReadColoredTagsDbRequest(library.identifier)
+            ).sortedBy { it.order }.take(9).map { tag ->
+                mapOf("name" to tag.name, "color" to "#" + tag.color.removePrefix("#"))
+            }
+        }.onFailure { Timber.w(it, "Could not load floating Quick Tags") }.getOrDefault(emptyList())
+    }
+
+    fun syncFloatingQuickTags(selectedColor: Int? = null) {
+        if (!viewState.isReaderLoading) {
+            val selectedBackground = selectedColor?.let { "#" + (it and 0xffffff).toString(16).padStart(6, '0') }
+            readerWebCallChainExecutor.setFloatingQuickTags(floatingQuickTags(), selectedBackground)
+        }
+    }
+
+    fun setReaderEdgeProtection(enabled: Boolean) {
+        readerWebCallChainExecutor.setReaderEdgeProtection(enabled)
+    }
+
     fun onProtectedReaderBack() {
+        if (readerWebCallChainExecutor.isReaderRangeEditProtected()) return
         when {
+            viewState.bookmarkColorsOpen -> dismissBookmarkColors()
             viewState.showPdfSearch -> hidePdfSearch()
             viewState.showSideBar -> toggleSideBar()
             viewState.selectedAnnotationKey != null || viewState.selectedText != null -> viewModelScope.launch {
@@ -3115,6 +3366,10 @@ class ReaderViewModel @Inject constructor(
             }
             else -> setReaderChromeVisible(true)
         }
+    }
+
+    fun dismissBookmarkColors() {
+        readerWebCallChainExecutor.dismissBookmarkColors()
     }
 
     fun navigatePageHistoryBack() {
@@ -3194,7 +3449,7 @@ data class ReaderViewState(
     val isDark: Boolean = false,
     val error: ReaderViewModel.Error? = null,
     val activeTool: ReaderAnnotationTool? = null,
-    val pdfOptionsTool: ReaderAnnotationTool? = null,
+    val neutralHighlightColor: String = AnnotationsConfig.defaultActiveColor,
     val selectedAnnotationKey: String? = null,
     val selectedAnnotationCommentActive: Boolean = false,
     val focusSidebarKey: String? = null,
@@ -3202,6 +3457,7 @@ data class ReaderViewState(
     val annotationSearchTerm: String = "",
     val bookmarksOnly: Boolean = false,
     val manualCropOpen: Boolean = false,
+    val bookmarkColorsOpen: Boolean = false,
     val cropEditorPage: Int = 1,
     val cropEditorCount: Int = 1,
     val cropEditorScope: String = "all",
@@ -3225,6 +3481,7 @@ data class ReaderViewState(
     val outlineSearchTerm: String = "",
     val outlineExpandedNodes: Set<String> = emptySet(),
     val outlineSnapshot: List<ReaderWrapperOutline> = emptyList(),
+    val pdfPageCount: Int = 0,
     val readerAnnotationMoreArgs: ReaderAnnotationMoreArgs? = null,
     val readerAnnotationArgs: ReaderAnnotationArgs? = null,
     val readerSettingsArgs: ReaderSettingsArgs? = null,
@@ -3240,6 +3497,11 @@ data class ReaderViewState(
     val pageProgress: String? = null,
     val progressPosition: String? = null,
     val progressPercent: String? = null,
+    val epubPageIndex: Int? = null,
+    val epubPageCount: Int? = null,
+    val epubScreenPageIndex: Int? = null,
+    val epubScreenPageCount: Int? = null,
+    val epubProgressMarkers: List<org.zotero.android.screens.reader.data.EpubProgressMarker> = emptyList(),
     val progressMode: String = "both",
     val canNavigateBack: Boolean = false,
     val canNavigateForward: Boolean = false,
@@ -3248,6 +3510,7 @@ data class ReaderViewState(
     val annotationsUpdatedCounter: Int = 0,
     val readingModeEnabled: Boolean = false,
     val readingModeLoading: Boolean = false,
+    val readingProgress: Int = 0,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     ) : ViewState {
@@ -3265,7 +3528,7 @@ data class ReaderViewState(
     }
 
     fun isScrubberVisible(): Boolean {
-        return fileType == ReaderFileType.PDF && !readingModeEnabled && isTopBarVisible && !manualCropOpen
+        return fileType == ReaderFileType.PDF && isTopBarVisible && !manualCropOpen
     }
 
 

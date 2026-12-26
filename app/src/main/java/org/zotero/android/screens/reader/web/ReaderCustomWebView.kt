@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.webkit.WebView
+import org.zotero.android.ereader.DeviceInput
 import kotlin.math.abs
 
 class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebView(context, attrs) {
@@ -23,6 +24,14 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
     private var activeSelectionActionMode: ActionMode? = null
 
     var onUserGestureDetected: (() -> Unit)? = null
+    var readerPointerMode = false
+    var penAsTouch = false
+    private var touchContact = false
+    var passivePen = false
+    var penControlsVisible = false
+    var normalizeDrawingButton = false
+    private var ignoreContact = false
+    private var routePointerStylus = false
     private var gestureDownX = 0f
     private var gestureDownY = 0f
     private var gestureAlreadyReportedThisTouch = false
@@ -32,9 +41,22 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
         org.zotero.android.ereader.DeviceInput.motion(event)
         return super.dispatchHoverEvent(event)
     }
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        // DashboardActivity observes the raw press first. Keep WebView's
+        // secondary-button selection path out of the neutral drawing stream.
+        if ((readerPointerMode || normalizeDrawingButton) && DeviceInput.isStylusButtonEvent(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if ((readerPointerMode || normalizeDrawingButton) && DeviceInput.isStylusButtonEvent(ev)) return true
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                val stylus = DeviceInput.isStylusMotion(ev, 0)
+                touchContact = stylus && penAsTouch && !DeviceInput.isEraserButtonHeld
+                ignoreContact = stylus && passivePen && !penControlsVisible && !DeviceInput.isEraserButtonHeld
+                routePointerStylus = stylus && (readerPointerMode ||
+                    normalizeDrawingButton && ev.getToolType(0) != MotionEvent.TOOL_TYPE_ERASER)
                 gestureDownX = ev.x
                 gestureDownY = ev.y
                 gestureAlreadyReportedThisTouch = false
@@ -49,6 +71,8 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
                 // The Reader starts hold-and-drag highlighting after 250 ms.
                 // Keep the layout stable for that gesture and native long-press selection.
                 if (!gestureAlreadyReportedThisTouch && ev.pointerCount == 1 &&
+                    (touchContact || ev.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) &&
+                    (!touchContact || !DeviceInput.isEraserButtonHeld) &&
                     ev.eventTime - ev.downTime < 200L &&
                     (abs(ev.x - gestureDownX) > touchSlop || abs(ev.y - gestureDownY) > touchSlop)
                 ) {
@@ -57,7 +81,64 @@ class ReaderCustomWebView(context: Context, attrs: AttributeSet? = null) : WebVi
                 }
             }
         }
-        return super.dispatchTouchEvent(ev)
+        // Keep Chromium on one input type throughout a contact. If the barrel
+        // is pressed mid-drag, cancel touch before starting the pen selection.
+        if (touchContact) {
+            val takeover = ev.actionMasked == MotionEvent.ACTION_MOVE &&
+                ev.pointerCount == 1 && DeviceInput.isEraserButtonHeld
+            val touch = pointerPenEvent(ev, asTouch = true)
+            if (takeover) touch.action = MotionEvent.ACTION_CANCEL
+            val handled = try { super.dispatchTouchEvent(touch) } finally { touch.recycle() }
+            if (takeover || ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                touchContact = false
+                routePointerStylus = takeover
+            }
+            if (!takeover) return handled
+            ignoreContact = true
+        }
+        if (ignoreContact) {
+            if (ev.actionMasked == MotionEvent.ACTION_MOVE && DeviceInput.isEraserButtonHeld && ev.pointerCount == 1) {
+                // Start a real selection at the first held sample, never replay the passive trail.
+                ignoreContact = false
+                val down = pointerPenEvent(ev)
+                down.action = MotionEvent.ACTION_DOWN
+                try { super.dispatchTouchEvent(down) } finally { down.recycle() }
+            }
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                ignoreContact = false
+                routePointerStylus = false
+            }
+            return true
+        }
+        if (!routePointerStylus) return super.dispatchTouchEvent(ev)
+        // The native bridge carries the barrel state without exposing a secondary
+        // mouse button to Chromium in either toolbar state.
+        val contact = if (ev.buttonState and DeviceInput.stylusButtonBits != 0
+            || ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS
+        ) pointerPenEvent(ev) else ev
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+            routePointerStylus = false
+        }
+        return try { super.dispatchTouchEvent(contact) } finally {
+            if (contact !== ev) contact.recycle()
+        }
+    }
+
+    private fun pointerPenEvent(event: MotionEvent, asTouch: Boolean = false): MotionEvent {
+        val pointers = Array(event.pointerCount) { index ->
+            MotionEvent.PointerProperties().also {
+                event.getPointerProperties(index, it)
+                if (DeviceInput.isStylusMotion(event, index)) it.toolType =
+                    if (asTouch) MotionEvent.TOOL_TYPE_FINGER else MotionEvent.TOOL_TYPE_STYLUS
+            }
+        }
+        val positions = Array(event.pointerCount) { index ->
+            MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
+        }
+        return MotionEvent.obtain(event.downTime, event.eventTime, event.action, event.pointerCount, pointers, positions,
+            event.metaState, event.buttonState and DeviceInput.stylusButtonBits.inv(), event.xPrecision, event.yPrecision,
+            event.deviceId, event.edgeFlags,
+            if (asTouch) android.view.InputDevice.SOURCE_TOUCHSCREEN else event.source, event.flags)
     }
 
     fun invalidateSelectionActionMode() {

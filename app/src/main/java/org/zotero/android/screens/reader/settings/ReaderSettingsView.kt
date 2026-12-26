@@ -46,7 +46,7 @@ internal fun ReaderSettingsView(
                 if (args != null) {
                     ReaderSettingsScreen(
                         args = args,
-                        onBack = viewModel::hideSettingsView
+                        onBack = viewModel::hideSettingsView,
                     )
                 }
             }

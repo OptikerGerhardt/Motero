@@ -1,5 +1,7 @@
 package org.zotero.android.screens.reader.topbar
 
+import org.zotero.android.R
+
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +66,7 @@ internal fun ReaderTopBar(
             IconButton(onClick = onBack) {
                 Icon(
                     painter = painterResource(Drawables.arrow_back_24dp),
-                    contentDescription = null,
+                    contentDescription = androidx.compose.ui.res.stringResource(R.string.reader_back_button),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -114,11 +116,13 @@ internal fun ReaderTopBar(
                     state = rememberTooltipState()
                 ) {
                     if (viewState.readingModeLoading) {
-                        Box(modifier = Modifier.size(48.dp)) {
+                        IconButton(onClick = toggleReadingMode) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp).align(androidx.compose.ui.Alignment.Center),
+                                progress = { viewState.readingProgress / 100f },
+                                modifier = Modifier.size(42.dp),
                                 strokeWidth = 2.dp,
                             )
+                            Text("${viewState.readingProgress}%", style = MaterialTheme.typography.labelSmall)
                         }
                     } else {
                         IconWithPaddingM3(

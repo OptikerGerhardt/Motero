@@ -58,8 +58,10 @@ internal class ReaderAnnotationMoreViewModel @Inject constructor(
                 type = annotation.type,
                 color = annotation.color,
                 colors = colors,
-                lineWidth = annotation.lineWidth!!,
-                fontSize = annotation.fontSize!!,
+                // PDF highlights/notes have neither dimension. Match the
+                // normal editor defaults, retaining actual ink/text sizes.
+                lineWidth = annotation.lineWidth ?: 1f,
+                fontSize = annotation.fontSize ?: 12f,
                 highlightText = annotation.text ?: "",
                 pageLabel = annotation.pageLabel,
                 underlineText = annotation.text ?: "",
