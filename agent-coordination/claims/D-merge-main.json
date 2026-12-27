@@ -1,10 +1,10 @@
 {
   "protocol": 1,
   "worker": 4,
-  "token": "3ef5e838c5ff4ee7a79c137e87f446ee",
-  "acquiredAt": "2026-12-26T01:17:28.884459+00:00",
-  "expiresAt": "2026-12-26T01:45:28.884459+00:00",
-  "action": "Owner-requested Desktop nested tag sidebar and automatic update 0.10.0",
-  "target": "D#47",
-  "state": "released"
+  "token": "25e877577bab442b8299a3e85134276f",
+  "acquiredAt": "2026-12-27T18:05:49.534021+00:00",
+  "expiresAt": "2026-12-27T18:33:49.534021+00:00",
+  "action": "Owner-requested Desktop feedback and automatic update 0.11.0",
+  "target": "D#67",
+  "state": "active"
 }
