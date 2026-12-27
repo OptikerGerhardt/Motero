@@ -1,9 +1,9 @@
 {
   "protocol": 1,
   "worker": 4,
-  "token": "35a9c5fa0fef4a34bad5d481f9b8858f",
-  "acquiredAt": "2026-12-27T09:27:01.014087+00:00",
-  "expiresAt": "2026-12-27T09:55:01.014087+00:00",
+  "token": "a250f417ab364d208a5ea20c08724dd7",
+  "acquiredAt": "2026-12-27T18:03:29.800221+00:00",
+  "expiresAt": "2026-12-27T18:31:29.800221+00:00",
   "action": "Owner-requested Desktop feedback and automatic update 0.11.0",
   "target": "D#67",
   "state": "active"
